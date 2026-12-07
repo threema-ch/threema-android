@@ -4,40 +4,39 @@ import androidx.annotation.AnyThread
 import androidx.annotation.WorkerThread
 import ch.threema.app.emojis.search.EmojiSearchIndex
 import ch.threema.app.preference.service.PreferenceService
-import ch.threema.base.SessionScoped
 import ch.threema.base.utils.getThreemaLogger
+import ch.threema.common.DispatcherProvider
+import ch.threema.feature.emoji.EmojiInfo
+import ch.threema.feature.emoji.EmojiSpritemap
 import java.lang.Exception
 import java.util.Locale
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val logger = getThreemaLogger("EmojiService")
 
-@SessionScoped
 class EmojiService(
     private val preferenceService: PreferenceService,
     private val searchIndex: EmojiSearchIndex,
-    private val recentEmojis: EmojiRecent,
+    private val recentEmojiStore: RecentEmojiStore,
+    private val dispatcherProvider: DispatcherProvider,
 ) {
     private val preferredDiversities = preferenceService.getDiverseEmojiPrefs().toMutableMap()
 
     fun addToRecentEmojis(emojiSequence: String) {
-        recentEmojis.add(emojiSequence)
+        recentEmojiStore.add(emojiSequence)
     }
 
     fun removeRecentEmoji(emojiSequence: String) {
-        recentEmojis.remove(emojiSequence)
+        recentEmojiStore.remove(emojiSequence)
     }
 
-    fun saveRecentEmojis() {
-        recentEmojis.saveToPrefs()
-    }
+    fun hasNoRecentEmojis(): Boolean =
+        getRecentEmojiSequences().isEmpty()
 
-    fun hasNoRecentEmojis(): Boolean {
-        return getRecentEmojiSequences().isEmpty()
-    }
-
-    fun getRecentEmojis(): List<EmojiInfo> {
-        return getRecentEmojiSequences().map {
+    fun getRecentEmojis(): List<EmojiInfo> =
+        getRecentEmojiSequences().map {
             EmojiInfo(
                 it,
                 EmojiSpritemap.DIVERSITY_NONE,
@@ -45,28 +44,21 @@ class EmojiService(
                 EmojiSpritemap.DISPLAY_NO,
             )
         }
-    }
 
-    fun syncRecentEmojis(): Boolean {
-        return recentEmojis.syncRecents()
-    }
-
-    fun getPreferredDiversity(emojiSequence: String): String {
-        return preferredDiversities[emojiSequence] ?: emojiSequence
-    }
+    fun getPreferredDiversity(emojiSequence: String): String =
+        preferredDiversities[emojiSequence] ?: emojiSequence
 
     fun setDiverseEmojiPreference(emojiParent: String, emojiSequence: String) {
         preferredDiversities[emojiParent] = emojiSequence
         preferenceService.setDiverseEmojiPrefs(preferredDiversities)
     }
 
-    fun isEmojiSearchAvailable(): Boolean {
-        return searchIndex.supportsLanguage(getLanguageCode())
-    }
+    fun isEmojiSearchAvailable(): Boolean =
+        searchIndex.supportsLanguage(getLanguageCode())
 
     @AnyThread
     fun prepareEmojiSearch() {
-        CoroutineScope(Dispatchers.IO).launch {
+        CoroutineScope(dispatcherProvider.io).launch {
             logger.debug("Prepare emoji search")
             searchIndex.prepareSearchIndex(getLanguageCode())
             logger.debug("Emoji search prepared")
@@ -77,20 +69,18 @@ class EmojiService(
      * If the search term is not empty, a list of emojis that have indexed keywords starting with
      * the (trimmed) term are returned.
      *
-     * Otherwise a list of recent emojis is returned.
+     * Otherwise, a list of recent emojis is returned.
      */
-    suspend fun search(term: String): List<EmojiInfo> {
-        return withContext(Dispatchers.IO) {
-            val searchTerm = term.trim()
-            if (searchTerm.isEmpty()) {
-                getRecentEmojis()
-            } else {
-                try {
-                    searchEmojis(searchTerm)
-                } catch (e: Exception) {
-                    logger.warn("Error while searching emojis", e)
-                    emptyList()
-                }
+    suspend fun search(term: String): List<EmojiInfo> = withContext(dispatcherProvider.io) {
+        val searchTerm = term.trim()
+        if (searchTerm.isEmpty()) {
+            getRecentEmojis()
+        } else {
+            try {
+                searchEmojis(searchTerm)
+            } catch (e: Exception) {
+                logger.warn("Error while searching emojis", e)
+                emptyList()
             }
         }
     }
@@ -123,11 +113,9 @@ class EmojiService(
         return results
     }
 
-    private fun getRecentEmojiSequences(): List<String> {
-        return recentEmojis.recentList.toList()
-    }
+    private fun getRecentEmojiSequences(): List<String> =
+        recentEmojiStore.get()
 
-    private fun getLanguageCode(): String {
-        return Locale.getDefault().language
-    }
+    private fun getLanguageCode(): String =
+        Locale.getDefault().language
 }

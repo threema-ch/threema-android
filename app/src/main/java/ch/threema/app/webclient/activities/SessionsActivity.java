@@ -4,7 +4,6 @@ import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Vibrator;
@@ -39,14 +38,15 @@ import org.slf4j.Logger;
 import java.util.ArrayList;
 import java.util.List;
 
+import ch.threema.android.ToastDuration;
 import ch.threema.android.permissions.CameraPermissionContract;
 import ch.threema.app.BuildConfig;
 import ch.threema.app.R;
 import ch.threema.app.activities.DisableBatteryOptimizationsActivity;
-import ch.threema.app.activities.ThreemaToolbarActivity;
+import ch.threema.app.activities.ThreemaLegacyActivity;
 import ch.threema.app.camera.QRScannerActivity;
 import ch.threema.app.compose.common.interop.ComposeJavaBridge;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.GenericAlertDialog;
 import ch.threema.app.dialogs.SelectorDialog;
 import ch.threema.app.dialogs.SimpleStringAlertDialog;
@@ -85,19 +85,20 @@ import ch.threema.common.Base64;
 import ch.threema.storage.models.WebClientSessionModel;
 import kotlin.Unit;
 
-import static ch.threema.app.startup.AppStartupUtilKt.finishAndRestartLaterIfNotReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 import static ch.threema.base.TestUtilKt.isInDeviceTest;
 
 @UiThread
-public class SessionsActivity extends ThreemaToolbarActivity implements
+public class SessionsActivity extends ThreemaLegacyActivity implements
     SelectorDialog.SelectorDialogClickListener,
     GenericAlertDialog.DialogClickListener,
     TextEntryDialog.TextEntryDialogClickListener {
-
-    @NonNull
     private static final Logger logger = getThreemaLogger("SessionsActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
+
     @NonNull
     private static final String DIALOG_TAG_ITEM_MENU = "itemMenu";
     @NonNull
@@ -125,7 +126,7 @@ public class SessionsActivity extends ThreemaToolbarActivity implements
     private @Nullable SessionsViewModel viewModel = null;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private EmptyRecyclerView listView;
     private SessionListAdapter listAdapter;
@@ -270,7 +271,7 @@ public class SessionsActivity extends ThreemaToolbarActivity implements
         } else if (!shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
             // TODO(ANDR-5211): Use rationale as intended
             ConfigUtils.showPermissionRationale(this, findViewById(R.id.parent_layout), R.string.permission_camera_qr_required);
-            if (dependencies.getSessionService().getAllSessionModels().isEmpty()) {
+            if (dependencies.getWebClientSessionService().getAllSessionModels().isEmpty()) {
                 enableSwitch.setCheckedSilent(false);
             }
         }
@@ -289,20 +290,16 @@ public class SessionsActivity extends ThreemaToolbarActivity implements
     }
 
     @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-        if (finishAndRestartLaterIfNotReady(this)) {
-            return;
-        }
-
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
         if (dependencies.getAppRestrictions().isWebDisabled()) {
             final String msg = getString(R.string.webclient_cannot_restore) + ": "
                 + getString(R.string.webclient_disabled);
-            Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
-            this.finish();
+            showToast(this, msg, ToastDuration.LONG);
+            finish();
             return;
         }
+
+        setContentView(R.layout.activity_sessions);
 
         // Remove old sessions
         this.cleanupWebclientSessions();
@@ -318,7 +315,7 @@ public class SessionsActivity extends ThreemaToolbarActivity implements
         this.enableSwitch = findViewById(R.id.switch_button);
         TextView enableSwitchText = findViewById(R.id.switch_text);
         this.enableSwitch.setOnOffLabel(enableSwitchText);
-        var sessionService = dependencies.getSessionService();
+        var sessionService = dependencies.getWebClientSessionService();
         this.enableSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
             @UiThread
@@ -372,7 +369,7 @@ public class SessionsActivity extends ThreemaToolbarActivity implements
         final TextView noSessionsTextView = findViewById(R.id.no_sessions_text);
         String emptyText;
         try {
-            emptyText = dependencies.getServerAddressProviderService().getServerAddressProvider().getWebServerUrl();
+            emptyText = dependencies.getServerAddressProvider().getWebServerUrl();
         } catch (ThreemaException e) {
             emptyText = BuildConfig.WEB_SERVER_URL;
         }
@@ -499,14 +496,9 @@ public class SessionsActivity extends ThreemaToolbarActivity implements
         }
     }
 
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_sessions;
-    }
-
     private void updateView() {
         if (this.enableSwitch != null) {
-            var isEnabled = dependencies.getSessionService().isEnabled();
+            var isEnabled = dependencies.getWebClientSessionService().isEnabled();
             if (this.enableSwitch.isChecked() != isEnabled) {
                 this.enableSwitch.setCheckedSilent(isEnabled);
             }
@@ -517,7 +509,7 @@ public class SessionsActivity extends ThreemaToolbarActivity implements
      * Create or refresh list adapter with sessions.
      */
     private void reloadSessionList() {
-        var sessionService = dependencies.getSessionService();
+        var sessionService = dependencies.getWebClientSessionService();
         if (this.listAdapter == null) {
             this.listAdapter = new SessionListAdapter(this, sessionService, dependencies.getPreferenceService());
             this.listAdapter.setOnClickItemListener(new SessionListAdapter.OnClickItemListener() {
@@ -545,7 +537,7 @@ public class SessionsActivity extends ThreemaToolbarActivity implements
             values.add(MENU_POS_RENAME);
 
             if (model.getState() != WebClientSessionModel.State.INITIALIZING) {
-                items.add(!dependencies.getSessionService().isRunning(model)
+                items.add(!dependencies.getWebClientSessionService().isRunning(model)
                     ? new SelectorDialogItem(getString(R.string.webclient_session_start), R.drawable.ic_play)
                     : new SelectorDialogItem(getString(R.string.webclient_session_stop), R.drawable.ic_stop));
                 values.add(MENU_POS_START_STOP);
@@ -594,7 +586,7 @@ public class SessionsActivity extends ThreemaToolbarActivity implements
     }
 
     private void startStopSession(@NonNull final WebClientSessionModel sessionModel) {
-        var sessionService = dependencies.getSessionService();
+        var sessionService = dependencies.getWebClientSessionService();
         if (!sessionService.isRunning(sessionModel)) {
             final SessionInstanceService service = sessionService.getInstanceService(sessionModel, true);
             if (service == null) {
@@ -662,12 +654,12 @@ public class SessionsActivity extends ThreemaToolbarActivity implements
         switch (tag) {
             case DIALOG_TAG_REALLY_DELETE_SESSION:
                 if (data instanceof WebClientSessionModel) {
-                    dependencies.getSessionService().stop(
+                    dependencies.getWebClientSessionService().stop(
                         (WebClientSessionModel) data, DisconnectContext.byUs(DisconnectContext.REASON_SESSION_DELETED));
                 }
                 break;
             case DIALOG_TAG_REALLY_DELETE_ALL_SESSIONS:
-                dependencies.getSessionService().stopAll(DisconnectContext.byUs(DisconnectContext.REASON_SESSION_DELETED));
+                dependencies.getWebClientSessionService().stopAll(DisconnectContext.byUs(DisconnectContext.REASON_SESSION_DELETED));
                 break;
             case DIALOG_TAG_REALLY_START_SESSION_BY_PAYLOAD:
                 if (data != null) {
@@ -712,7 +704,7 @@ public class SessionsActivity extends ThreemaToolbarActivity implements
             scanQR();
         } else {
             cameraPermissionLauncher.launch(Unit.INSTANCE);
-            if (dependencies.getSessionService().getAllSessionModels().isEmpty()) {
+            if (dependencies.getWebClientSessionService().getAllSessionModels().isEmpty()) {
                 enableSwitch.setCheckedSilent(false);
             }
         }
@@ -881,7 +873,7 @@ public class SessionsActivity extends ThreemaToolbarActivity implements
             // Override saltyRtcHost/Port from OPPF?
             String saltyRtcHost = qrCodeResult.saltyRtcHost;
             int saltyRtcPort = qrCodeResult.saltyRtcPort;
-            var serverAddressProvider = dependencies.getServerAddressProviderService().getServerAddressProvider();
+            var serverAddressProvider = dependencies.getServerAddressProvider();
             if (!isNullOrEmpty(serverAddressProvider.getWebOverrideSaltyRtcHost())) {
                 saltyRtcHost = serverAddressProvider.getWebOverrideSaltyRtcHost();
             }
@@ -900,7 +892,7 @@ public class SessionsActivity extends ThreemaToolbarActivity implements
             }
 
             // Create new session
-            dependencies.getSessionService().create(
+            dependencies.getWebClientSessionService().create(
                 qrCodeResult.key,
                 qrCodeResult.authToken,
                 saltyRtcHost,

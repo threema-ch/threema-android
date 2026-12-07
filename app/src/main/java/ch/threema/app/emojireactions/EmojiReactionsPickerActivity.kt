@@ -14,7 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import ch.threema.android.getCurrentInsets
 import ch.threema.app.R
-import ch.threema.app.activities.ThreemaToolbarActivity
+import ch.threema.app.activities.ThreemaLegacyActivity
 import ch.threema.app.emojis.EmojiPicker
 import ch.threema.app.emojis.EmojiService
 import ch.threema.app.messagereceiver.GroupMessageReceiver
@@ -22,6 +22,7 @@ import ch.threema.app.messagereceiver.MessageReceiver
 import ch.threema.app.services.MessageService
 import ch.threema.app.ui.RootViewDeferringInsetsCallback
 import ch.threema.app.ui.SingleToast
+import ch.threema.app.ui.SoftKeyboardUtil
 import ch.threema.app.ui.TranslateDeferringInsetsAnimationCallback
 import ch.threema.app.utils.IntentDataUtil
 import ch.threema.app.utils.logScreenVisibility
@@ -40,7 +41,7 @@ import org.koin.android.ext.android.inject
 
 private val logger = getThreemaLogger("EmojiReactionsPickerActivity")
 
-class EmojiReactionsPickerActivity : ThreemaToolbarActivity(), EmojiPicker.EmojiKeyListener {
+class EmojiReactionsPickerActivity : ThreemaLegacyActivity(), EmojiPicker.EmojiKeyListener {
     init {
         logScreenVisibility(logger)
     }
@@ -52,13 +53,10 @@ class EmojiReactionsPickerActivity : ThreemaToolbarActivity(), EmojiPicker.Emoji
     private var messageModel: MessageModel? = null
     private lateinit var parentLayout: LinearLayout
     private var emojiPicker: EmojiPicker? = null
+    private lateinit var softKeyboardUtil: SoftKeyboardUtil
 
-    override fun getLayoutResource(): Int = R.layout.activity_emojireactions_picker
-
-    override fun initActivity(savedInstanceState: Bundle?): Boolean {
-        if (!super.initActivity(savedInstanceState)) {
-            return false
-        }
+    override fun initActivity(savedInstanceState: Bundle?) {
+        setContentView(R.layout.activity_emojireactions_picker)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
@@ -67,7 +65,7 @@ class EmojiReactionsPickerActivity : ThreemaToolbarActivity(), EmojiPicker.Emoji
         messageModel = IntentDataUtil.getMessageModel(intent, messageService)
         if (messageModel == null) {
             finish()
-            return false
+            return
         }
 
         parentLayout = findViewById(R.id.parent_layout)
@@ -81,10 +79,11 @@ class EmojiReactionsPickerActivity : ThreemaToolbarActivity(), EmojiPicker.Emoji
         try {
             val tag = "emoji-picker-activity"
 
+            softKeyboardUtil = SoftKeyboardUtil.createAndRegister(this)
             val deferringInsetsListener = RootViewDeferringInsetsCallback(
                 tag = tag,
                 emojiPicker = emojiPicker,
-                threemaToolbarActivity = this,
+                softKeyboardUtil = softKeyboardUtil,
                 persistentInsetTypes = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
 
@@ -119,7 +118,7 @@ class EmojiReactionsPickerActivity : ThreemaToolbarActivity(), EmojiPicker.Emoji
                                 // inflate emoji picker
                                 withContext(Dispatchers.Main) {
                                     picker.init(this@EmojiReactionsPickerActivity, emojiService, false, emojiReactions)
-                                    emojiPicker?.show(loadStoredSoftKeyboardHeight())
+                                    emojiPicker?.show(softKeyboardUtil.loadStoredSoftKeyboardHeight())
                                     removeVerticalInsetsFromInsetPaddingContainer()
                                 }
                             }
@@ -127,7 +126,6 @@ class EmojiReactionsPickerActivity : ThreemaToolbarActivity(), EmojiPicker.Emoji
                 }
             }
         }
-        return true
     }
 
     /**

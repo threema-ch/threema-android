@@ -1,11 +1,11 @@
 package ch.threema.app.conversation
 
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.eventbus.GlobalEventFlows
 import ch.threema.app.eventbus.events.GroupEvent
-import ch.threema.app.monitors.Monitor
+import ch.threema.app.monitors.AppReadinessDependentMonitor
 import ch.threema.app.services.GroupService
 import ch.threema.app.services.MessageService
+import ch.threema.app.startup.AppStartupMonitor
 import ch.threema.common.DispatcherProvider
 import ch.threema.data.datatypes.GroupIdentity
 import ch.threema.data.datatypes.GroupState
@@ -17,26 +17,29 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.koin.core.component.KoinComponent
 
 class GroupStatusMessageMonitor(
+    appStartupMonitor: AppStartupMonitor,
     private val globalEventFlows: GlobalEventFlows,
+    private val groupService: GroupService,
+    private val messageService: MessageService,
     private val dispatcherProvider: DispatcherProvider,
-) : Monitor("GroupStatusMessageMonitor"), KoinComponent {
-    private val groupService: GroupService? by injectNullableNonBinding()
-    private val messageService: MessageService? by injectNullableNonBinding()
+) : AppReadinessDependentMonitor("GroupStatusMessageMonitor", appStartupMonitor) {
 
     private val recentlyCreatedGroupIdentities = ConcurrentHashMap<GroupIdentity, Unit>()
 
-    override suspend fun run() = coroutineScope {
+    override suspend fun runWhenAppReady() = coroutineScope {
         globalEventFlows.groups.collect { event ->
             when (event) {
                 is GroupEvent.NewGroup -> {
                     createGroupStatus(event.groupIdentity, type = GroupStatusType.CREATED)
                     recentlyCreatedGroupIdentities[event.groupIdentity] = Unit
-                    launch {
-                        delay(GROUP_CREATION_TIMEOUT)
-                        recentlyCreatedGroupIdentities.remove(event.groupIdentity)
+                    this@coroutineScope.launch {
+                        try {
+                            delay(GROUP_CREATION_TIMEOUT)
+                        } finally {
+                            recentlyCreatedGroupIdentities.remove(event.groupIdentity)
+                        }
                     }
                 }
                 is GroupEvent.NewMember -> if (!shouldIgnore(event.groupIdentity)) {
@@ -78,8 +81,9 @@ class GroupStatusMessageMonitor(
         identity: Identity? = null,
         newGroupName: String? = null,
     ) = withContext(dispatcherProvider.io) {
-        val receiver = groupService?.createReceiver(groupIdentity) ?: return@withContext
-        messageService?.createGroupStatus(
+        val receiver = groupService.createReceiver(groupIdentity)
+            ?: return@withContext
+        messageService.createGroupStatus(
             receiver,
             type,
             identity?.value,

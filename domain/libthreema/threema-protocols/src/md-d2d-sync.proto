@@ -220,9 +220,9 @@ message UserProfile {
 
   // Availability status of the user.
   //
-  // Shall not be present in the _Consumer_ or _Green_ flavour.
+  // Shall not be present in the _Consumer_ or _Green_ flavor.
   //
-  // Always optional in the _Work_, _Blue_ or _OnPrem_ flavour.
+  // Always optional in the _Work_, _Blue_ or _OnPrem_ flavor.
   WorkAvailabilityStatus work_availability_status = 5;
 }
 
@@ -415,16 +415,16 @@ message Contact {
   // were applied) from a _Work Sync_, a _Work Contacts_, or a _Work Directory_
   // endpoint.
   //
-  // Shall not be present in the _Consumer_ or _Green_ flavour.
+  // Shall not be present in the _Consumer_ or _Green_ flavor.
   //
-  // Always optional in the _Work_, _Blue_ or _OnPrem_ flavour.
+  // Always optional in the _Work_, _Blue_ or _OnPrem_ flavor.
   optional uint64 work_last_full_sync_at = 26;
 
   // Availability status of the contact.
   //
-  // Shall not be present in the _Consumer_ or _Green_ flavour.
+  // Shall not be present in the _Consumer_ or _Green_ flavor.
   //
-  // Always optional in the _Work_, _Blue_ or _OnPrem_ flavour.
+  // Always optional in the _Work_, _Blue_ or _OnPrem_ flavor.
   WorkAvailabilityStatus work_availability_status = 27;
 
   // Conversation items
@@ -633,6 +633,15 @@ message Group {
 }
 
 // Threema contacts associated to a distribution list.
+//
+// The following steps are defined as the _Distribution List Sanitize Steps_:
+//
+// 1. If `members` is empty, log a warning and discard this message. 2. For each
+//    `member` in `members`:
+//    1. If `contact.identity` matches the user's identity, log a warning and
+//       discard this message.
+//    2. If the contact associated with `member` does not exist, log a warning
+//       and remove `member` from `members`.
 message DistributionList {
   // Distribution list items
   // -----------------------

@@ -40,7 +40,7 @@ class ReactionMessage(payloadData: ReactionMessageData) :
          *  When the message bytes come from sync (reflected), they do not contain the one extra byte at the beginning.
          *  So we set the offset in [fromByteArray] to zero.
          *
-         *  In addition the common message model properties ([fromIdentity], [messageId] and [date]) get set.
+         *  In addition, the common message model properties ([fromIdentity], [messageId] and [timestamp]) get set.
          *
          *  @param message the MdD2D message representing the reaction message
          *  @return Instance of [ReactionMessage]
@@ -66,7 +66,7 @@ class ReactionMessage(payloadData: ReactionMessageData) :
 
         /**
          * Build an instance of [ReactionMessage] from the given [data] bytes. Note that
-         * the common message model properties ([fromIdentity], [messageId] and [date]) will **not** be set.
+         * the common message model properties ([fromIdentity], [messageId] and [timestamp]) will **not** be set.
          *
          * The [data] byte array consists of:
          *  - body protobuf bytes of [ReactionMessageData]

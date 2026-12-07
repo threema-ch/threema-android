@@ -55,11 +55,11 @@ import ch.threema.app.AppConstants;
 import ch.threema.app.R;
 import ch.threema.app.activities.ComposeMessageActivity;
 import ch.threema.app.activities.MediaViewerActivity;
-import ch.threema.app.activities.ThreemaActivity;
-import ch.threema.app.activities.ThreemaToolbarActivity;
+import ch.threema.app.activities.RequestCodes;
+import ch.threema.app.activities.ThreemaLegacyActivity;
 import ch.threema.app.asynctasks.LoadDecryptedMessageFileAsyncTask;
 import ch.threema.app.asynctasks.SaveMediaAsyncTask;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.CancelableHorizontalProgressDialog;
 import ch.threema.app.dialogs.ExpandableTextEntryDialog;
 import ch.threema.app.dialogs.GenericAlertDialog;
@@ -91,11 +91,14 @@ import ch.threema.storage.models.data.MessageContentsType;
 import me.zhanghai.android.fastscroll.FastScroller;
 import me.zhanghai.android.fastscroll.FastScrollerBuilder;
 
-public class MediaGalleryActivity extends ThreemaToolbarActivity implements
+public class MediaGalleryActivity extends ThreemaLegacyActivity implements
     MediaGalleryAdapter.OnClickItemListener,
     GenericAlertDialog.DialogClickListener,
     ExpandableTextEntryDialog.ExpandableTextEntryDialogClickListener {
     private static final Logger logger = getThreemaLogger("MediaGalleryActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String DIALOG_TAG_DECRYPTING_MESSAGES = "dialog_decrypting_messages";
 
@@ -114,27 +117,15 @@ public class MediaGalleryActivity extends ThreemaToolbarActivity implements
     private Chip chipContentTypeFile;
     @Nullable
     private ActionMode actionMode = null;
+    @Nullable
     private MessageModel initialMessageModel = null;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private static final String DELETE_MESSAGES_CONFIRM_TAG = "reallydelete";
     private static final String DIALOG_TAG_DELETING_MEDIA = "dmm";
     private static final int PERMISSION_REQUEST_SAVE_MESSAGE = 88;
-
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_media_gallery;
-    }
-
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        getOnBackPressedDispatcher().addCallback(this, onBackPressedCallback);
-    }
 
     private final OnBackPressedCallback onBackPressedCallback = new OnBackPressedCallback(false) {
         @Override
@@ -162,14 +153,15 @@ public class MediaGalleryActivity extends ThreemaToolbarActivity implements
     }
 
     @Override
-    protected boolean initActivity(Bundle savedInstanceState) {
-        logger.debug("initActivity");
-
-        if (!super.initActivity(savedInstanceState)) {
-            return false;
-        }
+    protected void initActivity(Bundle savedInstanceState) {
+        getOnBackPressedDispatcher().addCallback(this, onBackPressedCallback);
+        setContentView(R.layout.activity_media_gallery);
 
         final @Nullable String title = processIntent(getIntent());
+        if (messageReceiver == null) {
+            finish();
+            return;
+        }
 
         viewModel = ViewModelCompat.getViewModel(
             this,
@@ -180,11 +172,6 @@ public class MediaGalleryActivity extends ThreemaToolbarActivity implements
         );
 
         ActionBar actionBar = getSupportActionBar();
-        if (actionBar == null) {
-            logger.debug("no action bar");
-            finish();
-            return false;
-        }
         actionBar.setDisplayHomeAsUpEnabled(true);
         actionBar.setTitle(title);
 
@@ -257,7 +244,6 @@ public class MediaGalleryActivity extends ThreemaToolbarActivity implements
                 initialMessageModel = null;
             });
         }
-        return true;
     }
 
     private void setObservers() {
@@ -307,7 +293,7 @@ public class MediaGalleryActivity extends ThreemaToolbarActivity implements
         intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         startActivityForResult(
             intent,
-            ThreemaActivity.ACTIVITY_ID_COMPOSE_MESSAGE
+            RequestCodes.ACTIVITY_ID_COMPOSE_MESSAGE
         );
         finish();
     }
@@ -327,17 +313,24 @@ public class MediaGalleryActivity extends ThreemaToolbarActivity implements
 
     @Nullable
     private String processIntent(@NonNull Intent intent) {
-        String actionBarTitle;
+        final @Nullable String actionBarTitle;
 
         if (intent.hasExtra(AppConstants.INTENT_DATA_GROUP_DATABASE_ID)) {
             var groupService = dependencies.getGroupService();
-            long groupId = intent.getLongExtra(AppConstants.INTENT_DATA_GROUP_DATABASE_ID, 0L);
-            GroupModelOld groupModel = groupService.getById(groupId);
+            final long groupId = intent.getLongExtra(AppConstants.INTENT_DATA_GROUP_DATABASE_ID, -1L);
+            final @Nullable GroupModelOld groupModel = groupService.getById(groupId);
+            if (groupModel == null) {
+                return null;
+            }
             messageReceiver = groupService.createReceiver(groupModel);
             actionBarTitle = groupModel.getName();
         } else if (intent.hasExtra(AppConstants.INTENT_DATA_DISTRIBUTION_LIST_ID)) {
+            final long distributionListId = intent.getLongExtra(AppConstants.INTENT_DATA_DISTRIBUTION_LIST_ID, -1L);
             var distributionListService = dependencies.getDistributionListService();
-            DistributionListModel distributionListModel = distributionListService.getById(intent.getLongExtra(AppConstants.INTENT_DATA_DISTRIBUTION_LIST_ID, 0));
+            final @Nullable DistributionListModel distributionListModel = distributionListService.getById(distributionListId);
+            if (distributionListModel == null) {
+                return null;
+            }
             try {
                 messageReceiver = distributionListService.createReceiver(distributionListModel);
             } catch (Exception e) {
@@ -345,19 +338,21 @@ public class MediaGalleryActivity extends ThreemaToolbarActivity implements
             }
             actionBarTitle = distributionListModel.getName();
         } else {
-            String identity = intent.getStringExtra(AppConstants.INTENT_DATA_CONTACT);
+            final @Nullable String identity = intent.getStringExtra(AppConstants.INTENT_DATA_CONTACT);
             if (identity == null) {
-                finish();
+                return null;
             }
             var contactService = dependencies.getContactService();
-            ContactModel contactModel = contactService.getByIdentity(identity);
+            final @Nullable ContactModel contactModel = contactService.getByIdentity(identity);
+            if (contactModel == null) {
+                return null;
+            }
             messageReceiver = contactService.createReceiver(contactModel);
             actionBarTitle = NameUtil.getContactDisplayNameOrNickname(contactModel, true, dependencies.getPreferenceService().getContactNameFormat());
         }
 
-        String type = IntentDataUtil.getMessageType(intent);
-        int id = IntentDataUtil.getMessageId(intent);
-
+        final String type = IntentDataUtil.getMessageType(intent);
+        final int id = IntentDataUtil.getMessageId(intent);
         if (type != null && id != 0) {
             initialMessageModel = dependencies.getMessageService().getMessageModelFromId(id, type);
         }
@@ -540,7 +535,7 @@ public class MediaGalleryActivity extends ThreemaToolbarActivity implements
         }
         intent.putExtra(MediaViewerActivity.EXTRA_FILTER, selectedContentTypesArray);
 
-        startActivityForResult(intent, ACTIVITY_ID_MEDIA_VIEWER);
+        startActivityForResult(intent, RequestCodes.ACTIVITY_ID_MEDIA_VIEWER);
     }
 
     @Override

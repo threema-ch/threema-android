@@ -8,16 +8,21 @@ import java.util.List;
 import java.util.Map;
 
 import androidx.annotation.AnyThread;
+import androidx.annotation.NonNull;
 import androidx.annotation.WorkerThread;
 import ch.threema.app.routines.MarkAsReadRoutine;
 import ch.threema.app.services.ContactService;
+import ch.threema.app.services.ConversationService;
 import ch.threema.app.services.GroupService;
 import ch.threema.app.services.MessageService;
 import ch.threema.app.services.notification.NotificationService;
 import ch.threema.app.webclient.Protocol;
 import ch.threema.app.webclient.converter.Receiver;
 import ch.threema.app.webclient.services.instance.MessageReceiver;
+
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
+
+import ch.threema.data.datatypes.ConversationId;
 import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.group.GroupModelOld;
@@ -33,17 +38,22 @@ public class MessageReadRequestHandler extends MessageReceiver {
     private final ContactService contactService;
     private final GroupService groupService;
     private final MessageService messageService;
+    private final ConversationService conversationService;
     private final NotificationService notificationService;
 
     @AnyThread
-    public MessageReadRequestHandler(ContactService contactService,
-                                     GroupService groupService,
-                                     MessageService messageService,
-                                     NotificationService notificationService) {
+    public MessageReadRequestHandler(
+        ContactService contactService,
+        GroupService groupService,
+        MessageService messageService,
+        ConversationService conversationService,
+        NotificationService notificationService
+    ) {
         super(Protocol.SUB_TYPE_READ);
         this.contactService = contactService;
         this.groupService = groupService;
         this.messageService = messageService;
+        this.conversationService = conversationService;
         this.notificationService = notificationService;
     }
 
@@ -52,9 +62,6 @@ public class MessageReadRequestHandler extends MessageReceiver {
         logger.debug("Received message read");
         final Map<String, Value> args = this.getArguments(message, false);
 
-        // Is typing or stopped typing
-        final String messageIdStr = args.get(Protocol.ARGUMENT_MESSAGE_ID).asStringValue().asString();
-        final int messageId = Integer.parseInt(messageIdStr);
         final String type = args.get(Protocol.ARGUMENT_RECEIVER_TYPE).asStringValue().asString();
         final String receiverId = args.get(Protocol.ARGUMENT_RECEIVER_ID).asStringValue().asString();
 
@@ -121,10 +128,17 @@ public class MessageReadRequestHandler extends MessageReceiver {
                     return null;
                 }
             };
-            List<MessageModel> messages = receiver.loadMessages(filter);
-            new MarkAsReadRoutine(messageService, notificationService)
-                .run(messages, receiver);
-            notificationService.cancelAllConversationNotifications(receiver.getConversationId());
+            final @NonNull List<MessageModel> messages = receiver.loadMessages(filter);
+            final ConversationId conversationId = receiver.getConversationId();
+            new MarkAsReadRoutine(
+                conversationService,
+                messageService,
+                notificationService
+            ).runSynchronously(
+                messages,
+                conversationId
+            );
+            notificationService.cancelAllConversationNotifications(conversationId);
         }
     }
 

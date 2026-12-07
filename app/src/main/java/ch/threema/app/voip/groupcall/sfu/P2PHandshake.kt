@@ -20,6 +20,7 @@ import ch.threema.base.crypto.NaCl
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.generateRandomBytes
 import ch.threema.common.secureRandom
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.domain.models.AcquaintanceLevel
 import ch.threema.domain.protocol.csp.ProtocolDefines
 import ch.threema.domain.types.Identity
@@ -386,6 +387,7 @@ class P2PHandshake private constructor(
             contactModelRepository = call.dependencies.contactModelRepository,
             addContactRestrictionPolicy = AddContactRestrictionPolicy.CHECK,
             appRestrictions = KoinPlatform.getKoin().get(),
+            reason = ContactCreateReason.P2P_CALL_HANDSHAKE,
             expectedPublicKey = null,
         ).runSynchronously()
 

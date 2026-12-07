@@ -10,6 +10,7 @@ import ch.threema.app.services.UserService
 import ch.threema.app.tasks.FSRefreshStepsTask
 import ch.threema.app.tasks.OutgoingContactRequestProfilePictureTask
 import ch.threema.app.usecases.availabilitystatus.UpdateUserAvailabilityStatusUseCase
+import ch.threema.app.work.LegacyWorkPropertiesUpdater
 import ch.threema.app.workers.ContactUpdateWorker
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
@@ -30,6 +31,7 @@ class ApplicationSetupSteps(
     private val contactModelRepository: ContactModelRepository,
     private val groupModelRepository: GroupModelRepository,
     private val groupService: GroupService,
+    private val legacyWorkPropertiesUpdater: LegacyWorkPropertiesUpdater,
     private val apiConnector: APIConnector,
     private val userService: UserService,
     private val preferenceService: PreferenceService,
@@ -63,7 +65,14 @@ class ApplicationSetupSteps(
             return@withContext false
         }
 
-        // TODO(ANDR-5148): Run the work sync here.
+        // Call the Work Properties (legacy) endpoint
+        legacyWorkPropertiesUpdater.run()
+            .let { result ->
+                if (result != LegacyWorkPropertiesUpdater.UpdateLegacyWorkPropertiesResult.Success) {
+                    logger.warn("Aborting application setup steps as legacy work sync failed {}", result)
+                    return@withContext false
+                }
+            }
 
         if (BuildConfig.AVAILABILITY_STATUS_ENABLED) {
             updateUserAvailabilityStatusUseCase?.call(AvailabilityStatus.None)

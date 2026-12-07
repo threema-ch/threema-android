@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewTreeObserver.OnGlobalLayoutListener
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.ViewCompat
 import ch.threema.android.buildActivityIntent
@@ -33,9 +34,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 private val logger = getThreemaLogger("CropImageActivity")
 
-class CropImageActivity : ThreemaToolbarActivity() {
+class CropImageActivity : ThreemaLegacyActivity() {
     init {
-        this.logScreenVisibility(logger)
+        logScreenVisibility(logger)
 
         // Always use night mode for this activity. Note that setting it here avoids the activity being recreated.
         getDelegate().localNightMode = AppCompatDelegate.MODE_NIGHT_YES
@@ -43,8 +44,8 @@ class CropImageActivity : ThreemaToolbarActivity() {
 
     private val cropStarted = AtomicBoolean(false)
 
-    public override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun initActivity(savedInstanceState: Bundle?) {
+        setContentView(R.layout.activity_crop)
 
         val toolbar = findViewById<MaterialToolbar?>(R.id.crop_toolbar)
         setSupportActionBar(toolbar)
@@ -104,8 +105,8 @@ class CropImageActivity : ThreemaToolbarActivity() {
             }
             cropImageView.setImageUriAsync(cropImageParameters.sourceUri)
         }
-        cropImageView.setOnCropImageCompleteListener { _, _ ->
-            cropCompleted(cropImageParameters.saveUri)
+        cropImageView.setOnCropImageCompleteListener { _, result ->
+            cropCompleted(result.uriContent)
         }
 
         findViewById<View>(android.R.id.content).let { contentView ->
@@ -128,8 +129,6 @@ class CropImageActivity : ThreemaToolbarActivity() {
             )
     }
 
-    override fun getLayoutResource() = R.layout.activity_crop
-
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         if (item.itemId == android.R.id.home) {
             setResult(RESULT_CANCELED)
@@ -139,8 +138,10 @@ class CropImageActivity : ThreemaToolbarActivity() {
         return super.onOptionsItemSelected(item)
     }
 
-    private fun cropCompleted(saveUri: Uri) {
-        setResult(RESULT_OK, Intent().putExtra(MediaStore.EXTRA_OUTPUT, saveUri))
+    private fun cropCompleted(saveUri: Uri?) {
+        saveUri?.let {
+            setResult(RESULT_OK, Intent().putExtra(MediaStore.EXTRA_OUTPUT, saveUri))
+        }
         finish()
     }
 
@@ -158,7 +159,6 @@ class CropImageActivity : ThreemaToolbarActivity() {
                 maxWidth,
                 maxHeight,
                 RequestSizeOptions.RESIZE_INSIDE,
-                cropImageParameters.saveUri,
             )
         } else {
             imageView.croppedImageAsync(
@@ -167,7 +167,6 @@ class CropImageActivity : ThreemaToolbarActivity() {
                 0,
                 0,
                 RequestSizeOptions.NONE,
-                cropImageParameters.saveUri,
             )
         }
     }
@@ -197,6 +196,21 @@ class CropImageActivity : ThreemaToolbarActivity() {
         ViewCompat.setSystemGestureExclusionRects(imageView, mutableListOf<Rect?>(exclusionRect))
     }
 
+    class Contract : ActivityResultContract<CropImageParameters, Uri?>() {
+        override fun createIntent(
+            context: Context,
+            input: CropImageParameters,
+        ): Intent =
+            CropImageActivity.createIntent(context, input)
+
+        override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+            if (resultCode == RESULT_OK) {
+                intent?.getParcelableExtraCompat<Uri>(MediaStore.EXTRA_OUTPUT)
+            } else {
+                null
+            }
+    }
+
     companion object {
         private const val EXTRA_MAX_WIDTH = "max_width"
         private const val EXTRA_MAX_HEIGHT = "max_height"
@@ -221,15 +235,12 @@ class CropImageActivity : ThreemaToolbarActivity() {
             putExtra(EXTRA_ADDITIONAL_ROTATION, cropImageParameters.additionalRotation)
             putExtra(EXTRA_COMPRESS_FORMAT_ORDINAL, cropImageParameters.compressFormat.ordinal)
             putExtra(EXTRA_SHAPE, cropImageParameters.shape)
-            putExtra(MediaStore.EXTRA_OUTPUT, cropImageParameters.saveUri)
             data = cropImageParameters.sourceUri
         }
 
         private fun Intent.toCropImageParameters(): CropImageParameters {
             val sourceUri = data
-            check(sourceUri != null)
-            val saveUri = getParcelableExtraCompat<Uri>(MediaStore.EXTRA_OUTPUT)
-            check(saveUri != null)
+            require(sourceUri != null)
 
             return CropImageParameters(
                 maxWidth = getIntOrNull(EXTRA_MAX_WIDTH),
@@ -243,7 +254,6 @@ class CropImageActivity : ThreemaToolbarActivity() {
                 compressFormat = getCompressFormat(),
                 shape = getSerializableExtraCompat<Shape>(EXTRA_SHAPE) ?: Shape.RECTANGLE,
                 sourceUri = sourceUri,
-                saveUri = saveUri,
             )
         }
 
@@ -303,14 +313,10 @@ class CropImageActivity : ThreemaToolbarActivity() {
          * The uri that is used to load the base image.
          */
         var sourceUri: Uri,
-        /**
-         * The uri where the cropped image will be stored to.
-         */
-        var saveUri: Uri,
     ) {
         companion object {
             @JvmStatic
-            fun getProfilePictureParameters(sourceUri: Uri, saveUri: Uri) = CropImageParameters(
+            fun getProfilePictureParameters(sourceUri: Uri) = CropImageParameters(
                 maxWidth = ProtocolDefines.PROFILE_PICTURE_WIDTH_PX,
                 maxHeight = ProtocolDefines.PROFILE_PICTURE_HEIGHT_PX,
                 aspectX = 1,
@@ -318,7 +324,6 @@ class CropImageActivity : ThreemaToolbarActivity() {
                 compressFormat = CompressFormat.JPEG,
                 shape = Shape.OVAL,
                 sourceUri = sourceUri,
-                saveUri = saveUri,
             )
         }
     }

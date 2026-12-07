@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import androidx.annotation.NonNull;
@@ -16,7 +17,7 @@ import androidx.annotation.UiThread;
 import androidx.appcompat.app.ActionBar;
 import androidx.preference.PreferenceManager;
 import ch.threema.app.R;
-import ch.threema.app.activities.ThreemaToolbarActivity;
+import ch.threema.app.activities.ThreemaLegacyActivity;
 import ch.threema.app.ui.InsetSides;
 import ch.threema.app.ui.ViewExtensionsKt;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
@@ -24,13 +25,15 @@ import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 
 @UiThread
-public class SessionsIntroActivity extends ThreemaToolbarActivity {
+public class SessionsIntroActivity extends ThreemaLegacyActivity {
     private static final Logger logger = getThreemaLogger("SessionsIntroActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
+        setContentView(R.layout.activity_sessions_intro);
 
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
@@ -66,11 +69,6 @@ public class SessionsIntroActivity extends ThreemaToolbarActivity {
             findViewById(R.id.scroll_container),
             InsetSides.lbr()
         );
-    }
-
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_sessions_intro;
     }
 
     @Override

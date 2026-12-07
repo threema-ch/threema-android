@@ -10,6 +10,7 @@ import ch.threema.common.TimeProvider
 import ch.threema.common.UUIDGenerator
 import ch.threema.common.takeUnlessEmpty
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
@@ -88,10 +89,14 @@ constructor(
             versionCode = currentAppVersionCode,
         )
 
-        recordsDirectory.mkdir()
-        val recordFile = ErrorRecordFile.Pending.create(recordsDirectory, id, message)
-        recordFile.write().use { outputStream ->
-            Json.encodeToStream(errorRecord, outputStream)
+        try {
+            recordsDirectory.mkdir()
+            val recordFile = ErrorRecordFile.Pending.create(recordsDirectory, id, message)
+            recordFile.write().use { outputStream ->
+                Json.encodeToStream(errorRecord, outputStream)
+            }
+        } catch (e: IOException) {
+            logger.error("Failed to store error (message: {})", message, e)
         }
     }
 

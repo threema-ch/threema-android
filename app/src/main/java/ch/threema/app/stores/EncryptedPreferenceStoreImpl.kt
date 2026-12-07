@@ -2,10 +2,19 @@ package ch.threema.app.stores
 
 import ch.threema.android.writeAtomically
 import ch.threema.base.utils.getThreemaLogger
+import ch.threema.common.DispatcherProvider
 import ch.threema.common.decodeFromStringOrNull
 import ch.threema.localcrypto.MasterKeyProvider
+import ch.threema.localcrypto.exceptions.MasterKeyLockedException
 import java.io.File
 import java.io.FileInputStream
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 
@@ -14,13 +23,24 @@ private val logger = getThreemaLogger("EncryptedPreferenceStoreImpl")
 class EncryptedPreferenceStoreImpl(
     private val directory: File,
     private val masterKeyProvider: MasterKeyProvider,
+    private val dispatcherProvider: DispatcherProvider,
 ) : BasePreferenceStore(), EncryptedPreferenceStore {
+    /**
+     * The actual value of [changeFlow] has no meaning, it is just incremented every time there is any change.
+     */
+    private val changeFlow = MutableStateFlow(0)
+
+    private fun notifyChange() {
+        changeFlow.value++
+    }
+
     override fun remove(key: String) {
         synchronized(this) {
             val file = getEncryptedFile(key)
             if (file.exists()) {
                 if (file.delete()) {
                     logger.info("Deleted encrypted file for key {}", key)
+                    notifyChange()
                 } else {
                     logger.error("Failed to delete encrypted file for key {}", key)
                 }
@@ -62,6 +82,11 @@ class EncryptedPreferenceStoreImpl(
     override fun getBytes(key: String): ByteArray? =
         getDataFromEncryptedFile(key)
 
+    override fun watchString(key: String): Flow<String?> =
+        watchLatest {
+            getString(key)
+        }
+
     override fun clear() {
         synchronized(this) {
             directory
@@ -75,6 +100,7 @@ class EncryptedPreferenceStoreImpl(
                         logger.error("Failed to delete encrypted file {}", file.name)
                     }
                 }
+            notifyChange()
         }
     }
 
@@ -98,6 +124,7 @@ class EncryptedPreferenceStoreImpl(
                         cipherOutputStream.write(data)
                     }
                 }
+                notifyChange()
             }
         } catch (e: Exception) {
             logger.error("Failed to store encrypted file with key {}", key, e)
@@ -122,6 +149,26 @@ class EncryptedPreferenceStoreImpl(
             throw e
         }
     }
+
+    private fun <T> watchLatest(
+        read: () -> T,
+    ): Flow<T> =
+        callbackFlow {
+            while (isActive) {
+                masterKeyProvider.awaitUnlocked()
+                try {
+                    changeFlow.collect {
+                        send(read())
+                    }
+                } catch (_: MasterKeyLockedException) {
+                    // If the master key gets locked, we loop back and wait for it to get unlocked again.
+                    // We do NOT emit anything here on purpose, as the value itself has not changed.
+                }
+            }
+        }
+            .flowOn(dispatcherProvider.io)
+            .conflate()
+            .distinctUntilChanged()
 
     companion object {
         private const val ENCRYPTED_FILE_PREFIX = ".crs-"

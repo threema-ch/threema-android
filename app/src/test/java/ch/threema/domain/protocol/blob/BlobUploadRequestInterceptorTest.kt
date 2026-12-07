@@ -13,6 +13,7 @@ import ch.threema.testhelpers.path
 import ch.threema.testhelpers.verifyNoUncheckedRequests
 import io.mockk.every
 import io.mockk.mockk
+import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,6 +26,7 @@ import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody
 import okhttp3.Response
+import okhttp3.internal.closeQuietly
 import testdata.TestData
 
 class BlobUploadRequestInterceptorTest {
@@ -63,6 +65,11 @@ class BlobUploadRequestInterceptorTest {
                 ),
             )
         }
+    }
+
+    @AfterTest
+    fun tearDown() {
+        mockWebServer.closeQuietly()
     }
 
     @Test
@@ -110,6 +117,38 @@ class BlobUploadRequestInterceptorTest {
         verifyCredentialsRequest()
         verifyChallengeResponseRequest()
         verifyBlobUploadRequest()
+
+        mockWebServer.verifyNoUncheckedRequests()
+    }
+
+    @Test
+    fun `cached token is invalidated if the server rejects the upload`() {
+        // The first upload fetches the auth token and caches it
+        enqueueCredentialsResponse()
+        enqueueChallengeResponse()
+        enqueueBlobResponse()
+        makeBlobUploadRequest()
+        verifyCredentialsRequest()
+        verifyChallengeResponseRequest()
+        verifyBlobUploadRequest()
+
+        // The second upload uses the cached token, but the server rejects it; the failure is passed through to the caller
+        enqueueBlobResponse(code = Http.StatusCode.UNAUTHORIZED)
+        val response = makeBlobUploadRequest()
+
+        verifyBlobUploadRequest()
+        assertEquals(Http.StatusCode.UNAUTHORIZED, response.code)
+
+        // The third upload must fetch a new auth token, since the rejected one was invalidated
+        enqueueCredentialsResponse()
+        enqueueChallengeResponse(authToken = AUTH_TOKEN_2)
+        enqueueBlobResponse()
+        val response2 = makeBlobUploadRequest()
+
+        verifyCredentialsRequest()
+        verifyChallengeResponseRequest()
+        verifyBlobUploadRequest(authToken = AUTH_TOKEN_2)
+        verifyBlobResponse(response2)
 
         mockWebServer.verifyNoUncheckedRequests()
     }
@@ -187,19 +226,21 @@ class BlobUploadRequestInterceptorTest {
         )
     }
 
-    private fun enqueueChallengeResponse() {
+    private fun enqueueChallengeResponse(authToken: String = AUTH_TOKEN) {
         mockWebServer.enqueue(
             MockResponse(
-                body = """{"success":true,"token":"$AUTH_TOKEN","expiration":600}""",
+                body = """{"success":true,"token":"$authToken","expiration":600}""",
             ),
         )
     }
 
-    private fun enqueueBlobResponse() {
+    private fun enqueueBlobResponse(code: Int = Http.StatusCode.OK) {
         mockWebServer.enqueue(
-            MockResponse(
-                body = "blob-data",
-            ),
+            if (code == Http.StatusCode.OK) {
+                MockResponse(body = "blob-data")
+            } else {
+                MockResponse(code = code)
+            },
         )
     }
 
@@ -233,11 +274,11 @@ class BlobUploadRequestInterceptorTest {
         }
     }
 
-    private fun verifyBlobUploadRequest() {
+    private fun verifyBlobUploadRequest(authToken: String = AUTH_TOKEN) {
         mockWebServer.takeRequest().let { request ->
             assertEquals("POST", request.method)
             assertEquals("/upload", request.path())
-            assertEquals("ThreemaBlobToken $AUTH_TOKEN", request.headers[Http.Header.AUTHORIZATION])
+            assertEquals("ThreemaBlobToken $authToken", request.headers[Http.Header.AUTHORIZATION])
             assertEquals(USER_AGENT, request.headers[Http.Header.USER_AGENT])
         }
     }
@@ -262,6 +303,7 @@ class BlobUploadRequestInterceptorTest {
         private val CHALLENGE_TOKEN = "token".toByteArray()
         private val CHALLENGE_RESPONSE = "response".toByteArray()
         private const val AUTH_TOKEN = "auth-token"
+        private const val AUTH_TOKEN_2 = "auth-token-2"
         private const val LEGACY_AUTH_TOKEN = "legacy-auth-token"
         private const val USER_AGENT = "Test-User-Agent"
     }

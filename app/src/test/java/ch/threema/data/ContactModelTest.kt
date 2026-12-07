@@ -29,10 +29,10 @@ import ch.threema.domain.taskmanager.TaskCodec
 import ch.threema.domain.taskmanager.TaskManager
 import ch.threema.domain.types.Identity
 import ch.threema.test.TestIdentityProvider
+import ch.threema.testhelpers.TestTimeProvider
 import ch.threema.testhelpers.utcDate
 import io.mockk.every
 import io.mockk.mockk
-import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -40,7 +40,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
 import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -101,7 +100,7 @@ class ContactModelTest {
                 conversationVisibility = ConversationVisibility.NORMAL,
                 conversationCategory = ConversationCategory.DEFAULT,
                 androidContactLookupInfo = null,
-                localAvatarExpires = now,
+                localProfilePictureExpires = now,
                 isRestored = true,
                 profilePictureBlobId = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8),
                 jobTitle = null,
@@ -135,7 +134,7 @@ class ContactModelTest {
         assertEquals(ReadReceiptPolicy.SEND, contactModelData.readReceiptPolicy)
         assertEquals(TypingIndicatorPolicy.DONT_SEND, contactModelData.typingIndicatorPolicy)
         assertNull(contactModelData.androidContactLookupInfo)
-        assertEquals(now, contactModelData.localAvatarExpires)
+        assertEquals(now, contactModelData.localProfilePictureExpires)
         assertTrue(contactModelData.isRestored)
         assertContentEquals(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), contactModelData.profilePictureBlobId)
         assertEquals(ConversationVisibility.NORMAL, contactModelData.conversationVisibility)
@@ -481,7 +480,9 @@ class ContactModelTest {
     }
 
     @Test
-    fun testLocalAvatarExpires() {
+    fun testLocalProfilePictureExpires() {
+        val timeProvider = TestTimeProvider()
+
         val contact = TestData.createContactModel(
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManager,
@@ -491,15 +492,15 @@ class ContactModelTest {
         assertNull(contact.data!!.androidContactLookupInfo)
 
         // Set date
-        val inOneDay = Instant.now() + 1.days
-        contact.setLocalAvatarExpires(inOneDay)
-        assertEquals(inOneDay, contact.data!!.localAvatarExpires)
-        assertFalse(contact.data?.isAvatarExpired() ?: fail("No data"))
+        val inOneDay = timeProvider.get() + 1.days
+        contact.setLocalProfilePictureExpires(inOneDay)
+        assertEquals(inOneDay, contact.data!!.localProfilePictureExpires)
+        assertFalse(contact.data!!.isProfilePictureExpired(timeProvider.get()))
 
         // Reset to null
-        contact.setLocalAvatarExpires(null)
+        contact.setLocalProfilePictureExpires(null)
         assertNull(contact.data!!.androidContactLookupInfo)
-        assertTrue(contact.data?.isAvatarExpired() ?: fail("No data"))
+        assertTrue(contact.data!!.isProfilePictureExpired(timeProvider.get()))
 
         // Assert that no tasks have been scheduled
         assertTrue(taskManager.scheduledTasks.isEmpty())

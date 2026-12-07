@@ -1,6 +1,6 @@
 package ch.threema.app.compose.common.text.conversation
 
-import ch.threema.app.emojis.EmojiParser
+import ch.threema.feature.emoji.EmojiParser
 
 object ConversationTextUtil {
 

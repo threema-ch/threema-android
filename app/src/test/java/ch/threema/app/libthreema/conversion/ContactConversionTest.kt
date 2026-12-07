@@ -49,7 +49,7 @@ class ContactConversionTest {
         conversationVisibility = ConversationVisibility.ARCHIVED,
         conversationCategory = ConversationCategory.PROTECTED,
         androidContactLookupInfo = null,
-        localAvatarExpires = null,
+        localProfilePictureExpires = null,
         isRestored = false,
         profilePictureBlobId = null,
         jobTitle = null,

@@ -79,6 +79,9 @@ val JsonElement.stringOrNull: String?
 val JsonElement.string: String
     get() = stringOrNull ?: error("not a string")
 
+val JsonElement.jsonObjectOrNull: JsonObject?
+    get() = this as? JsonObject
+
 @Deprecated("Use more structured data objects instead of raw maps whenever possible")
 fun parseJsonObjectAsStringMap(jsonObject: String): Map<String, String?> =
     Json.decodeFromString<Map<String, JsonElement?>>(jsonObject)

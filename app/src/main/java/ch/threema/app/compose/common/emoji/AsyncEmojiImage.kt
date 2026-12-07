@@ -15,7 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 import ch.threema.app.emojis.EmojiDrawable
 import ch.threema.app.emojis.EmojiManager
-import ch.threema.app.emojis.SpriteCoordinates
+import ch.threema.feature.emoji.SpriteCoordinates
 
 /**
  *  @param modifier Is the modifier used by the [Image] composable when the emoji was successfully loaded.

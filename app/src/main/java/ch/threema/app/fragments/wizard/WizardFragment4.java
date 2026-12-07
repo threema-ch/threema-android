@@ -203,7 +203,7 @@ public class WizardFragment4 extends WizardFragment implements View.OnClickListe
         emailText.setVisibility(View.VISIBLE);
     }
 
-    public void setContactsSyncInProgress(boolean inProgress, String text) {
+    public void setContactSyncInProgress(boolean inProgress, String text) {
         syncContactsProgress.setVisibility(inProgress ? View.VISIBLE : View.GONE);
         if (isNullOrEmpty(text)) {
             syncContactsText.setText(callback.getSyncContacts() ? R.string.on : R.string.off);

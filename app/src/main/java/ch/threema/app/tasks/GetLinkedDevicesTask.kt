@@ -1,6 +1,6 @@
 package ch.threema.app.tasks
 
-import ch.threema.app.managers.ServiceManager
+import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.domain.protocol.connection.data.DeviceId
 import ch.threema.domain.protocol.connection.data.InboundD2mMessage.DevicesInfo
@@ -9,6 +9,8 @@ import ch.threema.domain.protocol.multidevice.MultiDeviceProperties
 import ch.threema.domain.taskmanager.ActiveTask
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.MessageFilterInstruction
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("GetLinkedDevicesTask")
 
@@ -17,8 +19,8 @@ private val logger = getThreemaLogger("GetLinkedDevicesTask")
  *
  *  Filters out the own device from results.
  */
-class GetLinkedDevicesTask(serviceManager: ServiceManager) : ActiveTask<GetLinkedDevicesTask.LinkedDevicesResult> {
-    private val multiDeviceManager by lazy { serviceManager.multiDeviceManager }
+class GetLinkedDevicesTask : ActiveTask<GetLinkedDevicesTask.LinkedDevicesResult>, KoinComponent {
+    private val multiDeviceManager: MultiDeviceManager by inject()
 
     override val type: String = "GetLinkedDevicesTask"
 

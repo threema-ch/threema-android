@@ -25,28 +25,26 @@ import ch.threema.android.showToast
 import ch.threema.app.BuildFlavor
 import ch.threema.app.GlobalAppState
 import ch.threema.app.R
-import ch.threema.app.di.awaitAppFullyReadyWithTimeout
 import ch.threema.app.notifications.NotificationChannels
 import ch.threema.app.notifications.NotificationIDs
 import ch.threema.app.preference.service.PreferenceService
+import ch.threema.app.startup.awaitAppReadyWithTimeout
 import ch.threema.app.utils.WorkManagerUtil
 import ch.threema.app.work.WorkSync
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.data.IdentityProvider
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("WorkSyncWorker")
 
 class WorkSyncWorker(
     private val context: Context,
     workerParameters: WorkerParameters,
-) : CoroutineWorker(context, workerParameters), KoinComponent {
-    private val globalAppState: GlobalAppState by inject()
-    private val workSync: WorkSync by inject()
-    private val identityProvider: IdentityProvider by inject()
+    private val globalAppState: GlobalAppState,
+    private val workSync: WorkSync,
+    private val identityProvider: IdentityProvider,
+) : CoroutineWorker(context, workerParameters) {
 
     override suspend fun doWork(): Result {
         if (!BuildFlavor.IS_WORK) {
@@ -56,7 +54,7 @@ class WorkSyncWorker(
         if (globalAppState.specialMode != null) {
             return Result.retry()
         }
-        awaitAppFullyReadyWithTimeout(timeout = 20.seconds)
+        awaitAppReadyWithTimeout(timeout = 20.seconds)
             ?: return Result.failure()
 
         if (!identityProvider.hasIdentity()) {

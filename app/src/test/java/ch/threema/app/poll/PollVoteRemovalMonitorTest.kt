@@ -4,7 +4,7 @@ import ch.threema.app.eventbus.events.GroupEvent
 import ch.threema.app.messagereceiver.GroupMessageReceiver
 import ch.threema.app.services.GroupService
 import ch.threema.app.services.poll.PollService
-import ch.threema.app.test.koinTestModuleRule
+import ch.threema.app.test.mockAppReady
 import ch.threema.data.datatypes.GroupIdentity
 import io.mockk.every
 import io.mockk.mockk
@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import org.junit.Rule
 import testdata.TestData.Identities.OTHER_1
 import testdata.TestData.Identities.OTHER_2
 import testdata.TestData.Identities.OTHER_3
@@ -27,12 +26,6 @@ class PollVoteRemovalMonitorTest {
     private lateinit var receiverMock: GroupMessageReceiver
     private lateinit var pollServiceMock: PollService
     private lateinit var groupServiceMock: GroupService
-
-    @get:Rule
-    val koinTestRule = koinTestModuleRule {
-        factory<PollService> { pollServiceMock }
-        factory<GroupService> { groupServiceMock }
-    }
 
     @BeforeTest
     fun setUp() {
@@ -47,6 +40,9 @@ class PollVoteRemovalMonitorTest {
     fun `votes are deleted when members leave group`() = runTest {
         val groupEvents = MutableSharedFlow<GroupEvent>()
         val pollVoteRemovalMonitor = PollVoteRemovalMonitor(
+            appStartupMonitor = mockAppReady(),
+            groupService = groupServiceMock,
+            pollService = pollServiceMock,
             globalEventFlows = mockk {
                 every { groups } returns groupEvents
             },

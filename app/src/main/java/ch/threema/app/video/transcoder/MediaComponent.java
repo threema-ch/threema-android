@@ -86,16 +86,23 @@ public class MediaComponent {
 
     public void release() {
         mContext = null;
-        mMediaExtractor.release();
-        mMediaExtractor = null;
+        if (mMediaExtractor != null) {
+            mMediaExtractor.release();
+            mMediaExtractor = null;
+        }
     }
 
     /**
      * create me!
      */
     private void init() throws IOException {
-        createExtractor();
-        selectTrackIndex();
+        try {
+            createExtractor();
+            selectTrackIndex();
+        } catch (Throwable t) {
+            release();
+            throw t;
+        }
     }
 
     /**

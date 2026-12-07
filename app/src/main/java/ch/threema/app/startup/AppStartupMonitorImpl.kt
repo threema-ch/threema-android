@@ -5,25 +5,51 @@ import ch.threema.app.startup.models.SystemStatus
 import ch.threema.app.systemupdates.SystemUpdateState
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DelegateStateFlow
+import ch.threema.common.DispatcherProvider
+import ch.threema.common.await
 import ch.threema.common.combineStates
 import ch.threema.common.mapState
 import ch.threema.common.stateFlowOf
 import ch.threema.storage.DatabaseState
 import kotlin.collections.component1
 import kotlin.collections.component2
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
 private val logger = getThreemaLogger("AppStartupMonitorImpl")
 
-class AppStartupMonitorImpl : AppStartupMonitor {
+class AppStartupMonitorImpl(
+    dispatcherProvider: DispatcherProvider,
+) : AppStartupMonitor {
+    private val coroutineScope = CoroutineScope(dispatcherProvider.worker)
+
     private val unlockedMasterKeyStateFlow = MutableStateFlow(SystemStatus.PENDING)
     private val remoteSecretStateFlow = MutableStateFlow(SystemStatus.UNKNOWN)
     private val databaseStateFlow = DelegateStateFlow(stateFlowOf(SystemStatus.UNKNOWN))
     private val systemUpdateStateFlow = DelegateStateFlow(stateFlowOf(SystemStatus.UNKNOWN))
     private val systemStatuses = DelegateStateFlow(createInitialPendingSystemsFlow())
+
+    private val errors = MutableStateFlow(emptySet<AppStartupError>())
+
+    private val systemStatusesFlow = systemStatuses.stateIn(
+        scope = coroutineScope,
+        started = SharingStarted.Eagerly,
+        initialValue = systemStatuses.value,
+    )
+    private val isReadyFlow = combine(systemStatusesFlow, errors) { systemStatuses, errors ->
+        systemStatuses.all { (_, status) -> status == SystemStatus.READY } && errors.isEmpty()
+    }.stateIn(
+        scope = coroutineScope,
+        started = SharingStarted.Eagerly,
+        initialValue = false,
+    )
 
     private fun createInitialPendingSystemsFlow() =
         remoteSecretStateFlow.mapState { remoteSecretState ->
@@ -34,8 +60,6 @@ class AppStartupMonitorImpl : AppStartupMonitor {
                 AppSystem.SYSTEM_UPDATES to SystemStatus.UNKNOWN,
             )
         }
-
-    private val errors = MutableStateFlow(emptySet<AppStartupError>())
 
     suspend fun whileFetchingRemoteSecret(block: suspend () -> Unit) {
         remoteSecretStateFlow.value = SystemStatus.PENDING
@@ -112,10 +136,11 @@ class AppStartupMonitorImpl : AppStartupMonitor {
         systemStatuses.delegate = createInitialPendingSystemsFlow()
     }
 
-    override fun watchSystems() = systemStatuses
+    override fun watchSystems() =
+        systemStatusesFlow
 
     override fun watchPendingSystems(): StateFlow<Set<AppSystem>> =
-        systemStatuses.mapState { statuses ->
+        systemStatusesFlow.mapState { statuses ->
             buildSet {
                 statuses.forEach { (system, status) ->
                     if (status == SystemStatus.PENDING) {
@@ -126,13 +151,13 @@ class AppStartupMonitorImpl : AppStartupMonitor {
         }
 
     override fun isReady(): Boolean =
-        systemStatuses.value.all { (_, status) -> status == SystemStatus.READY } && errors.value.isEmpty()
+        isReadyFlow.value
 
     override fun isReady(system: AppSystem): Boolean =
-        systemStatuses.value[system] == SystemStatus.READY && errors.value.isEmpty()
+        systemStatusesFlow.value[system] == SystemStatus.READY && errors.value.isEmpty()
 
     override suspend fun awaitSystem(system: AppSystem) {
-        systemStatuses.first { statuses ->
+        systemStatusesFlow.first { statuses ->
             statuses[system] == SystemStatus.READY
         }
         errors.first { it.isEmpty() }
@@ -147,12 +172,15 @@ class AppStartupMonitorImpl : AppStartupMonitor {
         if (isReady()) {
             return
         }
-        systemStatuses.first { statuses ->
-            statuses.all { (_, status) ->
-                status == SystemStatus.READY
+        isReadyFlow.await(true)
+    }
+
+    override suspend fun repeatWhenReady(block: suspend () -> Unit): Nothing {
+        isReadyFlow.collectLatest { isReady ->
+            if (isReady) {
+                block()
             }
         }
-        errors.first { it.isEmpty() }
     }
 
     override fun watchErrors(): StateFlow<Set<AppStartupError>> = errors

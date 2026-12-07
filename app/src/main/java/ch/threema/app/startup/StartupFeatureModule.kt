@@ -15,6 +15,8 @@ val startupFeatureModule = module {
 
     factory<AppProcessLifecycleObserver> {
         AppProcessLifecycleObserver(
+            appStartupMonitor = get(),
+            lifetimeService = get(),
             dispatcherProvider = get(),
             reloadAppRestrictions = {
                 if (BuildFlavor.IS_WORK) {

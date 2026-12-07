@@ -17,7 +17,7 @@ class OutgoingContactEditMessageTask(
     private val messageId: MessageId,
     private val editedText: String,
     private val editedAt: Instant,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     override val type: String = "OutgoingContactEditMessageTask"
 
     override suspend fun runSendingSteps(handle: ActiveTaskCodec) {

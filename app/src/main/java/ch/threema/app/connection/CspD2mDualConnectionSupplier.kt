@@ -4,9 +4,9 @@ import android.os.PowerManager
 import ch.threema.android.acquire
 import ch.threema.app.BuildConfig
 import ch.threema.app.multidevice.MultiDeviceManager
-import ch.threema.app.services.ServerAddressProviderService
 import ch.threema.app.startup.AppStartupMonitor
 import ch.threema.base.utils.getThreemaLogger
+import ch.threema.domain.protocol.ServerAddressProvider
 import ch.threema.domain.protocol.Version
 import ch.threema.domain.protocol.connection.BaseServerConnectionConfiguration
 import ch.threema.domain.protocol.connection.BaseServerConnectionProvider
@@ -47,7 +47,11 @@ class WakeLockConnectionLockProvider(private val powerManager: PowerManager) : C
                     return
                 }
                 logger.info("Releasing lock #{}", lockNumber)
-                wakeLock.release()
+                try {
+                    wakeLock.release()
+                } catch (e: RuntimeException) {
+                    logger.error("Failed to release wake lock #{}", lockNumber, e)
+                }
             }
 
             override fun isHeld() = wakeLock.isHeld
@@ -62,7 +66,7 @@ private val logger = ConnectionLoggingUtil.getConnectionLogger("CspD2mDualConnec
  * changed (CspConnection vs. D2mConnection). If the activation state has not changed since the last
  * call to [get], the same connection instance as in the previous call is returned.
  *
- * @param isTestBuild Set to `true` in test builds to run validations and checks during use to help find
+ * @param isDevBuild Set to `true` in dev builds to run validations and checks during use to help find
  *                    problems. Failed checks will throw runtime exceptions.
  */
 class CspD2mDualConnectionSupplier(
@@ -71,12 +75,12 @@ class CspD2mDualConnectionSupplier(
     private val incomingMessageProcessor: IncomingMessageProcessor,
     private val taskManager: TaskManager,
     private val deviceCookieManager: DeviceCookieManager,
-    private val serverAddressProviderService: ServerAddressProviderService,
+    private val serverAddressProvider: ServerAddressProvider,
     private val identityStore: IdentityStore,
     private val version: Version,
     private val okHttpClient: OkHttpClient,
     private val appStartupMonitor: AppStartupMonitor,
-    private val isTestBuild: Boolean,
+    private val isDevBuild: Boolean,
 ) : Supplier<ServerConnection> {
     private val cspConnectionConfiguration by lazy { createCspConnectionConfiguration() }
     private val d2mConnectionConfiguration by lazy { createD2mConnectionConfiguration() }
@@ -84,8 +88,8 @@ class CspD2mDualConnectionSupplier(
     private lateinit var latestConfiguration: BaseServerConnectionConfiguration
     private lateinit var latestConnection: ServerConnection
 
-    override fun get(): ServerConnection {
-        return synchronized(this) {
+    override fun get(): ServerConnection =
+        synchronized(this) {
             val configuration = if (multiDeviceManager.isMultiDeviceActive) {
                 d2mConnectionConfiguration
             } else {
@@ -100,7 +104,7 @@ class CspD2mDualConnectionSupplier(
                         appStartupMonitor.awaitAll()
                     },
                 )
-                if (isTestBuild &&
+                if (isDevBuild &&
                     this::latestConnection.isInitialized &&
                     connection::class == latestConnection::class
                 ) {
@@ -114,15 +118,14 @@ class CspD2mDualConnectionSupplier(
                 latestConnection
             }
         }
-    }
 
     private fun createCspConnectionConfiguration(): CspConnectionConfiguration {
         logger.info("Create csp connection configuration")
         return CspConnectionConfiguration(
             identityStore = identityStore,
-            serverAddressProvider = serverAddressProviderService.serverAddressProvider,
+            serverAddressProvider = serverAddressProvider,
             version = version,
-            assertDispatcherContext = isTestBuild,
+            assertDispatcherContext = isDevBuild,
             deviceCookieManager = deviceCookieManager,
             incomingMessageProcessor = incomingMessageProcessor,
             taskManager = taskManager,
@@ -135,9 +138,9 @@ class CspD2mDualConnectionSupplier(
         logger.info("Create d2m connection configuration")
         return D2mConnectionConfiguration(
             identityStore,
-            serverAddressProviderService.serverAddressProvider,
+            serverAddressProvider,
             version,
-            isTestBuild,
+            isDevBuild,
             deviceCookieManager,
             incomingMessageProcessor,
             taskManager,

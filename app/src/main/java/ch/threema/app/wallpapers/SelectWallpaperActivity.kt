@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.DisplayMetrics
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import ch.threema.android.bindExtra
 import ch.threema.android.buildActivityIntent
@@ -57,9 +56,9 @@ class SelectWallpaperActivity : ThreemaActivity() {
             finish()
         }
     }
-    private val cropLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK) {
-            onImageCropped()
+    private val cropLauncher = registerForActivityResult(CropImageActivity.Contract()) { croppedImageUri ->
+        if (croppedImageUri != null) {
+            onImageCropped(croppedImageUri)
         } else {
             finish()
         }
@@ -71,6 +70,9 @@ class SelectWallpaperActivity : ThreemaActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
         if (savedInstanceState == null) {
             showBottomSheet()
         }
@@ -201,27 +203,25 @@ class SelectWallpaperActivity : ThreemaActivity() {
 
     private fun onImageSelected(imageUri: Uri) {
         lifecycleScope.launch {
-            val inputStream = contentResolver.openInputStream(imageUri)
-                ?: run {
-                    finish()
-                    return@launch
-                }
-            withProgressDialog {
-                inputStream.use { inputStream ->
+            val copied = withProgressDialog {
+                contentResolver.openInputStream(imageUri)?.use { inputStream ->
                     tempImageFile.outputStream().use { outputStream ->
                         inputStream.copyTo(outputStream)
                     }
-                }
+                } != null
+            }
+            if (!copied) {
+                finish()
+                return@launch
             }
 
-            val cropImageParameters = getCropImageParameters()
-            cropLauncher.launch(CropImageActivity.createIntent(this@SelectWallpaperActivity, cropImageParameters))
+            cropLauncher.launch(getCropImageParameters())
         }
     }
 
-    private fun onImageCropped() {
+    private fun onImageCropped(croppedImageUri: Uri) {
         lifecycleScope.launch {
-            val wallpaper = WallpaperService.Wallpaper.Custom(tempImageFile.toUri())
+            val wallpaper = WallpaperService.Wallpaper.Custom(croppedImageUri)
             try {
                 withProgressDialog {
                     when (val target = target) {
@@ -267,7 +267,6 @@ class SelectWallpaperActivity : ThreemaActivity() {
         val imageUri = FileProviderUtil.getUriForFile(this, tempImageFile)
         return CropImageParameters(
             sourceUri = imageUri,
-            saveUri = imageUri,
             aspectX = x,
             aspectY = y,
             maxWidth = x,
@@ -275,9 +274,9 @@ class SelectWallpaperActivity : ThreemaActivity() {
         )
     }
 
-    private suspend fun withProgressDialog(block: suspend () -> Unit) {
+    private suspend fun <T> withProgressDialog(block: suspend () -> T): T {
         showProgressDialog()
-        try {
+        return try {
             block()
         } finally {
             hideProgressDialog()

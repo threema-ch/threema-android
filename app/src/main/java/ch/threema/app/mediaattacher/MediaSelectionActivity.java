@@ -44,15 +44,12 @@ import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
 public class MediaSelectionActivity extends MediaSelectionBaseActivity {
     private static final Logger logger = getThreemaLogger("MediaSelectionActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private ControlPanelButton selectButton, cancelButton;
     private Button selectCounterButton;
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-    }
 
     @Override
     protected void initActivity(Bundle savedInstanceState) {

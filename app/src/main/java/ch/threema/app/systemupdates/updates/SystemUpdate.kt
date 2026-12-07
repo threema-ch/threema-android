@@ -1,5 +1,6 @@
 package ch.threema.app.systemupdates.updates
 
+import androidx.annotation.WorkerThread
 import org.koin.core.Koin
 import org.koin.core.component.KoinComponent
 import org.koin.mp.KoinPlatformTools
@@ -22,6 +23,7 @@ interface SystemUpdate : KoinComponent {
      * Runs the update. If any kind of exception is thrown, subsequent updates won't be run and the app is stopped.
      * The failed update will be re-run the next time the app is started.
      */
+    @WorkerThread
     fun run()
 
     val version: Int

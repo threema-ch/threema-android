@@ -6,10 +6,6 @@ import ch.threema.data.datatypes.ConversationIdObfuscated
 interface NotificationPreferenceService {
     fun isMasterKeyNewMessageNotifications(): Boolean
 
-    fun setWizardRunning(running: Boolean)
-
-    fun getWizardRunning(): Boolean
-
     /**
      * The notification sound used for (default) notifications.
      * Only used on devices that don't support notification channels, i.e., Android 7

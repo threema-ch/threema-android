@@ -23,7 +23,7 @@ class OutgoingGroupProfilePictureTask(
     private val creatorIdentity: IdentityString,
     receiverIdentities: Set<IdentityString>,
     messageId: MessageId?,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     private val messageId by lazy { messageId ?: MessageId.random() }
     private val receiverIdentities by lazy { receiverIdentities - userService.identity!! }
 
@@ -45,7 +45,8 @@ class OutgoingGroupProfilePictureTask(
             return
         }
 
-        val groupProfilePicture = fileService.getGroupProfilePictureBytes(group.getDatabaseId())?.let { bytes -> RawProfilePicture(bytes) }
+        val groupProfilePicture = fileService.getGroupProfilePictureBytes(group.getDatabaseId())
+            ?.let(RawProfilePicture::getFromBytes)
         if (groupProfilePicture != null) {
             sendGroupPhoto(groupProfilePicture, handle)
         } else {

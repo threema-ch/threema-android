@@ -14,16 +14,16 @@ import ch.threema.data.models.GroupModel
 import ch.threema.storage.models.group.GroupModelOld
 import java.time.Instant
 
+/**
+ * @property messageReceiver Must always refer to the same conversation. [id] is derived from it, and the conversation cache uses that id as the identity
+ * of this model.
+ */
 class ConversationModel(
     @JvmField var messageReceiver: MessageReceiver<*>,
 ) {
 
-    val id: ConversationId = when {
-        isContactConversation -> ContactConversationId(identity = contactModel!!.identity)
-        isGroupConversation -> GroupConversationId(groupDatabaseId = groupModel!!.getDatabaseId())
-        isDistributionListConversation -> DistributionListConversationId(distributionListId = distributionList!!.id)
-        else -> error("Can not determine id of conversation model for receiver of type ${messageReceiver.type}")
-    }
+    val id: ConversationId
+        get() = messageReceiver.conversationId
 
     val isContactConversation: Boolean
         get() = messageReceiver.type == MessageReceiver.Type_CONTACT

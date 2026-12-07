@@ -59,8 +59,8 @@ data class DbContact(
     val conversationCategory: Int,
     /** Android contact lookup key. */
     val androidContactLookupKey: String?,
-    /** Local avatar expiration date. */
-    val localAvatarExpires: Instant?,
+    /** Local profile picture expiration date. */
+    val localProfilePictureExpires: Instant?,
     /** Whether this contact has been restored from backup. */
     val isRestored: Boolean,
     /** BlobId of the latest profile picture that was sent to this contact. */

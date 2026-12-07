@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalTextApi::class)
-
 package ch.threema.app.compose.common.text.conversation
 
 import androidx.compose.foundation.layout.Box
@@ -30,11 +28,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.EmojiSupportMatch
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.PlatformTextStyle
@@ -61,6 +57,7 @@ import ch.threema.app.compose.preview.PreviewData.IDENTITY_OTHER_3
 import ch.threema.app.compose.theme.ThreemaThemePreview
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.preference.service.PreferenceService.EmojiStyle
+import ch.threema.app.utils.compose.isComposePreview
 import ch.threema.domain.types.Mention
 import org.koin.mp.KoinPlatform
 
@@ -278,7 +275,7 @@ private fun buildInlineContentEmojiMap(
         )
 
         emojiSearchResult.startIndex.toString() to InlineTextContent(placeholder) { alternateText ->
-            if (!LocalInspectionMode.current) {
+            if (!isComposePreview) {
                 AsyncEmojiImage(
                     modifier = Modifier.fillMaxSize(),
                     spriteCoordinates = emojiSearchResult.spriteCoordinates,
@@ -322,7 +319,7 @@ private data class TextLineBounds(
 
 /**
  * @param range Defines the global start- and end-index from the string part you want
- * to receive the bounding boxes for.
+ * to receive the bounding boxes for. The end-index is treated as exclusive.
  * @param maxLines No rectangles after this line will be returned.
  *
  * @return Bounds for multiple lines reaching for the given [range].
@@ -331,32 +328,42 @@ private fun TextLayoutResult.getBoundingBoxes(
     range: IntRange,
     maxLines: Int,
 ): List<TextLineBounds> {
-    if (maxLines <= 0) {
+    val lastVisibleLineIndex = minOf(maxLines, lineCount) - 1
+    if (lastVisibleLineIndex < 0) {
         return emptyList()
     }
+    // Offsets that were truncated away are clamped onto the last laid out line by getLineForOffset. Comparing against
+    // the visible end of that line is therefore the only reliable way to tell that a range is not visible at all.
+    val lastVisibleOffset = getLineEnd(lastVisibleLineIndex, visibleEnd = true)
+    if (range.first >= lastVisibleOffset) {
+        return emptyList()
+    }
+    val endOffset = range.last.coerceAtMost(lastVisibleOffset)
     val startLineIndex = getLineForOffset(range.first)
-    val endLineIndex = getLineForOffset(range.last)
+    // The end-index of the range is exclusive, so the last line is the one holding the last character of the range.
+    val endLineIndex = getLineForOffset((endOffset - 1).coerceAtLeast(range.first))
 
     return (startLineIndex..endLineIndex).mapNotNull { lineIndex ->
-        if (lineIndex >= maxLines) {
-            return@mapNotNull null
+        val left = when (lineIndex) {
+            startLineIndex -> getHorizontalPosition(range.first, usePrimaryDirection = true)
+            else -> getLineLeft(lineIndex)
         }
-        // Set marker to clip the end if we are not done with the passed range, but we are limited by the maxLines
-        val clipEnd = lineIndex < endLineIndex && lineIndex == (maxLines - 1)
+        val right = when {
+            lineIndex != endLineIndex -> getLineRight(lineIndex)
+            // An offset that already belongs to the next line would resolve its horizontal position on that line
+            // instead, so fall back to the right edge of the current one.
+            endOffset >= getLineEnd(lineIndex, visibleEnd = true) -> getLineRight(lineIndex)
+            else -> getHorizontalPosition(endOffset, usePrimaryDirection = true)
+        }
         TextLineBounds(
             bounds = Rect(
                 top = getLineTop(lineIndex),
                 bottom = getLineBottom(lineIndex),
-                left = when (lineIndex) {
-                    startLineIndex -> getHorizontalPosition(range.first, usePrimaryDirection = true)
-                    else -> getLineLeft(lineIndex)
-                },
-                right = when (lineIndex) {
-                    endLineIndex -> getHorizontalPosition(range.last, usePrimaryDirection = true)
-                    else -> getLineRight(lineIndex)
-                },
+                left = left,
+                right = right,
             ),
-            clipEnd = clipEnd,
+            // Set marker to clip the end if we are not done with the passed range, but we are limited by the maxLines
+            clipEnd = endOffset < range.last && lineIndex == endLineIndex,
         )
     }
 }
@@ -372,9 +379,13 @@ data class EmojiSettings(
 object ConversationTextDefaults {
 
     val EmojiSettings by lazy {
-        EmojiSettings(
-            style = KoinPlatform.getKoin().get<PreferenceService>().getEmojiStyle(),
-        )
+        val style = try {
+            KoinPlatform.getKoin().get<PreferenceService>().getEmojiStyle()
+        } catch (_: IllegalStateException) {
+            // only possible in compose previews
+            EmojiStyle.DEFAULT
+        }
+        EmojiSettings(style)
     }
 }
 

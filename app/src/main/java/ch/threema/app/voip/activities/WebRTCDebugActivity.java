@@ -35,10 +35,10 @@ import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 import androidx.appcompat.app.ActionBar;
 import ch.threema.app.R;
-import ch.threema.app.activities.ThreemaToolbarActivity;
+import ch.threema.app.activities.ThreemaLegacyActivity;
 import ch.threema.app.asynctasks.SendToSupportBackgroundTask;
 import ch.threema.app.asynctasks.SendToSupportResult;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.TextEntryDialog;
 import ch.threema.app.messagereceiver.ContactMessageReceiver;
 import ch.threema.app.ui.InsetSides;
@@ -56,19 +56,21 @@ import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import ch.threema.data.models.ContactModel;
 import ch.threema.protobuf.o2o_call.Envelope;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
 /**
  * An activity to debug problems with WebRTC (in the context of Threema Calls).
  */
-public class WebRTCDebugActivity extends ThreemaToolbarActivity implements PeerConnectionClient.Events, TextEntryDialog.TextEntryDialogClickListener {
+public class WebRTCDebugActivity extends ThreemaLegacyActivity implements PeerConnectionClient.Events, TextEntryDialog.TextEntryDialogClickListener {
     private static final Logger logger = getThreemaLogger("WebRTCDebugActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
     private static final String DIALOG_TAG_SEND_WEBRTC_DEBUG = "swd";
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     @Nullable
     private BackgroundExecutor backgroundExecutor;
@@ -97,15 +99,8 @@ public class WebRTCDebugActivity extends ThreemaToolbarActivity implements PeerC
     private String clipboardString;
 
     @Override
-    protected void onCreate(@Nullable Bundle savedInstanceState) {
-        logger.trace("onCreate");
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        if (!isSessionScopeReady()) {
-            finish();
-            return;
-        }
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
+        setContentView(R.layout.activity_webrtc_debug);
 
         final ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
@@ -161,20 +156,7 @@ public class WebRTCDebugActivity extends ThreemaToolbarActivity implements PeerC
     }
 
     @Override
-    public int getLayoutResource() {
-        return R.layout.activity_webrtc_debug;
-    }
-
-    @Override
-    protected void onStart() {
-        logger.trace("onStart");
-        super.onStart();
-    }
-
-    @Override
     protected void onStop() {
-        logger.trace("onStop");
-
         logger.info("*** Finished WebRTC Debugging Test");
         this.cleanup();
 

@@ -8,7 +8,6 @@ import ch.threema.testhelpers.testDispatcherProvider
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.minutes
@@ -16,28 +15,20 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import org.koin.core.context.startKoin
-import org.koin.test.AutoCloseKoinTest
-import org.koin.test.mock.declare
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class AppProcessLifecycleObserverTest : AutoCloseKoinTest() {
-
-    @BeforeTest
-    fun setUp() {
-        startKoin { }
-    }
+class AppProcessLifecycleObserverTest {
 
     @Test
-    fun `session scope is available immediately`() = runTest {
+    fun `app is ready immediately`() = runTest {
         // Arrange
         val (lifetimeServiceMock, connectionStateTracker) = createMocks()
         val lifecycleOwnerMock = mockk<LifecycleOwner>()
-        declare { mockAppReady() }
-        declare<LifetimeService> { lifetimeServiceMock }
 
         // Act
         val appProcessLifecycleObserver = AppProcessLifecycleObserver(
+            appStartupMonitor = mockAppReady(),
+            lifetimeService = lifetimeServiceMock,
             reloadAppRestrictions = {},
             dispatcherProvider = testDispatcherProvider(),
         )
@@ -65,14 +56,15 @@ class AppProcessLifecycleObserverTest : AutoCloseKoinTest() {
     }
 
     @Test
-    fun `session scope is not yet available`() = runTest {
+    fun `app is not ready yet`() = runTest {
         // Arrange
         val (lifetimeServiceMock, connectionStateTracker) = createMocks()
         val lifecycleOwnerMock = mockk<LifecycleOwner>()
-        declare { mockAppNotReady() }
 
         // Act
         val appProcessLifecycleObserver = AppProcessLifecycleObserver(
+            appStartupMonitor = mockAppNotReady(),
+            lifetimeService = lifetimeServiceMock,
             reloadAppRestrictions = {},
             dispatcherProvider = testDispatcherProvider(),
         )
@@ -103,10 +95,11 @@ class AppProcessLifecycleObserverTest : AutoCloseKoinTest() {
         // Arrange
         val (_, connectionStateTracker) = createMocks()
         val lifecycleOwnerMock = mockk<LifecycleOwner>()
-        declare { mockAppNotReady() }
 
         // Act
         val appProcessLifecycleObserver = AppProcessLifecycleObserver(
+            appStartupMonitor = mockAppNotReady(),
+            lifetimeService = mockk(),
             reloadAppRestrictions = {},
             dispatcherProvider = testDispatcherProvider(),
         )

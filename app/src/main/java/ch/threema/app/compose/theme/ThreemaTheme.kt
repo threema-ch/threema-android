@@ -3,6 +3,7 @@ package ch.threema.app.compose.theme
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -12,8 +13,11 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.PreviewWrapperProvider
 import androidx.core.view.WindowCompat
 import androidx.preference.PreferenceManager
@@ -39,8 +43,14 @@ fun ThreemaTheme(
     ThreemaThemeBase(
         isDarkTheme = isDarkTheme,
         shouldUseDynamicColors = shouldUseDynamicColors,
-        content = content,
-    )
+    ) {
+        Box(
+            modifier = Modifier.semantics { testTagsAsResourceId = true },
+            propagateMinConstraints = true,
+        ) {
+            content()
+        }
+    }
 }
 
 @Composable

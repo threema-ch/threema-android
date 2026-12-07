@@ -11,7 +11,6 @@ import ch.threema.data.datatypes.ContactNotificationTriggerPolicyOverride
 import ch.threema.data.datatypes.ConversationCategory
 import ch.threema.data.datatypes.ConversationVisibility
 import ch.threema.data.datatypes.IdColor
-import ch.threema.data.models.ContactModelData.Companion.DISPLAY_NAME_INVALID_CONTACT
 import ch.threema.domain.models.AcquaintanceLevel
 import ch.threema.domain.models.BasicContact
 import ch.threema.domain.models.ContactSyncState
@@ -73,16 +72,16 @@ data class ContactModelData(
     /** Android contact lookup key. */
     @JvmField val androidContactLookupInfo: AndroidContactLookupInfo?,
     /**
-     * Local avatar expiration date.
+     * Local profile picture expiration date.
      *
-     * For gateway contacts, this is used to determine when to refresh the avatar from the server.
+     * For gateway contacts, this is used to determine when to refresh the profile picture from the server.
      *
      * For contacts linked to an Android system contact, this is used to determine when to refresh
-     * the avatar from the system address book.
+     * the profile picture from the system address book.
      *
      * For other contacts, this is always set to null.
      */
-    @JvmField val localAvatarExpires: Instant?,
+    @JvmField val localProfilePictureExpires: Instant?,
     /**
      * Whether this contact has been restored from backup.
      */
@@ -134,7 +133,7 @@ data class ContactModelData(
             conversationVisibility: ConversationVisibility,
             conversationCategory: ConversationCategory,
             androidContactLookupInfo: AndroidContactLookupInfo?,
-            localAvatarExpires: Instant?,
+            localProfilePictureExpires: Instant?,
             isRestored: Boolean,
             profilePictureBlobId: ByteArray?,
             jobTitle: String?,
@@ -166,7 +165,7 @@ data class ContactModelData(
                 conversationVisibility = conversationVisibility,
                 conversationCategory = conversationCategory,
                 androidContactLookupInfo = androidContactLookupInfo,
-                localAvatarExpires = localAvatarExpires,
+                localProfilePictureExpires = localProfilePictureExpires,
                 isRestored = isRestored,
                 profilePictureBlobId = profilePictureBlobId,
                 jobTitle = jobTitle,
@@ -247,12 +246,12 @@ data class ContactModelData(
     fun isLinkedToAndroidContact(): Boolean = this.androidContactLookupInfo != null
 
     /**
-     * Check if the avatar expires within the given [tolerance]. If no [localAvatarExpires] is set, the avatar is also
+     * Check if the profile picture expires within the given [tolerance]. If no [localProfilePictureExpires] is set, the profile picture is also
      * considered as expired.
      */
     @JvmOverloads
-    fun isAvatarExpired(now: Instant = Instant.now(), tolerance: Duration = Duration.ZERO): Boolean =
-        localAvatarExpires?.isBefore((now + tolerance)) ?: true
+    fun isProfilePictureExpired(now: Instant, tolerance: Duration = Duration.ZERO): Boolean =
+        localProfilePictureExpires?.isBefore((now + tolerance)) ?: true
 
     /**
      * Check if the contact is a gateway contact.
@@ -302,7 +301,7 @@ data class ContactModelData(
         if (conversationVisibility != other.conversationVisibility) return false
         if (conversationCategory != other.conversationCategory) return false
         if (androidContactLookupInfo != other.androidContactLookupInfo) return false
-        if (localAvatarExpires != other.localAvatarExpires) return false
+        if (localProfilePictureExpires != other.localProfilePictureExpires) return false
         if (isRestored != other.isRestored) return false
         if (profilePictureBlobId != null) {
             if (other.profilePictureBlobId == null) return false
@@ -340,7 +339,7 @@ data class ContactModelData(
         result = 31 * result + conversationVisibility.hashCode()
         result = 31 * result + conversationCategory.hashCode()
         result = 31 * result + androidContactLookupInfo.hashCode()
-        result = 31 * result + localAvatarExpires.hashCode()
+        result = 31 * result + localProfilePictureExpires.hashCode()
         result = 31 * result + isRestored.hashCode()
         result = 31 * result + profilePictureBlobId.contentHashCode()
         result = 31 * result + notificationTriggerPolicyOverride.hashCode()

@@ -40,7 +40,7 @@ public class SessionAndroidService extends Service {
 
     private static final int FG_SERVICE_TYPE = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ? FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING : 0;
 
-    private SessionService sessionService;
+    private WebClientSessionService webClientSessionService;
 
     // Binder given to clients
     private static boolean isRunning = false, isStopping = false;
@@ -77,7 +77,7 @@ public class SessionAndroidService extends Service {
 
         // Instantiate session service
         try {
-            sessionService = ServiceManager.require().getWebClientServiceManager().getSessionService();
+            webClientSessionService = ServiceManager.require().getWebClientServiceManager().getWebClientSessionService();
         } catch (Exception e) {
             logger.error("Session service could not be initialized (passphrase locked?). Can't start web client", e);
             stopSelf();
@@ -110,7 +110,7 @@ public class SessionAndroidService extends Service {
                 // fallthrough
             case ACTION_UPDATE:
                 logger.info("ACTION_UPDATE");
-                if (sessionService.getRunningSessionsCount() <= 0) {
+                if (webClientSessionService.getRunningSessionsCount() <= 0) {
                     logger.info("No more running sessions");
                     isRunning = false;
                     isStopping = true;
@@ -159,7 +159,7 @@ public class SessionAndroidService extends Service {
     }
 
     private Notification getNotification() {
-        int amountOfRunningSessions = (int) sessionService.getRunningSessionsCount();
+        int amountOfRunningSessions = (int) webClientSessionService.getRunningSessionsCount();
         Intent contentIntent = new Intent(this, SessionsActivity.class);
         PendingIntent contentPendingIntent = getPendingIntentForActivity(
             this,

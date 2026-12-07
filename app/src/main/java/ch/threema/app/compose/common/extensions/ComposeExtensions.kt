@@ -36,7 +36,7 @@ fun Modifier.thenIf(apply: Boolean, getOther: () -> Modifier): Modifier =
 fun Dp.dpToPx() = with(LocalDensity.current) { this@dpToPx.toPx() }
 
 @Composable
-fun Float.pxToDp() = with(LocalDensity.current) { this@pxToDp.toDp() }
+fun Int.pxToDp() = with(LocalDensity.current) { this@pxToDp.toDp() }
 
 fun Dp.dpToPx(density: Density): Float {
     return density.run { this@dpToPx.toPx() }

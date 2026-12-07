@@ -1,11 +1,9 @@
 package ch.threema.app.work
 
 import ch.threema.app.applogo.UpdateAppLogoUseCase
-import ch.threema.app.asynctasks.AddOrUpdateWorkContactBackgroundTask
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.restrictions.AppRestrictionService
 import ch.threema.app.restrictions.AppRestrictions
-import ch.threema.app.services.UserService
 import ch.threema.app.services.license.LicenseService
 import ch.threema.app.services.notification.NotificationService
 import ch.threema.app.tasks.BatchUpdateContactAvailabilityStatusTask
@@ -15,6 +13,7 @@ import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
 import ch.threema.common.Http
 import ch.threema.data.datatypes.AvailabilityStatus
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.models.ContactModel
 import ch.threema.data.models.ContactModelData
 import ch.threema.data.repositories.ContactModelRepository
@@ -50,13 +49,13 @@ class WorkSyncImpl(
     private val licenseService: LicenseService<*>,
     private val apiConnector: APIConnector,
     private val notificationService: NotificationService,
-    private val userService: UserService,
     private val identityStore: IdentityStore,
     private val contactModelRepository: ContactModelRepository,
     private val appRestrictions: AppRestrictions,
     private val updateAppLogoUseCase: UpdateAppLogoUseCase,
     private val appRestrictionService: AppRestrictionService,
     private val legacyWorkPropertiesUpdater: LegacyWorkPropertiesUpdater,
+    private val workContactPersister: WorkContactPersister,
     private val taskManager: TaskManager,
     private val dispatcherProvider: DispatcherProvider,
 ) : WorkSync {
@@ -121,21 +120,18 @@ class WorkSyncImpl(
         val pendingContactAvailabilityStatusUpdates = mutableMapOf<IdentityString, AvailabilityStatus>()
 
         // Create or update work contacts
-        workData
-            .workContacts
-            .mapNotNull { workContact ->
-                AddOrUpdateWorkContactBackgroundTask(
-                    workContact = workContact,
-                    myIdentity = userService.identity!!,
-                    contactModelRepository = contactModelRepository,
-                    pendingUpdateContactWorkLastFullSyncAt = { identity, workLastFullSyncAt ->
-                        pendingContactWorkLastFullSyncAtUpdates[identity] = workLastFullSyncAt
-                    },
-                    pendingUpdateContactAvailabilityStatus = { identity, availabilityStatus ->
-                        pendingContactAvailabilityStatusUpdates[identity] = availabilityStatus
-                    },
-                ).runSynchronously()
-            }
+        workData.workContacts.forEach { workContact ->
+            workContactPersister
+                .addOrUpdate(workContact, ContactCreateReason.WORK_SYNC)
+                .let { result ->
+                    result.pendingWorkLastFullSyncAt?.let { workLastFullSyncAt ->
+                        pendingContactWorkLastFullSyncAtUpdates[workContact.threemaId] = workLastFullSyncAt
+                    }
+                    result.pendingAvailabilityStatus?.let { availabilityStatus ->
+                        pendingContactAvailabilityStatusUpdates[workContact.threemaId] = availabilityStatus
+                    }
+                }
+        }
 
         // Schedule tasks to batch-update contacts workLastFullSyncAtTimestamp values
         if (pendingContactWorkLastFullSyncAtUpdates.isNotEmpty()) {
@@ -217,7 +213,7 @@ class WorkSyncImpl(
         }
     }
 
-    suspend fun updateLegacyWorkProperties() {
+    private suspend fun updateLegacyWorkProperties() {
         val result = legacyWorkPropertiesUpdater.run()
         when (result) {
             LegacyWorkPropertiesUpdater.UpdateLegacyWorkPropertiesResult.Success -> logger.info("Legacy work properties successfully updated")

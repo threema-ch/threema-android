@@ -1,6 +1,7 @@
 package ch.threema.storage
 
 import ch.threema.storage.factories.AppTaskPersistenceFactory
+import ch.threema.storage.factories.CallRecordFactory
 import ch.threema.storage.factories.ContactAvailabilityStatusModelFactory
 import ch.threema.storage.factories.ContactEditHistoryEntryModelFactory
 import ch.threema.storage.factories.ContactEmojiReactionModelFactory
@@ -67,5 +68,6 @@ object DatabaseSchemaCreator {
             ContactEmojiReactionModelFactory.Creator,
             GroupEmojiReactionModelFactory.Creator,
             ContactAvailabilityStatusModelFactory.Creator,
+            CallRecordFactory.Creator,
         )
 }

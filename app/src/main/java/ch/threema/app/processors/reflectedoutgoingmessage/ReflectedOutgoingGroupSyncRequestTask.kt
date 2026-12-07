@@ -17,7 +17,7 @@ internal class ReflectedOutgoingGroupSyncRequestTask(
     type = CspE2eMessageType.GROUP_SYNC_REQUEST,
     serviceManager = serviceManager,
 ) {
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         logger.info("Discarding reflected outgoing group sync request message")
     }
 }

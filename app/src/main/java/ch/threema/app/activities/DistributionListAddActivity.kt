@@ -3,7 +3,6 @@ package ch.threema.app.activities
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import androidx.annotation.MainThread
 import androidx.annotation.StringRes
 import ch.threema.android.buildActivityIntent
 import ch.threema.android.showToast
@@ -36,17 +35,9 @@ class DistributionListAddActivity : MemberChooseActivity(), TextEntryDialogClick
 
     private var isEdit = false
 
-    override fun initActivity(savedInstanceState: Bundle?): Boolean {
-        if (!super.initActivity(savedInstanceState)) {
-            return false
-        }
-        initData(savedInstanceState)
+    override fun initActivity(savedInstanceState: Bundle?) {
+        super.initActivity(savedInstanceState)
 
-        return true
-    }
-
-    @MainThread
-    override fun initData(savedInstanceState: Bundle?) {
         if (this.intent.hasExtra(AppConstants.INTENT_DATA_DISTRIBUTION_LIST_ID)) {
             this.distributionListModel = distributionListService.getById(
                 this.intent.getLongExtra(AppConstants.INTENT_DATA_DISTRIBUTION_LIST_ID, 0),

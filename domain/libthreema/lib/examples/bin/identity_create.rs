@@ -1,5 +1,4 @@
 //! Example for creating a new Threema ID.
-#![expect(unused_crate_dependencies, reason = "Example triggered false positive")]
 #![expect(clippy::print_stdout, reason = "Examples are allowed to print")]
 
 use clap::{ArgAction, Parser};

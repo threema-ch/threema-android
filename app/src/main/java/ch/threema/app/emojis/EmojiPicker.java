@@ -1,7 +1,6 @@
 package ch.threema.app.emojis;
 
 import android.annotation.SuppressLint;
-import android.app.Activity;
 import android.content.Context;
 import android.os.Handler;
 import android.util.AttributeSet;
@@ -35,6 +34,8 @@ import ch.threema.app.utils.AnimationUtil;
 import ch.threema.app.utils.EditTextUtil;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import ch.threema.data.models.EmojiReactionData;
+import ch.threema.feature.emoji.EmojiInfo;
+import ch.threema.feature.emoji.EmojiSpritemap;
 
 public class EmojiPicker extends LinearLayout implements EmojiSearchWidget.EmojiSearchListener {
     private static final Logger logger = getThreemaLogger("EmojiPicker");
@@ -173,18 +174,11 @@ public class EmojiPicker extends LinearLayout implements EmojiSearchWidget.Emoji
         for (EmojiPickerListener listener : this.emojiPickerListeners) {
             listener.onEmojiPickerClose();
         }
-        this.emojiService.saveRecentEmojis();
     }
 
     public void onKeyboardShown() {
         if (!isKeyboardAnimated && isShown() && !emojiSearchWidget.isShown()) {
             hide();
-        }
-    }
-
-    public void onKeyboardHidden() {
-        if (emojiSearchWidget.isShown()) {
-            emojiService.saveRecentEmojis();
         }
     }
 
@@ -277,7 +271,6 @@ public class EmojiPicker extends LinearLayout implements EmojiSearchWidget.Emoji
             reactionsListener = emojiCodeString -> {
                 emojiKeyListener.onEmojiClick(emojiCodeString);
                 emojiService.addToRecentEmojis(emojiCodeString);
-                emojiService.saveRecentEmojis();
             };
         }
 
@@ -319,9 +312,7 @@ public class EmojiPicker extends LinearLayout implements EmojiSearchWidget.Emoji
             @Override
             public void onPageSelected(int position) {
                 if (position == 0) {
-                    if (emojiService.syncRecentEmojis()) {
-                        refreshRecentView();
-                    }
+                    refreshRecentView();
                 }
             }
 

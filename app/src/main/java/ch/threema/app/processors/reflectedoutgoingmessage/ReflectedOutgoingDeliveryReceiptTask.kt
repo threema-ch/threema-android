@@ -32,7 +32,7 @@ internal class ReflectedOutgoingDeliveryReceiptTask(
     private val notificationService by lazy { serviceManager.notificationService }
     private val myIdentity by lazy { serviceManager.identityStore.getIdentityString()!! }
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         logger.info("Processing reflected outgoing delivery receipt")
 
         val deliveryReceiptMessage = DeliveryReceiptMessage.fromReflected(outgoingMessage)

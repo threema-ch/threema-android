@@ -84,7 +84,6 @@ public class MediaPlayerStateWrapper {
     }
 
     public boolean isPlaying() {
-        logger.debug("isPlaying()");
         if (currentState != State.ERROR) {
             return mediaPlayer.isPlaying();
         }

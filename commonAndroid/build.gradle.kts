@@ -1,10 +1,12 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
     namespace = "ch.threema.android"
+    // TODO(#198): Avoid duplication
     compileSdk = 37
     defaultConfig {
         minSdk = 24
@@ -32,8 +34,8 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.lifecycle.runtime.android)
     implementation(libs.androidx.work.runtime)
-    implementation(libs.androidx.lifecycle.runtime.android)
     implementation(libs.androidx.documentfile)
+    implementation(libs.androidx.sqlite)
     compileOnly(libs.compose.annotation)
 
     testImplementation(libs.junit)

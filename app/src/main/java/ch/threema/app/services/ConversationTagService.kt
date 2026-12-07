@@ -1,11 +1,9 @@
 package ch.threema.app.services
 
-import ch.threema.base.SessionScoped
 import ch.threema.data.datatypes.ConversationId
 import ch.threema.storage.models.ConversationTag
 import ch.threema.storage.models.ConversationTagModel
 
-@SessionScoped
 interface ConversationTagService {
 
     /**

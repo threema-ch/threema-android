@@ -7,9 +7,9 @@ import android.widget.ImageView;
 
 import com.bumptech.glide.RequestManager;
 
+import org.koin.java.KoinJavaComponent;
 import org.slf4j.Logger;
 
-import java.io.File;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import androidx.annotation.AnyThread;
@@ -32,22 +31,25 @@ import androidx.annotation.WorkerThread;
 
 import ch.threema.app.BuildFlavor;
 import ch.threema.app.R;
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.app.eventbus.GlobalEventBuses;
 import ch.threema.app.eventbus.events.ContactEvent;
 import ch.threema.app.glide.AvatarOptions;
-import ch.threema.app.managers.ServiceManager;
 import ch.threema.app.messagereceiver.ContactMessageReceiver;
 import ch.threema.app.multidevice.MultiDeviceManager;
 import ch.threema.app.preference.service.SynchronizedSettingsService;
 import ch.threema.app.preference.service.PreferenceService;
+import ch.threema.app.profilepicture.ProfilePicture;
 import ch.threema.app.routines.UpdateFeatureLevelRoutine;
 import ch.threema.app.services.avatarcache.AvatarCacheService;
+import ch.threema.app.spamreporting.SpamReportingApiClient;
 import ch.threema.app.stores.DatabaseContactStore;
 import ch.threema.app.tasks.TaskCreator;
 import ch.threema.app.utils.ContactUtil;
 import ch.threema.app.utils.RuntimeUtil;
 import ch.threema.base.ThreemaException;
 
+import static ch.threema.android.CursorExtensionsKt.map;
 import static ch.threema.common.DatabaseHelpers.makePlaceholders;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
@@ -67,10 +69,12 @@ import ch.threema.domain.protocol.ThreemaFeature;
 import ch.threema.domain.protocol.api.APIConnector;
 import ch.threema.domain.stores.IdentityStore;
 import ch.threema.domain.taskmanager.ActiveTaskCodec;
+import ch.threema.domain.taskmanager.TaskManager;
 import ch.threema.domain.taskmanager.TriggerSource;
+import ch.threema.domain.stores.DHSessionStoreProvider;
 import ch.threema.storage.DatabaseProvider;
-import ch.threema.storage.DatabaseService;
 import ch.threema.storage.QueryBuilder;
+import ch.threema.storage.factories.ContactMessageModelFactory;
 import ch.threema.storage.factories.ContactModelFactory;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.group.GroupMemberModel;
@@ -80,7 +84,7 @@ import ch.threema.data.datatypes.IdColor;
 
 import static ch.threema.app.glide.AvatarOptions.DefaultAvatarPolicy.CUSTOM_AVATAR;
 
-public class ContactServiceImpl implements ContactService {
+public class ContactServiceImpl implements ContactService, JavaCompatSessionAware {
     private static final Logger logger = getThreemaLogger("ContactServiceImpl");
 
     @NonNull
@@ -88,10 +92,15 @@ public class ContactServiceImpl implements ContactService {
     private final AvatarCacheService avatarCacheService;
     private final DatabaseContactStore contactStore;
     @NonNull
-    private final DatabaseService databaseService;
+    private final ContactModelFactory contactModelFactory;
+    @NonNull
+    private final ContactMessageModelFactory contactMessageModelFactory;
+    @NonNull
+    private final TaskManager taskManager;
     @NonNull
     private final DatabaseProvider databaseProvider;
     private final UserService userService;
+    @NonNull
     private final IdentityStore identityStore;
     @NonNull
     private final PreferenceService preferenceService;
@@ -114,16 +123,19 @@ public class ContactServiceImpl implements ContactService {
     @NonNull
     private final GlobalEventBuses globalEventBuses;
 
+    @Nullable
     private ContactModel me;
 
     public ContactServiceImpl(
         @NonNull Context context,
         DatabaseContactStore contactStore,
         AvatarCacheService avatarCacheService,
-        @NonNull DatabaseService databaseService,
+        @NonNull ContactModelFactory contactModelFactory,
+        @NonNull ContactMessageModelFactory contactMessageModelFactory,
+        @NonNull TaskManager taskManager,
         @NonNull DatabaseProvider databaseProvider,
         UserService userService,
-        IdentityStore identityStore,
+        @NonNull IdentityStore identityStore,
         @NonNull PreferenceService preferenceService,
         @NonNull SynchronizedSettingsService synchronizedSettingsService,
         @NonNull BlockedIdentitiesService blockedIdentitiesService,
@@ -140,8 +152,10 @@ public class ContactServiceImpl implements ContactService {
         this.context = context;
         this.avatarCacheService = avatarCacheService;
         this.contactStore = contactStore;
-        this.databaseService = databaseService;
+        this.contactModelFactory = contactModelFactory;
+        this.contactMessageModelFactory = contactMessageModelFactory;
         this.databaseProvider = databaseProvider;
+        this.taskManager = taskManager;
         this.userService = userService;
         this.identityStore = identityStore;
         this.preferenceService = preferenceService;
@@ -222,7 +236,6 @@ public class ContactServiceImpl implements ContactService {
     @Override
     @NonNull
     public List<ContactModel> find(@Nullable Filter filter) {
-        final @NonNull ContactModelFactory contactModelFactory = this.databaseService.getContactModelFactory();
         final @NonNull QueryBuilder queryBuilder = new QueryBuilder();
         final @NonNull List<String> selectionArgs = new ArrayList<>();
 
@@ -420,15 +433,6 @@ public class ContactServiceImpl implements ContactService {
     }
 
     @Override
-    @NonNull
-    public List<ContactModel> getAllWork() {
-        return getAll()
-            .stream()
-            .filter(ContactModel::isWorkVerified)
-            .collect(Collectors.toList());
-    }
-
-    @Override
     public int countIsWork() {
         int count = 0;
         Cursor c = this.databaseProvider.getReadableDatabase().rawQuery(
@@ -497,23 +501,13 @@ public class ContactServiceImpl implements ContactService {
     }
 
     @Override
-    @Nullable
+    @NonNull
     public List<String> getIdentitiesByVerificationLevel(VerificationLevel verificationLevel) {
-        Cursor c = this.databaseProvider.getReadableDatabase().rawQuery("" +
-                "SELECT identity FROM contacts " +
-                "WHERE verificationLevel = ?",
-            new String[]{String.valueOf(verificationLevel.getCode())});
-
-        if (c != null) {
-            List<String> identities = new ArrayList<>();
-            while (c.moveToNext()) {
-                identities.add(c.getString(0));
-            }
-            c.close();
-            return identities;
-        }
-
-        return null;
+        Cursor cursor = databaseProvider.getReadableDatabase().rawQuery(
+            "SELECT identity FROM contacts WHERE verificationLevel = ?",
+            new String[]{String.valueOf(verificationLevel.getCode())}
+        );
+        return map(cursor, c -> c.getString(0));
     }
 
     @Override
@@ -606,7 +600,7 @@ public class ContactServiceImpl implements ContactService {
         if (getByIdentity(identity) != null) {
             Instant lastUpdate = Instant.now();
             invalidateCache(identity);
-            databaseService.getContactModelFactory().setLastUpdate(identity, lastUpdate);
+            contactModelFactory.setLastUpdate(identity, lastUpdate);
             globalEventBuses.getContacts().emit(ContactEvent.ContactUpdated.javaCreate(identity));
         } else {
             logger.warn(
@@ -631,7 +625,7 @@ public class ContactServiceImpl implements ContactService {
     public void clearLastUpdate(@NonNull String identity) {
         if (getByIdentity(identity) != null) {
             invalidateCache(identity);
-            databaseService.getContactModelFactory().setLastUpdate(identity, null);
+            contactModelFactory.setLastUpdate(identity, null);
             globalEventBuses.getContacts().emit(ContactEvent.ContactUpdated.javaCreate(identity));
         }
     }
@@ -641,7 +635,7 @@ public class ContactServiceImpl implements ContactService {
         @NonNull String identity,
         @ContactModel.ForwardSecurityState int forwardSecurityState
     ) {
-        databaseService.getContactModelFactory().setForwardSecurityState(identity, forwardSecurityState);
+        contactModelFactory.setForwardSecurityState(identity, forwardSecurityState);
         invalidateCache(identity);
     }
 
@@ -742,19 +736,16 @@ public class ContactServiceImpl implements ContactService {
 
     @Override
     @NonNull
-    public ContactMessageReceiver createReceiver(ContactModel contact) {
-        // Note that at this point we can assume that the service manager exists, as the contact
-        // service is obviously created.
-        ServiceManager serviceManager = ServiceManager.require();
-
+    public ContactMessageReceiver createReceiver(@NonNull ContactModel contact) {
         return new ContactMessageReceiver(
             contact,
             this,
-            serviceManager,
-            this.databaseService,
-            this.identityStore,
-            this.blockedIdentitiesService,
-            serviceManager.getModelRepositories().getContacts()
+            taskManager,
+            contactMessageModelFactory,
+            identityStore,
+            blockedIdentitiesService,
+            contactModelRepository,
+            multiDeviceManager
         );
     }
 
@@ -767,7 +758,7 @@ public class ContactServiceImpl implements ContactService {
     @Override
     @Nullable
     public ContactMessageReceiver createReceiver(@NonNull String identity) {
-        ContactModel contactModel = getByIdentity(identity);
+        final @Nullable ContactModel contactModel = getByIdentity(identity);
         if (contactModel != null) {
             return createReceiver(contactModel);
         } else {
@@ -788,35 +779,8 @@ public class ContactServiceImpl implements ContactService {
 
     @Override
     public boolean setUserDefinedProfilePicture(
-        @Nullable final ContactModel contactModel,
-        @Nullable File temporaryAvatarFile,
-        @NonNull TriggerSource triggerSource
-    ) {
-        if (contactModel != null && temporaryAvatarFile != null) {
-            if (this.fileService.writeUserDefinedProfilePicture(contactModel.getIdentity(), temporaryAvatarFile)) {
-                if (triggerSource != TriggerSource.SYNC && multiDeviceManager.isMultiDeviceActive()) {
-                    taskCreator.scheduleUserDefinedProfilePictureUpdate(contactModel.getIdentity());
-                }
-                return this.onUserDefinedProfilePictureSet(contactModel);
-            }
-        }
-        return false;
-    }
-
-    @Override
-    public boolean setUserDefinedProfilePicture(
-        @NonNull String identity,
-        @Nullable File temporaryAvatarFile,
-        @NonNull TriggerSource triggerSource
-    ) {
-        ContactModel contactModel = getByIdentity(identity);
-        return setUserDefinedProfilePicture(contactModel, temporaryAvatarFile, triggerSource);
-    }
-
-    @Override
-    public boolean setUserDefinedProfilePicture(
         @NonNull final String identity,
-        @Nullable byte[] avatar,
+        @NonNull ProfilePicture profilePicture,
         @NonNull TriggerSource triggerSource
     ) {
         ContactModel contactModel = getByIdentity(identity);
@@ -825,13 +789,8 @@ public class ContactServiceImpl implements ContactService {
             return false;
         }
 
-        if (avatar == null) {
-            logger.error("Cannot set avatar that is null for identity {}", identity);
-            return false;
-        }
-
         try {
-            fileService.writeUserDefinedProfilePicture(contactModel.getIdentity(), avatar);
+            fileService.writeUserDefinedProfilePicture(contactModel.getIdentity(), profilePicture);
         } catch (IOException e) {
             logger.error("Failed to write user defined profile picture");
             return false;
@@ -987,7 +946,7 @@ public class ContactServiceImpl implements ContactService {
 
     @Override
     @UiThread
-    public void reportSpam(@NonNull final String identity, @Nullable Consumer<Void> onSuccess, @Nullable Consumer<String> onFailure) {
+    public void reportSpam(@NonNull final String identity, @Nullable Runnable onSuccess, @Nullable Runnable onFailure) {
         new Thread(() -> {
             try {
                 ch.threema.data.models.ContactModel spammerContactModel = contactModelRepository.getByIdentity(identity);
@@ -1001,17 +960,25 @@ public class ContactServiceImpl implements ContactService {
                     return;
                 }
 
-                apiConnector.reportSpamContact(identityStore, identity, contactModelData.nickname);
+                SpamReportingApiClient spamReportingApiClient = KoinJavaComponent.get(SpamReportingApiClient.class);
+                var result = spamReportingApiClient.blockingReportSpamIdentity(identity, contactModelData.nickname);
+                if (result != SpamReportingApiClient.Result.SUCCESS) {
+                    logger.error("Error reporting spam");
+                    if (onFailure != null) {
+                        RuntimeUtil.runOnUiThread(onFailure);
+                    }
+                    return;
+                }
 
                 spammerContactModel.setAcquaintanceLevelFromLocal(AcquaintanceLevel.GROUP_OR_DELETED);
 
                 if (onSuccess != null) {
-                    RuntimeUtil.runOnUiThread(() -> onSuccess.accept(null));
+                    RuntimeUtil.runOnUiThread(onSuccess);
                 }
             } catch (Exception e) {
                 logger.error("Error reporting spam", e);
                 if (onFailure != null) {
-                    RuntimeUtil.runOnUiThread(() -> onFailure.accept(e.getMessage()));
+                    RuntimeUtil.runOnUiThread(onFailure);
                 }
             }
         }).start();
@@ -1027,7 +994,8 @@ public class ContactServiceImpl implements ContactService {
             return ForwardSecuritySessionState.unsupportedByRemote();
         }
         try {
-            DHSession session = ServiceManager.require().getDhSessionStore()
+            DHSessionStoreProvider dhSessionStoreProvider = KoinJavaComponent.get(DHSessionStoreProvider.class);
+            DHSession session = dhSessionStoreProvider.getDhSessionStore()
                 .getBestDHSession(
                     userService.getIdentity(),
                     contactModel.getIdentity(),
@@ -1091,5 +1059,11 @@ public class ContactServiceImpl implements ContactService {
             logger.error("Failed to query for deleted contacts", exception);
             return new HashSet<>();
         }
+    }
+
+    @Override
+    public void onSessionEndedJavaCompat() {
+        me = null;
+        contactModelCache.clear();
     }
 }

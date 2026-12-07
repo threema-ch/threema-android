@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
+import androidx.annotation.CallSuper;
 import androidx.annotation.IntDef;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
@@ -46,7 +47,7 @@ import ch.threema.android.ActivityExtensionsKt;
 import ch.threema.app.BuildFlavor;
 import ch.threema.app.R;
 import ch.threema.app.adapters.FilterableListAdapter;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.fragments.MemberListFragment;
 import ch.threema.app.fragments.UserMemberListFragment;
 import ch.threema.app.fragments.WorkUserMemberListFragment;
@@ -60,11 +61,10 @@ import ch.threema.app.utils.SnackbarUtil;
 import ch.threema.storage.models.ContactModel;
 
 import static ch.threema.android.StyleAttributeExtensionsKt.getColorFromAttribute;
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
 import static ch.threema.common.JavaCompat.isNullOrBlank;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
-abstract public class MemberChooseActivity extends ThreemaToolbarActivity implements SearchView.OnQueryTextListener, MemberListFragment.SelectionListener {
+abstract public class MemberChooseActivity extends ThreemaLegacyActivity implements SearchView.OnQueryTextListener, MemberListFragment.SelectionListener {
     private final static int FRAGMENT_USERS = 0;
     private final static int FRAGMENT_WORK_USERS = 1;
     private final static int NUM_FRAGMENTS = 2;
@@ -81,7 +81,7 @@ abstract public class MemberChooseActivity extends ThreemaToolbarActivity implem
     private static final String BUNDLE_QUERY_TEXT = "query";
 
     @NonNull
-    protected final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    protected final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private MemberChoosePagerAdapter memberChoosePagerAdapter;
     private MenuItem searchMenuItem;
@@ -97,18 +97,6 @@ abstract public class MemberChooseActivity extends ThreemaToolbarActivity implem
     private SearchBar searchBar;
     private ExtendedFloatingActionButton floatingActionButton;
     private String queryText;
-
-    @Override
-    protected void onCreate(@Nullable Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        if (!isSessionScopeReady()) {
-            finish();
-            return;
-        }
-        if (savedInstanceState != null) {
-            queryText = savedInstanceState.getString(BUNDLE_QUERY_TEXT, null);
-        }
-    }
 
     @Override
     public boolean onQueryTextSubmit(String query) {
@@ -134,10 +122,6 @@ abstract public class MemberChooseActivity extends ThreemaToolbarActivity implem
         return true;
     }
 
-    public int getLayoutResource() {
-        return R.layout.activity_member_choose_tabbed;
-    }
-
     @Override
     protected void handleDeviceInsets() {
         super.handleDeviceInsets();
@@ -161,10 +145,13 @@ abstract public class MemberChooseActivity extends ThreemaToolbarActivity implem
             });
     }
 
+    @CallSuper
     @Override
-    protected boolean initActivity(Bundle savedInstanceState) {
-        if (!super.initActivity(savedInstanceState)) {
-            return false;
+    protected void initActivity(Bundle savedInstanceState) {
+        setContentView(R.layout.activity_member_choose_tabbed);
+
+        if (savedInstanceState != null) {
+            queryText = savedInstanceState.getString(BUNDLE_QUERY_TEXT, null);
         }
 
         // add notice, if desired
@@ -200,7 +187,6 @@ abstract public class MemberChooseActivity extends ThreemaToolbarActivity implem
         }
 
         this.rootView = findViewById(R.id.coordinator);
-        return true;
     }
 
     @MainThread
@@ -291,9 +277,7 @@ abstract public class MemberChooseActivity extends ThreemaToolbarActivity implem
 
         this.searchMenuItem = menu.findItem(R.id.menu_action_search);
         this.searchView = (ThreemaSearchView) this.searchMenuItem.getActionView();
-        if (ConfigUtils.isLandscape(this)) {
-            this.searchView.setMaxWidth(Integer.MAX_VALUE);
-        }
+        this.searchView.setMaxWidth(Integer.MAX_VALUE);
 
         if (this.searchView != null) {
             ConfigUtils.adjustSearchViewPadding(searchView);
@@ -535,9 +519,6 @@ abstract public class MemberChooseActivity extends ThreemaToolbarActivity implem
 
     @MemberChooseMode
     protected abstract int getMode();
-
-    @MainThread
-    protected abstract void initData(@Nullable Bundle savedInstanceState);
 
     @StringRes
     protected abstract int getNotice();

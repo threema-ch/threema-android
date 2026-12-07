@@ -1,9 +1,9 @@
 package ch.threema.app.backupcenter
 
-import androidx.compose.runtime.Immutable
+import android.net.Uri
 
-@Immutable
 sealed interface LocalDataBackupViewModelEvent {
-    @Immutable
     data object ProceedToBackupCreation : LocalDataBackupViewModelEvent
+
+    data class ShareBackup(val uri: Uri, val mimeType: String) : LocalDataBackupViewModelEvent
 }

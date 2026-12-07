@@ -3,20 +3,23 @@ package ch.threema.app.contacts
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import ch.threema.KoinTestRule
 import ch.threema.app.TestMultiDeviceManager
+import ch.threema.app.TestNonceBytesProvider
 import ch.threema.app.TestNonceStore
 import ch.threema.app.TestTaskManager
 import ch.threema.app.managers.ServiceManager
 import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.processors.reflectedd2dsync.ReflectedContactSyncTask
 import ch.threema.base.crypto.NonceFactory
+import ch.threema.data.ModelCache
 import ch.threema.data.datatypes.AvailabilityStatus
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.datatypes.ConversationCategory
 import ch.threema.data.datatypes.ConversationVisibility
 import ch.threema.data.datatypes.IdColor
 import ch.threema.data.models.ContactModel
 import ch.threema.data.models.ContactModelData
 import ch.threema.data.repositories.ContactModelRepository
-import ch.threema.data.repositories.ModelRepositories
+import ch.threema.data.storage.SqliteDatabaseBackend
 import ch.threema.domain.helpers.TransactionAckTaskCodec
 import ch.threema.domain.models.AcquaintanceLevel
 import ch.threema.domain.models.ContactSyncState
@@ -42,7 +45,6 @@ import ch.threema.test.TestData.PUBLIC_KEY
 import ch.threema.test.TestDatabaseProvider
 import ch.threema.test.TestIdentityProvider
 import ch.threema.testhelpers.TestDispatcherProvider
-import ch.threema.testhelpers.TestTimeProvider
 import com.google.protobuf.kotlin.toByteString
 import io.mockk.mockk
 import java.time.Instant
@@ -89,7 +91,7 @@ class ReflectedContactSyncTaskTest {
         conversationVisibility = ConversationVisibility.NORMAL,
         conversationCategory = ConversationCategory.DEFAULT,
         androidContactLookupInfo = null,
-        localAvatarExpires = null,
+        localProfilePictureExpires = null,
         isRestored = false,
         profilePictureBlobId = null,
         jobTitle = null,
@@ -119,17 +121,24 @@ class ReflectedContactSyncTaskTest {
             isMdDisabledOrSupportsFs = false,
         )
         taskManager = TestTaskManager(taskCodec)
-        contactModelRepository = ModelRepositories(
-            databaseProvider = databaseProvider,
+
+        contactModelRepository = ContactModelRepository(
+            cache = ModelCache().contacts,
+            databaseBackend = SqliteDatabaseBackend(
+                databaseProvider = databaseProvider,
+                identityProvider = identityProviderMock,
+            ),
             identityProvider = identityProviderMock,
             multiDeviceManager = multiDeviceManager,
             taskManager = taskManager,
-            nonceFactory = NonceFactory(TestNonceStore()),
+            nonceFactory = NonceFactory(
+                nonceStore = TestNonceStore(),
+                nonceBytesProvider = TestNonceBytesProvider,
+            ),
             globalEventBuses = mockk(relaxed = true),
             globalEventFlows = mockk(relaxed = true),
             dispatcherProvider = TestDispatcherProvider(),
-            timeProvider = TestTimeProvider(),
-        ).contacts
+        )
     }
 
     @Test
@@ -248,7 +257,7 @@ class ReflectedContactSyncTaskTest {
 
     private fun createContact(contactModelData: ContactModelData) {
         runBlocking {
-            contactModelRepository.createFromLocal(contactModelData)
+            contactModelRepository.createFromLocal(contactModelData, ContactCreateReason.USER)
         }
         assertAndClearOneTransactionCount()
     }

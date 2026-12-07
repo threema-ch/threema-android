@@ -1,5 +1,6 @@
 package ch.threema.storage.models
 
+// TODO(#235): Replace isStatus dedicated checks at caller side
 /**
  * Former types:
  * - IMAGE (1)
@@ -20,6 +21,7 @@ package ch.threema.storage.models
 enum class MessageType(
     @JvmField
     val serializedValue: Int,
+    @Deprecated("This value holds little meaning and should be replaced with a named check")
     val isStatus: Boolean = false,
     val canBeEdited: Boolean = false,
     val supportsEmojiReactions: Boolean = false,
@@ -30,7 +32,7 @@ enum class MessageType(
     STATUS(serializedValue = 6, isStatus = true),
     POLL(serializedValue = 7, supportsEmojiReactions = true, requiresMessageId = true),
     FILE(serializedValue = 8, supportsEmojiReactions = true, canBeEdited = true, requiresMessageId = true),
-    VOIP_STATUS(serializedValue = 9, isStatus = true),
+    VOIP_STATUS(serializedValue = 9, isStatus = false),
 
     @Deprecated("TODO(ANDR-5144): This type should be removed eventually")
     VIRTUAL(serializedValue = 10, isStatus = true),

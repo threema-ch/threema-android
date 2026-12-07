@@ -1,7 +1,6 @@
 package ch.threema.app.connection
 
 import ch.threema.app.multidevice.MultiDeviceManager
-import ch.threema.base.SessionScoped
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.data.IdentityProvider
 import ch.threema.domain.protocol.connection.ServerConnection
@@ -9,7 +8,6 @@ import ch.threema.domain.protocol.connection.data.leBytes
 
 private val logger = getThreemaLogger("ServerConnectionManager")
 
-@SessionScoped
 class ServerConnectionManager(
     val connection: ServerConnection,
     private val identityProvider: IdentityProvider,

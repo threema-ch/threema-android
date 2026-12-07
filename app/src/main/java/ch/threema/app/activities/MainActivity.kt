@@ -33,7 +33,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             // Only proceed while the activity is visible. If the user leaves the app while we are still waiting, starting [HomeActivity] from the
             // background would be rejected by the system and crash the app. When the user comes back, the wait resumes and completes immediately if
-            // the service manager is ready by then.
+            // the app is ready by then.
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 brieflyAwaitServiceManagerIfNeeded()
                 continueToHomeActivity()
@@ -45,7 +45,7 @@ class MainActivity : AppCompatActivity() {
      * If the master key is not protected (with passphrase or remote secrets), then we expect the app to become ready quickly.
      * To avoid switching to the [AppStartupActivity] loading spinner and immediately leaving it again and thereby
      * unnecessarily finishing and recreating [HomeActivity], we wait here for a few seconds while
-     * displaying the splash screen. In the unlikely event that the service manager does not become ready
+     * displaying the splash screen. In the unlikely event that the app does not become ready
      * within this time, we continue normally and let [HomeActivity] handle the waiting.
      * We only wait for the [AppSystem.UNLOCKED_MASTER_KEY], not [AppSystem.DATABASE_UPDATES]
      * or [AppSystem.SYSTEM_UPDATES], as those might take significantly longer

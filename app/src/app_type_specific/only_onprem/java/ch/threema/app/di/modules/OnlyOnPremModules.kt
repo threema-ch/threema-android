@@ -3,6 +3,7 @@ package ch.threema.app.di.modules
 import ch.threema.app.BuildConfig
 import ch.threema.app.di.Qualifiers
 import ch.threema.app.di.emptyModule
+import ch.threema.app.di.sessionAware
 import ch.threema.app.files.AppDirectoryProvider
 import ch.threema.app.onprem.OnPremCertPinning
 import ch.threema.app.onprem.OnPremConfigFetcherProvider
@@ -10,6 +11,7 @@ import ch.threema.app.onprem.OnPremServerAddressProvider
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.restrictions.AppRestrictions
 import ch.threema.app.startup.RemoteSecretProtectionStateMonitor
+import ch.threema.app.stores.OnPremApiAuthTokenStoreImpl
 import ch.threema.domain.libthreema.LibthreemaHttpClient
 import ch.threema.domain.models.UserCredentials
 import ch.threema.domain.models.WorkClientInfo
@@ -18,6 +20,7 @@ import ch.threema.domain.onprem.OnPremConfigStore
 import ch.threema.domain.onprem.OnPremConfigVerifier
 import ch.threema.domain.protocol.ServerAddressProvider
 import ch.threema.domain.protocol.api.APIAuthenticator
+import ch.threema.domain.stores.OnPremApiAuthTokenStore
 import ch.threema.localcrypto.RemoteSecretClient
 import ch.threema.localcrypto.RemoteSecretManager
 import ch.threema.localcrypto.RemoteSecretManagerImpl
@@ -120,6 +123,14 @@ val onlyOnPremModule = module {
     }
 
     factory<RemoteSecretProtectionStateMonitor>()
+
+    single<OnPremApiAuthTokenStore> {
+        sessionAware(
+            OnPremApiAuthTokenStoreImpl(
+                timeSource = get(),
+            ),
+        )
+    }
 }
 
 val workFlavor = WorkClientInfo.WorkFlavor.ON_PREM

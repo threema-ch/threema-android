@@ -1,22 +1,22 @@
 package ch.threema.app.poll
 
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.eventbus.GlobalEventFlows
 import ch.threema.app.eventbus.events.GroupEvent
-import ch.threema.app.monitors.Monitor
+import ch.threema.app.monitors.AppReadinessDependentMonitor
 import ch.threema.app.services.GroupService
 import ch.threema.app.services.poll.PollService
+import ch.threema.app.startup.AppStartupMonitor
 import ch.threema.data.datatypes.GroupIdentity
 import ch.threema.domain.types.Identity
-import org.koin.core.component.KoinComponent
 
 class PollVoteRemovalMonitor(
+    appStartupMonitor: AppStartupMonitor,
     private val globalEventFlows: GlobalEventFlows,
-) : Monitor("PollVoteRemovalMonitor"), KoinComponent {
-    private val groupService: GroupService? by injectNullableNonBinding()
-    private val pollService: PollService? by injectNullableNonBinding()
+    private val groupService: GroupService,
+    private val pollService: PollService,
+) : AppReadinessDependentMonitor("PollVoteRemovalMonitor", appStartupMonitor) {
 
-    override suspend fun run() {
+    override suspend fun runWhenAppReady() {
         globalEventFlows.groups.collect { event ->
             when (event) {
                 is GroupEvent.MemberKicked -> removeVotes(event.groupIdentity, event.identity)
@@ -35,7 +35,7 @@ class PollVoteRemovalMonitor(
     }
 
     private fun removeVotes(groupIdentity: GroupIdentity, identity: Identity) {
-        val receiver = groupService?.createReceiver(groupIdentity) ?: return
-        pollService?.removeVotes(receiver, identity.value)
+        val receiver = groupService.createReceiver(groupIdentity) ?: return
+        pollService.removeVotes(receiver, identity.value)
     }
 }

@@ -5,6 +5,9 @@ import androidx.annotation.AnyThread
 import androidx.annotation.StringRes
 import ch.threema.app.R
 import ch.threema.common.DispatcherProvider
+import ch.threema.feature.emoji.EmojiAssetGroup
+import ch.threema.feature.emoji.EmojiParser
+import ch.threema.feature.emoji.SpriteCoordinates
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -100,16 +103,16 @@ class EmojiManager private constructor(
 
         @JvmField
         val emojiGroups: Array<EmojiGroup> = arrayOf(
-            EmojiGroup(null, null, R.drawable.emoji_category_recent, R.string.emoji_recent),
-            EmojiGroup("emojis/smileys-", ".png", R.drawable.emoji_category_smileys, R.string.emoji_smileys),
-            EmojiGroup("emojis/people-", ".png", R.drawable.emoji_category_people, R.string.emoji_people),
-            EmojiGroup("emojis/nature-", ".png", R.drawable.emoji_category_nature, R.string.emoji_nature),
-            EmojiGroup("emojis/food-", ".png", R.drawable.emoji_category_food, R.string.emoji_food),
-            EmojiGroup("emojis/activity-", ".png", R.drawable.emoji_category_activities, R.string.emoji_activity),
-            EmojiGroup("emojis/travel-", ".png", R.drawable.emoji_category_travel, R.string.emoji_travel),
-            EmojiGroup("emojis/objects-", ".png", R.drawable.emoji_category_objects, R.string.emoji_objects),
-            EmojiGroup("emojis/symbols-", ".png", R.drawable.emoji_category_symbols, R.string.emoji_symbols),
-            EmojiGroup("emojis/flags-", ".png", R.drawable.emoji_category_flags, R.string.emoji_flags),
+            EmojiGroup(null, R.drawable.emoji_category_recent, R.string.emoji_recent),
+            EmojiGroup(EmojiAssetGroup.SMILEYS, R.drawable.emoji_category_smileys, R.string.emoji_smileys),
+            EmojiGroup(EmojiAssetGroup.PEOPLE, R.drawable.emoji_category_people, R.string.emoji_people),
+            EmojiGroup(EmojiAssetGroup.NATURE, R.drawable.emoji_category_nature, R.string.emoji_nature),
+            EmojiGroup(EmojiAssetGroup.FOOD, R.drawable.emoji_category_food, R.string.emoji_food),
+            EmojiGroup(EmojiAssetGroup.ACTIVITY, R.drawable.emoji_category_activities, R.string.emoji_activity),
+            EmojiGroup(EmojiAssetGroup.TRAVEL, R.drawable.emoji_category_travel, R.string.emoji_travel),
+            EmojiGroup(EmojiAssetGroup.OBJECTS, R.drawable.emoji_category_objects, R.string.emoji_objects),
+            EmojiGroup(EmojiAssetGroup.SYMBOLS, R.drawable.emoji_category_symbols, R.string.emoji_symbols),
+            EmojiGroup(EmojiAssetGroup.FLAGS, R.drawable.emoji_category_flags, R.string.emoji_flags),
         )
 
         @JvmStatic

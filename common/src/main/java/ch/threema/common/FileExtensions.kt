@@ -141,6 +141,13 @@ fun InputStream.copyTo(destination: FileHandle) {
 }
 
 @Throws(IOException::class)
+fun ByteArray.copyTo(destination: FileHandle) {
+    destination.write().use { output ->
+        output.write(this)
+    }
+}
+
+@Throws(IOException::class)
 fun InputStream.copyTo(destination: File) {
     use { input ->
         destination.outputStream().use { output ->

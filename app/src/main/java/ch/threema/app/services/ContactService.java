@@ -1,6 +1,5 @@
 package ch.threema.app.services;
 
-import java.io.File;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -11,7 +10,6 @@ import androidx.annotation.WorkerThread;
 import ch.threema.app.messagereceiver.ContactMessageReceiver;
 import ch.threema.app.preference.service.PreferenceService;
 import ch.threema.app.profilepicture.ProfilePicture;
-import ch.threema.base.SessionScoped;
 import ch.threema.data.models.ContactModelData;
 import ch.threema.domain.fs.DHSession;
 import ch.threema.domain.models.AcquaintanceLevel;
@@ -21,13 +19,11 @@ import ch.threema.domain.taskmanager.ActiveTaskCodec;
 import ch.threema.domain.taskmanager.TriggerSource;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.access.AccessModel;
-import java.util.function.Consumer;
 
-@SessionScoped
 public interface ContactService extends AvatarService<String> {
 
     class ProfilePictureUploadData {
-        public ProfilePicture profilePicture;
+        public @Nullable ProfilePicture profilePicture;
         public byte[] blobId;
         public byte[] encryptionKey;
         public int size;
@@ -300,22 +296,13 @@ public interface ContactService extends AvatarService<String> {
     @NonNull
     List<ContactModel> getAllDisplayedWork(ContactSelection contactSelection);
 
-    /**
-     * Get all work contacts. This does not depend on any user preferences. Invalid and hidden
-     * contacts are also included.
-     *
-     * @return a list of the work contact models
-     */
-    @NonNull
-    List<ContactModel> getAllWork();
-
     int countIsWork();
 
     List<ContactModel> getCanReceiveProfilePics();
 
     List<String> getSynchronizedIdentities();
 
-    @Nullable
+    @NonNull
     List<String> getIdentitiesByVerificationLevel(VerificationLevel verificationLevel);
 
     /**
@@ -385,7 +372,7 @@ public interface ContactService extends AvatarService<String> {
      * Create a new message receiver for the specified contact model.
      */
     @NonNull
-    ContactMessageReceiver createReceiver(ContactModel contact);
+    ContactMessageReceiver createReceiver(@NonNull ContactModel contact);
 
     /**
      * Create a new message receiver for the specified contact model. Note that the return value is
@@ -410,32 +397,8 @@ public interface ContactService extends AvatarService<String> {
      * @return true if storing the profile picture succeeded
      */
     boolean setUserDefinedProfilePicture(
-        @Nullable ContactModel contactModel,
-        @Nullable File temporaryAvatarFile,
-        @NonNull TriggerSource triggerSource
-    );
-
-    /**
-     * Set the user defined profile picture. Depending on the trigger source, the change is also
-     * reflected.
-     *
-     * @return true if storing the profile picture succeeded
-     */
-    boolean setUserDefinedProfilePicture(
         @NonNull String identity,
-        @Nullable File temporaryAvatarFile,
-        @NonNull TriggerSource triggerSource
-    );
-
-    /**
-     * Set the user defined profile picture. Depending on the trigger source, the change is also
-     * reflected.
-     *
-     * @return true if storing the profile picture succeeded
-     */
-    boolean setUserDefinedProfilePicture(
-        @NonNull String identity,
-        @Nullable byte[] avatar,
+        @NonNull ProfilePicture profilePicture,
         @NonNull TriggerSource triggerSource
     );
 
@@ -476,7 +439,7 @@ public interface ContactService extends AvatarService<String> {
     @WorkerThread
     void resetReceiptsSettings();
 
-    void reportSpam(@NonNull String identity, @Nullable Consumer<Void> onSuccess, @Nullable Consumer<String> onFailure);
+    void reportSpam(@NonNull String identity, @Nullable Runnable onSuccess, @Nullable Runnable onFailure);
 
     /**
      * Get the forward security state of a given contact.

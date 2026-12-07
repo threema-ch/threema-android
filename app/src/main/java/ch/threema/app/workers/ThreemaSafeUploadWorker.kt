@@ -9,10 +9,10 @@ import ch.threema.android.setInitialDelay
 import ch.threema.android.setInputData
 import ch.threema.android.showToast
 import ch.threema.app.R
-import ch.threema.app.di.awaitAppFullyReadyWithTimeout
 import ch.threema.app.managers.ListenerManager
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.notification.NotificationService
+import ch.threema.app.startup.awaitAppReadyWithTimeout
 import ch.threema.app.threemasafe.ThreemaSafeService
 import ch.threema.app.utils.ConfigUtils
 import ch.threema.base.utils.getThreemaLogger
@@ -21,22 +21,19 @@ import java.time.Instant
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("ThreemaSafeUploadWorker")
 
 class ThreemaSafeUploadWorker(
     private val context: Context,
     workerParameters: WorkerParameters,
-) : CoroutineWorker(context, workerParameters), KoinComponent {
-
-    private val threemaSafeService: ThreemaSafeService by inject()
-    private val preferenceService: PreferenceService by inject()
-    private val notificationService: NotificationService by inject()
+    private val threemaSafeService: ThreemaSafeService,
+    private val preferenceService: PreferenceService,
+    private val notificationService: NotificationService,
+) : CoroutineWorker(context, workerParameters) {
 
     override suspend fun doWork(): Result {
-        awaitAppFullyReadyWithTimeout(timeout = 20.seconds)
+        awaitAppReadyWithTimeout(timeout = 20.seconds)
             ?: return Result.retry()
 
         val forceUpdate: Boolean = inputData.getBoolean(EXTRA_FORCE_UPDATE, false)

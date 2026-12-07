@@ -10,13 +10,15 @@ import ch.threema.storage.models.data.MessageContentsType
 import ch.threema.storage.models.data.media.FileDataModel
 import ch.threema.storage.models.group.GroupModelOld
 import java.time.Instant
+import kotlin.jvm.Throws
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 fun MessageModel.getFileName(): String? =
     takeIf { it.type == MessageType.FILE }?.fileData?.fileName
 
-fun MessageModel.getConversationId(): ConversationId =
+@Throws(IllegalArgumentException::class)
+fun MessageModel.requireConversationId(): ConversationId =
     when (this) {
         is GroupMessageModel -> {
             GroupConversationId(
@@ -35,8 +37,18 @@ fun MessageModel.getConversationId(): ConversationId =
         }
     }
 
+fun MessageModel.getConversationId(): ConversationId? =
+    try {
+        requireConversationId()
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
 fun MessageModel.belongsToSameConversationAs(other: MessageModel) =
-    getConversationId() == other.getConversationId()
+    requireConversationId() == other.requireConversationId()
+
+fun MessageModel.belongsTo(conversationId: ConversationId): Boolean =
+    getConversationId() == conversationId
 
 fun MessageModel.supportsEmojiReactions() =
     !isDeleted &&
@@ -104,3 +116,6 @@ val GroupModelOld.conversationId: GroupConversationId
 
 fun FileDataModel.getDuration(): Duration =
     durationSeconds.seconds
+
+val MessageModel.isIncoming
+    get() = !isOutbox

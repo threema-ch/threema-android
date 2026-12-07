@@ -13,10 +13,10 @@ import ch.threema.android.buildPeriodicWorkRequest
 import ch.threema.android.setConstraints
 import ch.threema.android.setInitialDelay
 import ch.threema.app.GlobalAppState
-import ch.threema.app.di.awaitAppFullyReadyWithTimeout
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.PollingHelper
 import ch.threema.app.services.UserService
+import ch.threema.app.startup.awaitAppReadyWithTimeout
 import ch.threema.app.utils.ContactUtil
 import ch.threema.app.utils.WorkManagerUtil
 import ch.threema.base.utils.getThreemaLogger
@@ -26,9 +26,8 @@ import ch.threema.data.repositories.ContactModelRepository
 import ch.threema.domain.models.IdentityState
 import ch.threema.domain.models.IdentityType
 import ch.threema.domain.protocol.api.APIConnector
+import ch.threema.domain.types.toIdentityOrNull
 import kotlin.time.Duration.Companion.seconds
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("ContactUpdateWorker")
 
@@ -39,19 +38,18 @@ private val logger = getThreemaLogger("ContactUpdateWorker")
 class ContactUpdateWorker(
     private val context: Context,
     workerParameters: WorkerParameters,
-) : CoroutineWorker(context, workerParameters), KoinComponent {
-
-    private val contactModelRepository: ContactModelRepository by inject()
-    private val apiConnector: APIConnector by inject()
-    private val userService: UserService by inject()
-    private val preferenceService: PreferenceService by inject()
-    private val globalAppState: GlobalAppState by inject()
+    private val contactModelRepository: ContactModelRepository,
+    private val apiConnector: APIConnector,
+    private val userService: UserService,
+    private val preferenceService: PreferenceService,
+    private val globalAppState: GlobalAppState,
+) : CoroutineWorker(context, workerParameters) {
 
     override suspend fun doWork(): Result {
         if (globalAppState.specialMode != null) {
             return Result.retry()
         }
-        awaitAppFullyReadyWithTimeout(timeout = 20.seconds)
+        awaitAppReadyWithTimeout(timeout = 20.seconds)
             ?: return Result.retry()
 
         val success = sendFeatureMaskAndUpdateContacts(
@@ -268,6 +266,10 @@ class ContactUpdateWorker(
                 if (newFeatureMask == null) {
                     logger.warn("Feature mask for contact {} is null", contactModel.identity)
                 } else {
+                    if (contactModel.identity.toIdentityOrNull()?.isGatewayIdentity() == false && newFeatureMask == 0L) {
+                        logger.warn("Feature mask for contact {} is 0", contactModel.identity)
+                    }
+
                     contactModel.setFeatureMaskFromLocal(newFeatureMask)
                 }
             } catch (e: ModelDeletedException) {

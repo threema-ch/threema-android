@@ -12,7 +12,6 @@ import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 import ch.threema.app.profilepicture.CheckedProfilePicture;
 import ch.threema.app.profilepicture.ProfilePicture;
-import ch.threema.base.SessionScoped;
 import ch.threema.domain.models.LicenseCredentials;
 import ch.threema.domain.models.Nickname;
 import ch.threema.domain.taskmanager.TriggerSource;
@@ -21,7 +20,6 @@ import ch.threema.storage.models.ContactModel;
 /**
  * Method and actions for the current Threema-User!
  */
-@SessionScoped
 public interface UserService {
 
     int LinkingState_NONE = 0;
@@ -40,7 +38,7 @@ public interface UserService {
 
     boolean checkAccount();
 
-    boolean enableAccountAutoSync(boolean enable);
+    void enableAccountAutoSync(boolean enable);
 
     /**
      * Remove the Account for the Sync Adapter (all Android-Threema Contacts will be deleted)
@@ -145,7 +143,7 @@ public interface UserService {
      * is active.
      */
     @WorkerThread
-    boolean setUserProfilePicture(@NonNull CheckedProfilePicture userProfilePicture, @NonNull TriggerSource triggerSource);
+    boolean setUserProfilePicture(@NonNull ProfilePicture userProfilePicture, @NonNull TriggerSource triggerSource);
 
     /**
      * Set the user profile picture from a given blob.
@@ -158,8 +156,6 @@ public interface UserService {
         @NonNull ContactService.ProfilePictureUploadData uploadData,
         @NonNull TriggerSource triggerSource
     ) throws IOException;
-
-    void persistUserProfilePicture(@Nullable byte[] profilePictureBytes) throws IOException;
 
     /**
      * Remove the user profile picture. Note that this will trigger a user profile sync if multi

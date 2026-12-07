@@ -31,7 +31,7 @@ internal class ReflectedOutgoingGroupFileTask(
     private val globalEventBuses: GlobalEventBuses by inject()
     private val messageService by lazy { serviceManager.messageService }
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         check(outgoingMessage.conversation.hasGroup()) {
             "The message does not have a group identity set"
         }

@@ -8,7 +8,7 @@ use libthreema_macros::{Name, UniffiNewType};
 use crate::{
     common::{ConversationId, ThreemaId},
     protobuf,
-    provider::ProviderError,
+    provider::{BatchIterator, ProviderError},
 };
 
 /// An identifier of a poll.
@@ -97,7 +97,7 @@ pub struct Poll {
     pub id: PollId,
 
     /// The conversation in which the poll is located in.
-    pub conversation: ConversationId,
+    pub conversation_id: ConversationId,
 
     /// Creator of the poll.
     pub creator_identity: ThreemaId,
@@ -135,6 +135,24 @@ impl Poll {
         }
     }
 }
+#[cfg(test)]
+impl Poll {
+    pub(crate) fn test_default() -> Self {
+        Self {
+            id: PollId(1),
+            conversation_id: ConversationId::Contact(ThreemaId::predefined(*b"TESTTEST")),
+            creator_identity: ThreemaId::predefined(*b"TESTTEST"),
+            created_at: 0,
+            state: protobuf::data_backup::poll::PollState::Open,
+            description: "Alles fürs testing".to_owned(),
+            answer_type: protobuf::data_backup::poll::PollAnswerType::MultipleChoice,
+            announce_type: protobuf::data_backup::poll::PollAnnounceType::CreatorOnly,
+            display_mode: protobuf::data_backup::poll::PollDisplayMode::List,
+            choices: vec![],
+            votes: PollVotes::Votes(HashMap::new()),
+        }
+    }
+}
 
 /// Poll storage interface.
 ///
@@ -168,20 +186,16 @@ pub trait PollProvider {
     /// considered infallible and should not return an error.
     fn add(&mut self, polls: Vec<Poll>) -> Result<(), ProviderError>;
 
+    /// Return [`BatchIterator`] over all stored [`Poll`]s.
+    ///
     /// 1. Look up all polls of all types of conversations and let `polls` be the result.
-    /// 2. Deterministically partition `polls` into non-empty, incrementally zero-based numbered batches¹.
-    /// 3. Return the batch with index `batch_index`.
+    /// 2. Deterministically partition `polls` into non-empty batches.
     ///
-    /// Note: The ordering does not matter.
-    ///
-    /// ¹: IMPORTANT: Batches must be non-overlapping between function calls! However, the surrounding
-    /// protocol ensures that the batching mechanism is only used in a uninterruptible (_read-only_) state. A
-    /// batch should contain about 100 polls. An empty batch signals that no further polls are available.
+    /// See [`BatchIterator`] for the requirements the iterator must fulfill. With an expected poll size of
+    /// 512B, a batch size of 2048 polls is recommended.
     ///
     /// # Errors
     ///
     /// This function is considered infallible and should not return an error.
-    //-
-    // TODO(LIB-168): Replace with iterator pattern.
-    fn get_many(&self, batch_index: usize) -> Result<Vec<Poll>, ProviderError>;
+    fn get_iterator(&self) -> Result<Box<dyn BatchIterator<Poll> + Send + Sync>, ProviderError>;
 }

@@ -3,6 +3,7 @@ package ch.threema.app.contacts
 import androidx.annotation.WorkerThread
 import ch.threema.app.DangerousTest
 import ch.threema.app.TestMultiDevicePropertyProvider
+import ch.threema.app.TestNonceBytesProvider
 import ch.threema.app.TestNonceStore
 import ch.threema.app.asynctasks.AndroidContactLinkPolicy
 import ch.threema.app.asynctasks.ContactSyncPolicy
@@ -18,14 +19,15 @@ import ch.threema.app.tasks.ReflectContactSyncUpdateTask
 import ch.threema.app.tasks.TaskCreator
 import ch.threema.app.utils.executor.BackgroundExecutor
 import ch.threema.base.crypto.NonceFactory
-import ch.threema.common.DispatcherProvider
 import ch.threema.common.stateFlowOf
+import ch.threema.data.ModelCache
 import ch.threema.data.datatypes.AvailabilityStatus
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.datatypes.ConversationCategory
 import ch.threema.data.datatypes.ConversationVisibility
 import ch.threema.data.models.ContactModelData
 import ch.threema.data.repositories.ContactModelRepository
-import ch.threema.data.repositories.ModelRepositories
+import ch.threema.data.storage.SqliteDatabaseBackend
 import ch.threema.domain.helpers.TransactionAckTaskCodec
 import ch.threema.domain.models.AcquaintanceLevel
 import ch.threema.domain.models.ContactSyncState
@@ -39,6 +41,7 @@ import ch.threema.domain.protocol.connection.d2m.socket.D2mSocketCloseListener
 import ch.threema.domain.protocol.connection.data.DeviceId
 import ch.threema.domain.protocol.connection.data.InboundD2mMessage.DevicesInfo
 import ch.threema.domain.protocol.csp.fs.ForwardSecurityMessageProcessor
+import ch.threema.domain.stores.DHSessionStoreProvider
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.LeaderState
 import ch.threema.domain.taskmanager.QueueSendCompleteState
@@ -52,7 +55,7 @@ import ch.threema.test.TestData.PUBLIC_KEY
 import ch.threema.test.TestDatabaseProvider
 import ch.threema.test.TestIdentityProvider
 import ch.threema.testhelpers.MUST_NOT_BE_CALLED
-import ch.threema.testhelpers.TestTimeProvider
+import ch.threema.testhelpers.TestDispatcherProvider
 import io.mockk.mockk
 import java.time.Instant
 import kotlin.test.BeforeTest
@@ -66,6 +69,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
+import org.koin.mp.KoinPlatform
 
 @DangerousTest
 class MarkContactAsDeletedBackgroundTaskTest {
@@ -166,7 +170,7 @@ class MarkContactAsDeletedBackgroundTaskTest {
         conversationVisibility = ConversationVisibility.NORMAL,
         conversationCategory = ConversationCategory.DEFAULT,
         androidContactLookupInfo = null,
-        localAvatarExpires = null,
+        localProfilePictureExpires = null,
         isRestored = false,
         profilePictureBlobId = null,
         jobTitle = null,
@@ -183,6 +187,7 @@ class MarkContactAsDeletedBackgroundTaskTest {
         testTaskCodec = TransactionAckTaskCodec()
         val myIdentity = "00000000"
         val identityProviderMock = TestIdentityProvider(Identity(myIdentity))
+        val dhSessionStore = KoinPlatform.getKoin().get<DHSessionStoreProvider>().dhSessionStore
         deleteContactServices = DeleteContactServices(
             serviceManager.userService,
             serviceManager.contactService,
@@ -192,23 +197,29 @@ class MarkContactAsDeletedBackgroundTaskTest {
             serviceManager.wallpaperService,
             serviceManager.fileService,
             serviceManager.excludedSyncIdentitiesService,
-            serviceManager.dhSessionStore,
+            dhSessionStore,
             serviceManager.notificationService,
             ContactModelFactory(databaseProvider),
         )
-        contactModelRepository = ModelRepositories(
-            databaseProvider = databaseProvider,
+        contactModelRepository = ContactModelRepository(
+            cache = ModelCache().contacts,
+            databaseBackend = SqliteDatabaseBackend(
+                databaseProvider = databaseProvider,
+                identityProvider = identityProviderMock,
+            ),
             identityProvider = identityProviderMock,
             multiDeviceManager = multiDeviceManager,
             taskManager = testTaskManager,
-            nonceFactory = NonceFactory(TestNonceStore()),
+            nonceFactory = NonceFactory(
+                nonceStore = TestNonceStore(),
+                nonceBytesProvider = TestNonceBytesProvider,
+            ),
             globalEventBuses = mockk(relaxed = true),
             globalEventFlows = mockk(relaxed = true),
-            dispatcherProvider = DispatcherProvider.default,
-            timeProvider = TestTimeProvider(),
-        ).contacts
+            dispatcherProvider = TestDispatcherProvider(),
+        )
 
-        contactModelRepository.persistNewContact(testContactModelData)
+        contactModelRepository.persistNewContact(testContactModelData, ContactCreateReason.USER)
     }
 
     @Test

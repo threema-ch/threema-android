@@ -28,23 +28,12 @@ import kotlinx.coroutines.test.currentTime
  *
  * (This is fine since it's only a test util.)
  */
+@Deprecated("Avoid using randomness in tests. It increases the risk of flakiness and makes failing tests harder to debug")
 fun nonSecureRandomArray(length: Int): ByteArray {
     return Random.nextBytes(length)
 }
 
 fun cryptographicByteArrayOf(vararg bytes: Byte) = CryptographicByteArray(bytes)
-
-/**
- * Generate a random Threema ID using a non-cryptographically-secure random number generator.
- *
- * (This is fine since it's only a test util.)
- */
-fun randomIdentity(): String {
-    val allowedChars = ('A'..'Z') + ('0'..'9')
-    return (1..8)
-        .map { allowedChars.random() }
-        .joinToString("")
-}
 
 @Suppress("FunctionName")
 fun MUST_NOT_BE_CALLED(): Nothing {

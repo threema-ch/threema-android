@@ -49,7 +49,7 @@ class DirectoryDataSource(
         params: LoadInitialParams<WorkDirectory>,
         callback: LoadInitialCallback<WorkDirectory, WorkDirectoryContact>,
     ) {
-        if (!queryCategories.isEmpty()) {
+        if (queryCategories.isNotEmpty()) {
             if (queryText.isNullOrEmpty()) {
                 queryText = WILDCARD_SEARCH_ALL
             }

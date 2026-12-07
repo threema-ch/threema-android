@@ -38,6 +38,8 @@ import ch.threema.app.BuildConfig
 import ch.threema.app.BuildFlavor
 import ch.threema.app.R
 import ch.threema.app.activities.DisableBatteryOptimizationsActivity
+import ch.threema.app.androidcontactsync.DuplicateContactNameDetectionSteps
+import ch.threema.app.androidcontactsync.usecases.RemoveDuplicateContactNamesUseCase
 import ch.threema.app.asynctasks.SendToSupportBackgroundTask
 import ch.threema.app.asynctasks.SendToSupportResult
 import ch.threema.app.dialogs.CancelableHorizontalProgressDialog
@@ -131,9 +133,12 @@ class SettingsAdvancedOptionsFragment :
     private val globalEventBuses: GlobalEventBuses by inject()
     private val watchDebugLogSummaryUseCase: WatchDebugLogSummaryUseCase by inject()
     private val threemaPushServiceStarter: ThreemaPushService.Starter by inject()
+    private val removeDuplicateContactNamesUseCase: RemoveDuplicateContactNamesUseCase by inject()
+    private val duplicateContactNameDetectionSteps: DuplicateContactNameDetectionSteps by inject()
     private val destroyer = createDestroyer()
 
     private var fragmentView: View? = null
+    private var duplicateContactModelsToRemove: Set<ContactModel>? = null
 
     private lateinit var threemaPushTwoStatePreference: TwoStatePreference
     private lateinit var debugLogPreference: TwoStatePreference
@@ -227,6 +232,7 @@ class SettingsAdvancedOptionsFragment :
         initPushPrefs()
         initWallpaperPrefs()
         initRingtonePrefs()
+        initRemoveDuplicateContactNamesPref()
         initIpV6Prefs()
         initPowerRestrictionPrefs()
         initWebClientDebugPrefs()
@@ -480,6 +486,32 @@ class SettingsAdvancedOptionsFragment :
         }
     }
 
+    private fun initRemoveDuplicateContactNamesPref() {
+        getPref<Preference>(R.string.preferences__remove_duplicate_contact_names).onClick {
+            lifecycleScope.launch {
+                val duplicateContactModels = duplicateContactNameDetectionSteps.run()
+                if (duplicateContactModels.isEmpty()) {
+                    showToast(R.string.no_duplicate_contact_names_found)
+                    return@launch
+                }
+                duplicateContactModelsToRemove = duplicateContactModels
+                val contactName = duplicateContactModels.first().data
+                    ?.let { data ->
+                        listOf(data.firstName, data.lastName).filter(String::isNotBlank).joinToString(" ")
+                    }
+                    .orEmpty()
+                val dialog = GenericAlertDialog.newInstance(
+                    R.string.prefs_title_remove_duplicate_contact_names,
+                    getString(R.string.remove_duplicate_contact_names_warning, contactName, duplicateContactModels.size),
+                    R.string.ok,
+                    R.string.cancel,
+                )
+                dialog.setTargetFragment(this@SettingsAdvancedOptionsFragment)
+                dialog.show(parentFragmentManager, DIALOG_TAG_REMOVE_DUPLICATE_CONTACT_NAMES)
+            }
+        }
+    }
+
     private fun initIpV6Prefs() {
         ipv6Preferences = getPref(R.string.preferences__ipv6_preferred)
         ipv6Preferences.setOnPreferenceChangeListener { preference: Preference?, newValue: Any? ->
@@ -672,6 +704,20 @@ class SettingsAdvancedOptionsFragment :
                 }
             }
 
+            DIALOG_TAG_REMOVE_DUPLICATE_CONTACT_NAMES -> {
+                val duplicateContactModels = duplicateContactModelsToRemove ?: return
+                duplicateContactModelsToRemove = null
+                lifecycleScope.launch {
+                    try {
+                        removeDuplicateContactNamesUseCase.call(duplicateContactModels)
+                        showToast(R.string.duplicate_contact_names_removed)
+                    } catch (e: Exception) {
+                        logger.error("Failed to remove duplicate contact names", e)
+                        showToast(R.string.an_error_occurred)
+                    }
+                }
+            }
+
             DIALOG_TAG_AUTOSTART_WORKAROUNDS -> PowermanagerUtil.callAutostartManager(this)
             DIALOG_TAG_POWER_MANAGER_WORKAROUNDS -> PowermanagerUtil.callPowerManager(this)
             DIALOG_TAG_REALLY_ENABLE_THREEMA_PUSH -> disableBatteryOptimizationsLauncher.launch(
@@ -846,6 +892,7 @@ class SettingsAdvancedOptionsFragment :
 
     companion object {
         private const val DIALOG_TAG_REMOVE_WALLPAPERS = "removeWP"
+        private const val DIALOG_TAG_REMOVE_DUPLICATE_CONTACT_NAMES = "rdcn"
         private const val DIALOG_TAG_PUSH_REGISTER = "pushReg"
         private const val DIALOG_TAG_PUSH_RESULT = "pushRes"
         private const val DIALOG_TAG_RESET_RINGTONES = "rri"

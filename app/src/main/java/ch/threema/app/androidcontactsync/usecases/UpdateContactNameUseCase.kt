@@ -94,16 +94,19 @@ class UpdateContactNameUseCase(
         }
         val currentAndroidContactLookupInfo = androidContact.lookupInfo.toAndroidContactLookupInfo()
 
-        // We do update the contact lookup info to prevent that it deviates to much over time. According to android documentation this should not be
+        // We do update the contact lookup info to prevent that it deviates too much over time. According to android documentation this should not be
         // necessary, but it won't hurt either.
         if (existingAndroidContactLookupInfo != currentAndroidContactLookupInfo) {
             val lookupKeyChanged = existingAndroidContactLookupInfo.lookupKey != currentAndroidContactLookupInfo.lookupKey
             val contactIdChanged = existingAndroidContactLookupInfo.contactId != currentAndroidContactLookupInfo.contactId
             logger.info(
-                "Contact lookup info is not up to date (lookupKeyChanged={}, contactIdChanged={}): updating android contact lookup info of {}",
+                "Contact lookup info is not up to date (lookupKeyChanged={}, contactIdChanged={}): updating android contact lookup info of {} " +
+                    "(android contact {}, raw contacts [{}])",
                 lookupKeyChanged,
                 contactIdChanged,
                 contactModel.identity,
+                androidContact.lookupInfo.contactId.id,
+                androidContact.rawContacts.joinToString { rawContact -> rawContact.rawContactId.id.toString() },
             )
             contactModel.setAndroidContactLookupKey(currentAndroidContactLookupInfo)
         }
@@ -118,7 +121,12 @@ class UpdateContactNameUseCase(
             return
         }
 
-        logger.info("Updating the name of contact {}", contactModel.identity)
+        logger.info(
+            "Updating the name of contact {} (android contact {}, raw contacts [{}])",
+            contactModel.identity,
+            androidContact.lookupInfo.contactId.id,
+            androidContact.rawContacts.joinToString { rawContact -> rawContact.rawContactId.id.toString() },
+        )
         contactModel.setNameFromLocal(
             firstName = contactName.firstName,
             lastName = contactName.lastName,

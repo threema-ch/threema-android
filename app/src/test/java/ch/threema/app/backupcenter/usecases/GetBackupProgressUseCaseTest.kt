@@ -9,6 +9,22 @@ import kotlin.test.assertEquals
 class GetBackupProgressUseCaseTest {
 
     @Test
+    fun `step is null, without media`() {
+        assertEquals(
+            CreateLocalDataBackupViewState.Step3InProgress.Progress(
+                preparingStatus = Status.WAITING,
+                chatsStatus = Status.WAITING,
+                mediaFilesStatus = null,
+                finalizingStatus = Status.WAITING,
+            ),
+            GetBackupProgressUseCase().call(
+                backupStep = null,
+                includeMedia = false,
+            ),
+        )
+    }
+
+    @Test
     fun `step is user-data, without media`() {
         assertEquals(
             CreateLocalDataBackupViewState.Step3InProgress.Progress(

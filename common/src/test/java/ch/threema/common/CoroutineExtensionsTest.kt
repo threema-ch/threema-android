@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 
@@ -90,6 +91,48 @@ class CoroutineExtensionsTest {
             stateFlow.value = 2
             expectItem(4)
             assertEquals(4, mappedStateFlow.value)
+        }
+    }
+
+    @Test
+    fun `whenever emits every time the StateFlow is set to the value`() = runTest {
+        val stateFlow = MutableStateFlow("a")
+
+        stateFlow.whenever("b").test {
+            expectNoEvents()
+
+            stateFlow.value = "b"
+            expectItem(Unit)
+
+            stateFlow.value = "c"
+            expectNoEvents()
+
+            stateFlow.value = "b"
+            expectItem(Unit)
+
+            // Setting the same value again does not re-emit.
+            stateFlow.value = "b"
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `whenever emits immediately if the StateFlow currently holds the value`() = runTest {
+        val stateFlow = MutableStateFlow("b")
+
+        stateFlow.whenever("b").test {
+            expectItem(Unit)
+        }
+    }
+
+    @Test
+    fun `whenever emits for every matching emission of a plain flow`() = runTest {
+        val flow = flowOf("a", "b", "b", "c")
+
+        flow.whenever("b").test {
+            expectItem(Unit)
+            expectItem(Unit)
+            awaitComplete()
         }
     }
 
@@ -177,5 +220,27 @@ class CoroutineExtensionsTest {
         }
         assertEquals("something went wrong (attempt 6)", exception.message)
         assertEquals(5.seconds, elapsedVirtualTime)
+    }
+
+    @Test
+    fun `run with retry throws latest exception if max attempt count is reached`() = runTest {
+        var lastException: Exception? = null
+        val exception = assertFailsWith<IllegalStateException> {
+            runWithRetry(
+                action = { attempt ->
+                    error("something went wrong (attempt $attempt)")
+                },
+                maxAttempts = 3,
+                onException = { e, _ ->
+                    lastException = e
+                },
+                getRetryDelay = {
+                    1.seconds
+                },
+            )
+        }
+        assertEquals("something went wrong (attempt 3)", exception.message)
+        assertEquals(exception, lastException)
+        assertEquals(2.seconds, elapsedVirtualTime)
     }
 }

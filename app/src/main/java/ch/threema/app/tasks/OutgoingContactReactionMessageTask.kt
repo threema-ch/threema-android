@@ -21,7 +21,7 @@ class OutgoingContactReactionMessageTask(
     private val actionCase: ActionCase,
     private val emojiSequence: String,
     private val createdAt: Instant,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     override val type: String = "OutgoingContactReactionMessageTask"
 
     override suspend fun runSendingSteps(handle: ActiveTaskCodec) {

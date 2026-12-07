@@ -81,6 +81,7 @@ import ch.threema.data.datatypes.PredefinedContact;
 import ch.threema.data.models.ContactModel;
 import ch.threema.data.models.ContactModelData;
 import ch.threema.data.models.GroupModelData;
+import ch.threema.data.datatypes.ContactCreateReason;
 import ch.threema.data.repositories.ContactModelRepository;
 import ch.threema.data.repositories.ContactStoreException;
 import ch.threema.data.repositories.GroupCreateException;
@@ -137,15 +138,21 @@ public class ThreemaSafeServiceImpl implements ThreemaSafeService {
     private final PreferenceService preferenceService;
     @NonNull
     private final SynchronizedSettingsService synchronizedSettingsService;
+    @NonNull
     private final UserService userService;
+    @NonNull
     private final IdentityStore identityStore;
     @NonNull
     private final APIConnector apiConnector;
+    @NonNull
     private final LocaleService localeService;
+    @NonNull
     private final ContactService contactService;
+    @NonNull
     private final BlockedIdentitiesService blockedIdentitiesService;
     @NonNull
     private final ExcludedSyncIdentitiesService excludedSyncIdentitiesService;
+    @NonNull
     private final ProfilePictureRecipientsService profilePictureRecipientsService;
     @NonNull
     private final DistributionListModelFactory distributionListModelFactory;
@@ -168,15 +175,15 @@ public class ThreemaSafeServiceImpl implements ThreemaSafeService {
         Context context,
         @NonNull PreferenceService preferenceService,
         @NonNull SynchronizedSettingsService synchronizedSettingsService,
-        UserService userService,
-        ContactService contactService,
-        LocaleService localeService,
+        @NonNull UserService userService,
+        @NonNull ContactService contactService,
+        @NonNull LocaleService localeService,
         @NonNull BlockedIdentitiesService blockedIdentitiesService,
         @NonNull ExcludedSyncIdentitiesService excludedSyncIdentitiesService,
-        ProfilePictureRecipientsService profilePictureRecipientsService,
+        @NonNull ProfilePictureRecipientsService profilePictureRecipientsService,
         @NonNull DistributionListModelFactory distributionListModelFactory,
         @NonNull DistributionListMemberModelFactory distributionListMemberModelFactory,
-        IdentityStore identityStore,
+        @NonNull IdentityStore identityStore,
         @NonNull ApiService apiService,
         @NonNull APIConnector apiConnector,
         @NonNull ContactModelRepository contactModelRepository,
@@ -892,7 +899,7 @@ public class ThreemaSafeServiceImpl implements ThreemaSafeService {
                 );
 
                 // Note that persisting it (without reflection) is ok here as we can only restore a safe backup if multi device is not active.
-                contactModelRepository.persistNewContact(contactModelData);
+                contactModelRepository.persistNewContact(contactModelData, ContactCreateReason.THREEMA_SAFE);
             } catch (JSONException | IllegalArgumentException | ContactStoreException e) {
                 logger.error("Failed to restore contact", e);
             }
@@ -972,6 +979,7 @@ public class ThreemaSafeServiceImpl implements ThreemaSafeService {
                                     contactModelRepository,
                                     AddContactRestrictionPolicy.IGNORE,
                                     appRestrictions,
+                                    ContactCreateReason.THREEMA_SAFE,
                                     null
                                 ).runSynchronously();
 
@@ -1077,6 +1085,7 @@ public class ThreemaSafeServiceImpl implements ThreemaSafeService {
                                 contactModelRepository,
                                 AddContactRestrictionPolicy.IGNORE,
                                 appRestrictions,
+                                ContactCreateReason.THREEMA_SAFE,
                                 null
                             ).runSynchronously();
 

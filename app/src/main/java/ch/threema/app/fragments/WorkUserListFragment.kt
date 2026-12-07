@@ -15,10 +15,10 @@ import ch.threema.app.R
 import ch.threema.app.ThreemaApplication
 import ch.threema.app.activities.directory.DirectoryActivity
 import ch.threema.app.adapters.UserListAdapter
-import ch.threema.app.di.awaitAppFullyReady
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.BlockedIdentitiesService
 import ch.threema.app.services.ContactService
+import ch.threema.app.startup.awaitAppReady
 import ch.threema.app.utils.ConfigUtils
 import ch.threema.app.utils.logScreenVisibility
 import ch.threema.base.utils.getThreemaLogger
@@ -80,7 +80,7 @@ class WorkUserListFragment : RecipientListFragment() {
     @SuppressLint("StaticFieldLeak")
     override fun createListAdapter(checkedItemPositions: ArrayList<Int>?) {
         lifecycleScope.launch {
-            awaitAppFullyReady()
+            awaitAppReady()
 
             val contactModels = withContext(dispatcherProvider.worker) {
                 contactService.find(

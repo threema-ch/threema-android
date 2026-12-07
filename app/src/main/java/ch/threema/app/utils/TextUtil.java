@@ -5,7 +5,8 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 
 import androidx.annotation.Nullable;
-import ch.threema.app.emojis.EmojiParser;
+
+import ch.threema.feature.emoji.EmojiParser;
 
 public class TextUtil {
     public static final String TILDE = "~";

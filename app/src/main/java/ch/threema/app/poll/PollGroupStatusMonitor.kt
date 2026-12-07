@@ -1,29 +1,29 @@
 package ch.threema.app.poll
 
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.eventbus.GlobalEventFlows
 import ch.threema.app.eventbus.events.PollEvent
-import ch.threema.app.monitors.Monitor
+import ch.threema.app.monitors.AppReadinessDependentMonitor
 import ch.threema.app.services.GroupService
 import ch.threema.app.services.MessageService
 import ch.threema.app.services.poll.PollService
+import ch.threema.app.startup.AppStartupMonitor
 import ch.threema.data.IdentityProvider
 import ch.threema.domain.types.Identity
 import ch.threema.storage.models.data.status.GroupStatusDataModel.GroupStatusType
 import ch.threema.storage.models.poll.GroupPollModel
 import ch.threema.storage.models.poll.PollModel
 import kotlinx.coroutines.flow.filterIsInstance
-import org.koin.core.component.KoinComponent
 
 class PollGroupStatusMonitor(
+    appStartupMonitor: AppStartupMonitor,
     private val globalEventFlows: GlobalEventFlows,
     private val identityProvider: IdentityProvider,
-) : Monitor("PollGroupStatusMonitor"), KoinComponent {
-    private val pollService: PollService? by injectNullableNonBinding()
-    private val groupService: GroupService? by injectNullableNonBinding()
-    private val messageService: MessageService? by injectNullableNonBinding()
+    private val pollService: PollService,
+    private val groupService: GroupService,
+    private val messageService: MessageService,
+) : AppReadinessDependentMonitor("PollGroupStatusMonitor", appStartupMonitor) {
 
-    override suspend fun run() {
+    override suspend fun runWhenAppReady() {
         globalEventFlows.polls
             .filterIsInstance<PollEvent.PollVoted>()
             .collect { event ->
@@ -32,9 +32,9 @@ class PollGroupStatusMonitor(
     }
 
     private fun onPollVoted(pollModel: PollModel, voterIdentity: Identity, isNewVote: Boolean) {
-        val linkModel = pollService?.getLinkedPollModel(pollModel) as? GroupPollModel ?: return
-        val groupModel = groupService?.getById(linkModel.groupId) ?: return
-        val receiver = groupService?.createReceiver(groupModel) ?: return
+        val linkModel = pollService.getLinkedPollModel(pollModel) as? GroupPollModel ?: return
+        val groupModel = groupService.getById(linkModel.groupId) ?: return
+        val receiver = groupService.createReceiver(groupModel)
 
         val groupStatusType = when (pollModel.type) {
             PollModel.Type.RESULT_ON_CLOSE -> if (isNewVote) {
@@ -47,7 +47,6 @@ class PollGroupStatusMonitor(
             } else {
                 GroupStatusType.MODIFIED_VOTE
             }
-            else -> null
         }
 
         // Only show votes (and vote changes) to the creator of the poll in a group
@@ -59,7 +58,7 @@ class PollGroupStatusMonitor(
         }
 
         if (groupStatusType != null) {
-            messageService?.createGroupStatus(
+            messageService.createGroupStatus(
                 receiver,
                 groupStatusType,
                 voterIdentity.value,
@@ -68,8 +67,8 @@ class PollGroupStatusMonitor(
             )
         }
 
-        if (isNewVote && pollService?.getPendingParticipants(pollModel.id)?.isEmpty() == true) {
-            messageService?.createGroupStatus(
+        if (isNewVote && pollService.getPendingParticipants(pollModel.id).isEmpty()) {
+            messageService.createGroupStatus(
                 receiver,
                 GroupStatusType.VOTES_COMPLETE,
                 null,

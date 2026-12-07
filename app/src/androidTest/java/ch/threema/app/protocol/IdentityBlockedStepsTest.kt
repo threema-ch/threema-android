@@ -122,6 +122,14 @@ class IdentityBlockedStepsTest {
     }
 
     @Test
+    fun testPredefinedContact() {
+        assertEquals(
+            BlockState.NOT_BLOCKED,
+            runIdentityBlockedSteps(specialContact.identity, blockUnknownSynchronizedSettingsServiceMock),
+        )
+    }
+
+    @Test
     fun testWithoutBlockingUnknown() {
         assertEquals(
             BlockState.NOT_BLOCKED,
@@ -207,7 +215,7 @@ class IdentityBlockedStepsTest {
             conversationVisibility = ConversationVisibility.NORMAL,
             conversationCategory = ConversationCategory.DEFAULT,
             androidContactLookupInfo = null,
-            localAvatarExpires = null,
+            localProfilePictureExpires = null,
             isRestored = false,
             profilePictureBlobId = null,
             jobTitle = null,

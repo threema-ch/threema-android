@@ -1,6 +1,7 @@
 package ch.threema.app.backupcenter
 
 import ch.threema.app.backupcenter.usecases.CheckThreemaSafeAvailableUseCase
+import ch.threema.app.backupcenter.usecases.GetBackupFileForSharingUseCase
 import ch.threema.app.backupcenter.usecases.GetBackupLocationUseCase
 import ch.threema.app.backupcenter.usecases.GetBackupProgressUseCase
 import ch.threema.app.backupcenter.usecases.GetOrGenerateBackupPasswordUseCase
@@ -16,4 +17,5 @@ val backupCenterFeatureModule = module {
     factory<GetOrGenerateBackupPasswordUseCase>()
     factory<GetBackupProgressUseCase>()
     factory<GetBackupLocationUseCase>()
+    factory<GetBackupFileForSharingUseCase>()
 }

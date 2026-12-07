@@ -13,32 +13,27 @@ import ch.threema.android.buildNotification
 import ch.threema.android.checkGrantedPermission
 import ch.threema.android.getPendingIntentForActivity
 import ch.threema.app.R
-import ch.threema.app.di.awaitAppFullyReadyWithTimeout
 import ch.threema.app.home.HomeActivity
 import ch.threema.app.notifications.NotificationChannels
 import ch.threema.app.notifications.NotificationIDs
 import ch.threema.app.notifications.NotificationRequestCodes
-import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.preference.service.SynchronizedSettingsService
 import ch.threema.app.services.UserService
+import ch.threema.app.startup.awaitAppReadyWithTimeout
 import ch.threema.app.utils.IntentDataUtil
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.localcrypto.MasterKeyManager
 import kotlin.time.Duration.Companion.seconds
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("AutostartWorker")
 
 class AutostartWorker(
     val context: Context,
     workerParameters: WorkerParameters,
-) : CoroutineWorker(context, workerParameters), KoinComponent {
-
-    private val masterKeyManager: MasterKeyManager by inject()
-    private val preferenceService: PreferenceService by inject()
-    private val synchronizedSettingsService: SynchronizedSettingsService by inject()
-    private val userService: UserService by inject()
+    private val masterKeyManager: MasterKeyManager,
+    private val synchronizedSettingsService: SynchronizedSettingsService,
+    private val userService: UserService,
+) : CoroutineWorker(context, workerParameters) {
 
     override suspend fun doWork(): Result {
         logger.info("Processing AutoStart - start")
@@ -71,11 +66,8 @@ class AutostartWorker(
             )
         }
 
-        awaitAppFullyReadyWithTimeout(timeout = 20.seconds)
+        awaitAppReadyWithTimeout(timeout = 20.seconds)
             ?: return Result.retry()
-
-        // reset feature level
-        preferenceService.setTransmittedFeatureMask(0)
 
         // auto fix failed sync account
         if (synchronizedSettingsService.isSyncContacts()) {

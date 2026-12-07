@@ -18,7 +18,7 @@ internal class ReflectedOutgoingDeleteMessageTask(
     private val messageService by lazy { serviceManager.messageService }
     private val identityStore by lazy { serviceManager.identityStore }
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         val myIdentity = identityStore.getIdentityString()
             ?: throw IllegalStateException("Cannot process reflected outgoing edit message when no identity exists")
 

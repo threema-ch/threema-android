@@ -22,6 +22,7 @@ import ch.threema.base.crypto.NonceFactory
 import ch.threema.base.crypto.NonceScope
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.data.IdentityProvider
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.datatypes.ConversationCategory
 import ch.threema.data.datatypes.ConversationSpamReportingState
 import ch.threema.data.datatypes.ConversationVisibility
@@ -276,7 +277,7 @@ class IncomingGroupSetupTask(
         // Persist newly created contacts
         changes.newContacts.forEach { contactModelData ->
             try {
-                contactModelRepository.persistGroupContactFromRemote(contactModelData)
+                contactModelRepository.persistGroupContactFromRemote(contactModelData, ContactCreateReason.INCOMING_GROUP_SETUP)
             } catch (contactCreateException: ContactCreateException) {
                 when (contactCreateException) {
                     // The contact must not exist yet

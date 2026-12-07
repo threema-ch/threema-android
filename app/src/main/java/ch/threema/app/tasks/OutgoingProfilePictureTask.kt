@@ -13,7 +13,7 @@ import java.time.Instant
  * This class provides methods to send the csp messages set-profile-picture,
  * request-profile-picture, and delete-profile-picture messages.
  */
-sealed class OutgoingProfilePictureTask() : OutgoingCspMessageTask(), PersistableTask {
+sealed class OutgoingProfilePictureTask() : OutgoingCspMessageTask<Unit>(), PersistableTask {
     /**
      * Send request profile picture message to the receiver.
      */

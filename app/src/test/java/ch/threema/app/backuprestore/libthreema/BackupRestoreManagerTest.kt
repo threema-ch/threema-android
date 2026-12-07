@@ -12,7 +12,7 @@ class BackupRestoreManagerTest {
     fun `a failing restore job leads to a failure backup restore result`() = runTest {
         val restoreJobMock = mockk<BackupRestoreJob>()
         coEvery { restoreJobMock.backupRestorationFinished } returns mockk<Deferred<BackupRestoreResult>> {
-            coEvery { await() } returns BackupRestoreResult.Failure
+            coEvery { await() } returns BackupRestoreResult.Failure(shouldResetApp = true)
         }
 
         val jobCreatorMock = mockk<BackupRestoreJob.Creator>()
@@ -53,7 +53,7 @@ class BackupRestoreManagerTest {
 
         // First attempt "fails"
         coEvery { restoreJobMock.backupRestorationFinished } returns mockk<Deferred<BackupRestoreResult>> {
-            coEvery { await() } returns BackupRestoreResult.Failure
+            coEvery { await() } returns BackupRestoreResult.Failure(shouldResetApp = true)
         }
         restoreManager.restoreBackup(mockk(relaxed = true))
 

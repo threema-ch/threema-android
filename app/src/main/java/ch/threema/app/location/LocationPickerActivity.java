@@ -4,6 +4,7 @@ import static org.koin.java.KoinJavaComponent.inject;
 import static ch.threema.android.PermissionExtensionsKt.checkGrantedPermission;
 import static ch.threema.app.location.LocationExtensionsKt.toCoordinates;
 import static ch.threema.app.location.LocationExtensionsKt.toLatLng;
+import static ch.threema.app.startup.AppStartupUtilKt.isAppReady;
 import static ch.threema.app.utils.IntentDataUtil.INTENT_DATA_LOCATION_LAT;
 import static ch.threema.app.utils.IntentDataUtil.INTENT_DATA_LOCATION_LNG;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
@@ -45,7 +46,6 @@ import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
-import com.google.android.material.snackbar.BaseTransientBottomBar;
 
 import org.maplibre.android.annotations.Marker;
 import org.maplibre.android.annotations.MarkerOptions;
@@ -90,6 +90,9 @@ public class LocationPickerActivity extends ThreemaActivity implements
     LocationPickerAdapter.OnClickItemListener {
 
     private static final Logger logger = getThreemaLogger("LocationPickerActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String DIALOG_TAG_ENABLE_LOCATION_SERVICES = "lss";
     private static final String DIALOG_TAG_CONFIRM_PLACE = "conf";
@@ -163,7 +166,7 @@ public class LocationPickerActivity extends ThreemaActivity implements
         protected List<NearbyPoi> doInBackground(@NonNull LatLng latLng) {
             logger.debug("NearbyPoiTask: get POIs for {}", latLng);
 
-            var serverAddressProvider = ServiceManager.require().getServerAddressProviderService().getServerAddressProvider();
+            var serverAddressProvider = ServiceManager.require().getServerAddressProvider();
             List<NearbyPoi> pois = NearbyPoiUtil.getPOIs(latLng, MAX_POI_COUNT, serverAddressProvider);
             return pois != null ? pois : Collections.emptyList();
         }
@@ -196,7 +199,9 @@ public class LocationPickerActivity extends ThreemaActivity implements
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
+        if (isFinishing()) {
+            return;
+        }
 
         mapLibreInitializerLazy.getValue().initialize();
 
@@ -217,8 +222,7 @@ public class LocationPickerActivity extends ThreemaActivity implements
         actionBar.setDisplayHomeAsUpEnabled(true);
 
         // Get Threema services
-        final ServiceManager serviceManager = ServiceManager.get();
-        if (serviceManager == null) {
+        if (!isAppReady()) {
             logger.error("Could not obtain service manager");
             finish();
             return;
@@ -389,7 +393,7 @@ public class LocationPickerActivity extends ThreemaActivity implements
         String mapStyleUrl;
         try {
             var serviceManager = ServiceManager.require();
-            mapStyleUrl = serviceManager.getServerAddressProviderService().getServerAddressProvider().getMapStyleUrl();
+            mapStyleUrl = serviceManager.getServerAddressProvider().getMapStyleUrl();
             if (mapStyleUrl == null) {
                 finish();
                 return;

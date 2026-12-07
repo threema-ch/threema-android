@@ -19,7 +19,6 @@ pub mod setup {
     /// Binding version of [`setup::RemoteSecretSetupContext`].
     #[derive(Tsify, Deserialize)]
     #[serde(rename_all = "camelCase")]
-    #[tsify(from_wasm_abi)]
     pub struct RemoteSecretSetupContext {
         /// Client info.
         pub client_info: ClientInfo,
@@ -68,18 +67,20 @@ pub mod setup {
         use js_sys::Error;
         use serde::Serialize;
         use serde_bytes::ByteBuf;
-        use tsify::Tsify;
+        use tsify::{Ts, Tsify};
         use wasm_bindgen::prelude::wasm_bindgen;
 
         use crate::{
-            bindings::wasm::https::{HttpsRequest, HttpsResult},
+            bindings::wasm::{
+                https::{HttpsRequest, HttpsResult},
+                utils::error::to_js_sys_error,
+            },
             remote_secret::setup::{self, create},
         };
 
         /// Binding version of [`create::RemoteSecretCreateResult`].
         #[derive(Tsify, Serialize)]
         #[serde(rename_all = "camelCase")]
-        #[tsify(into_wasm_abi)]
         #[expect(clippy::struct_field_names, reason = "Names as defined in protocol")]
         pub struct RemoteSecretCreateResult {
             /// Established remote secret (32 bytes).
@@ -111,7 +112,6 @@ pub mod setup {
             rename_all = "kebab-case",
             rename_all_fields = "camelCase"
         )]
-        #[tsify(into_wasm_abi)]
         pub enum RemoteSecretCreateLoop {
             #[expect(missing_docs, reason = "Binding version")]
             Instruction(HttpsRequest),
@@ -140,7 +140,6 @@ pub mod setup {
             rename_all = "kebab-case",
             rename_all_fields = "camelCase"
         )]
-        #[tsify(into_wasm_abi)]
         pub enum RemoteSecretCreatePollResult {
             #[expect(missing_docs, reason = "Binding version")]
             CreateLoop(RemoteSecretCreateLoop),
@@ -170,19 +169,38 @@ pub mod setup {
             ///
             /// # Errors
             ///
-            /// Returns an error if `context` contains invalid parameters.
-            pub fn new(context: super::RemoteSecretSetupContext) -> Result<Self, Error> {
+            /// Returns an error if `context` contains invalid parameters or if the deserialization fails
+            pub fn new(context: &Ts<super::RemoteSecretSetupContext>) -> Result<Self, Error> {
+                let context = context.to_rust().map_err(to_js_sys_error)?;
                 Ok(Self(create::RemoteSecretCreateTask::new(context.try_into()?)))
             }
 
             /// Binding version of [`create::RemoteSecretCreateTask::poll`].
-            pub fn poll(&mut self) -> RemoteSecretCreatePollResult {
-                self.0.poll().into()
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the serialization fails.
+            pub fn poll(&mut self) -> Result<Ts<RemoteSecretCreatePollResult>, Error> {
+                RemoteSecretCreatePollResult::from(self.0.poll())
+                    .into_ts()
+                    .map_err(to_js_sys_error)
             }
 
             /// Binding version of [`create::RemoteSecretCreateTask::response`].
-            pub fn response(&mut self, response: HttpsResult) -> Option<setup::RemoteSecretSetupError> {
-                self.0.response(response.into()).err()
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the (de)serialization fails.
+            pub fn response(
+                &mut self,
+                response: &Ts<HttpsResult>,
+            ) -> Result<Option<Ts<setup::RemoteSecretSetupError>>, Error> {
+                let response = response.to_rust().map_err(to_js_sys_error)?;
+                self.0
+                    .response(response.into())
+                    .err()
+                    .map(|error| error.into_ts().map_err(to_js_sys_error))
+                    .transpose()
             }
         }
     }
@@ -191,11 +209,14 @@ pub mod setup {
         //! Bindings for the remote secret deletion.
         use js_sys::Error;
         use serde::Serialize;
-        use tsify::Tsify;
+        use tsify::{Ts, Tsify};
         use wasm_bindgen::prelude::wasm_bindgen;
 
         use crate::{
-            bindings::wasm::https::{HttpsRequest, HttpsResult},
+            bindings::wasm::{
+                https::{HttpsRequest, HttpsResult},
+                utils::error::to_js_sys_error,
+            },
             remote_secret::setup::{self, delete},
         };
 
@@ -207,7 +228,6 @@ pub mod setup {
             rename_all = "kebab-case",
             rename_all_fields = "camelCase"
         )]
-        #[tsify(into_wasm_abi)]
         pub enum RemoteSecretDeleteLoop {
             #[expect(missing_docs, reason = "Binding version")]
             Instruction(HttpsRequest),
@@ -235,7 +255,6 @@ pub mod setup {
             rename_all = "kebab-case",
             rename_all_fields = "camelCase"
         )]
-        #[tsify(into_wasm_abi)]
         pub enum RemoteSecretDeletePollResult {
             #[expect(missing_docs, reason = "Binding version")]
             DeleteLoop(RemoteSecretDeleteLoop),
@@ -266,11 +285,12 @@ pub mod setup {
             /// # Errors
             ///
             /// Returns an error if `context` contains invalid parameters or if the
-            /// `remote_secret_authentication_token` is not exactly 32 bytes.
+            /// `remote_secret_authentication_token` is not exactly 32 bytes or if the deserialization fails.
             pub fn new(
-                context: super::RemoteSecretSetupContext,
+                context: &Ts<super::RemoteSecretSetupContext>,
                 remote_secret_authentication_token: &[u8],
             ) -> Result<Self, Error> {
+                let context = context.to_rust().map_err(to_js_sys_error)?;
                 Ok(Self(delete::RemoteSecretDeleteTask::new(
                     context.try_into()?,
                     remote_secret_authentication_token
@@ -280,13 +300,31 @@ pub mod setup {
             }
 
             /// Binding version of [`delete::RemoteSecretDeleteTask::poll`].
-            pub fn poll(&mut self) -> RemoteSecretDeletePollResult {
-                self.0.poll().into()
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the serialization fails.
+            pub fn poll(&mut self) -> Result<Ts<RemoteSecretDeletePollResult>, Error> {
+                RemoteSecretDeletePollResult::from(self.0.poll())
+                    .into_ts()
+                    .map_err(to_js_sys_error)
             }
 
             /// Binding version of [`delete::RemoteSecretDeleteTask::response`].
-            pub fn response(&mut self, response: HttpsResult) -> Option<setup::RemoteSecretSetupError> {
-                self.0.response(response.into()).err()
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the (de)serialization fails.
+            pub fn response(
+                &mut self,
+                response: &Ts<HttpsResult>,
+            ) -> Result<Option<Ts<setup::RemoteSecretSetupError>>, Error> {
+                let response = response.to_rust().map_err(to_js_sys_error)?;
+                self.0
+                    .response(response.into())
+                    .err()
+                    .map(|error| error.into_ts().map_err(to_js_sys_error))
+                    .transpose()
             }
         }
     }
@@ -297,11 +335,14 @@ pub mod monitor {
     use js_sys::Error;
     use serde::Serialize;
     use serde_bytes::ByteBuf;
-    use tsify::Tsify;
+    use tsify::{Ts, Tsify};
     use wasm_bindgen::prelude::wasm_bindgen;
 
     use crate::{
-        bindings::wasm::https::{HttpsRequest, HttpsResult},
+        bindings::wasm::{
+            https::{HttpsRequest, HttpsResult},
+            utils::error::to_js_sys_error,
+        },
         common::ClientInfo,
         remote_secret::monitor,
     };
@@ -314,7 +355,6 @@ pub mod monitor {
         rename_all = "kebab-case",
         rename_all_fields = "camelCase"
     )]
-    #[tsify(into_wasm_abi)]
     pub enum RemoteSecretMonitorInstruction {
         #[expect(missing_docs, reason = "Binding version")]
         Request(HttpsRequest),
@@ -354,7 +394,6 @@ pub mod monitor {
         rename_all = "kebab-case",
         rename_all_fields = "camelCase"
     )]
-    #[tsify(into_wasm_abi)]
     pub enum RemoteSecretMonitorResult {
         #[expect(missing_docs, reason = "Binding version")]
         Instruction(RemoteSecretMonitorInstruction),
@@ -390,14 +429,15 @@ pub mod monitor {
         /// - `work_server_base_url` is not a valid base URL (must end with a trailing slash)
         /// - `remote_secret_authentication_token` is not exactly 32 bytes
         /// - `remote_secret_hash` is not exactly 32 bytes
+        /// - or if the deserialization fails
         pub fn new(
-            client_info: ClientInfo,
+            client_info: &Ts<ClientInfo>,
             work_server_base_url: String,
             remote_secret_authentication_token: &[u8],
             remote_secret_hash: &[u8],
         ) -> Result<Self, Error> {
             let context = monitor::RemoteSecretMonitorContext {
-                client_info,
+                client_info: client_info.to_rust().map_err(to_js_sys_error)?,
                 work_server_url: work_server_base_url
                     .try_into()
                     .map_err(|_| Error::new("'work_server_base_url' invalid"))?,
@@ -415,13 +455,31 @@ pub mod monitor {
         }
 
         /// Binding version of [`monitor::RemoteSecretMonitorProtocol::poll`].
-        pub fn poll(&mut self) -> RemoteSecretMonitorResult {
-            self.0.poll().into()
+        ///
+        /// # Errors
+        ///
+        /// Returns an error if the serialization fails.
+        pub fn poll(&mut self) -> Result<Ts<RemoteSecretMonitorResult>, Error> {
+            RemoteSecretMonitorResult::from(self.0.poll())
+                .into_ts()
+                .map_err(to_js_sys_error)
         }
 
         /// Binding version of [`monitor::RemoteSecretMonitorProtocol::response`].
-        pub fn response(&mut self, response: HttpsResult) -> Option<monitor::RemoteSecretMonitorError> {
-            self.0.response(response.into()).err()
+        ///
+        /// # Errors
+        ///
+        /// Returns an error if the (de)serialization fails.
+        pub fn response(
+            &mut self,
+            response: &Ts<HttpsResult>,
+        ) -> Result<Option<Ts<monitor::RemoteSecretMonitorError>>, Error> {
+            let response = response.to_rust().map_err(to_js_sys_error)?;
+            self.0
+                .response(response.into())
+                .err()
+                .map(|error| error.into_ts().map_err(to_js_sys_error))
+                .transpose()
         }
     }
 }

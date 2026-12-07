@@ -8,7 +8,6 @@ import android.widget.RemoteViewsService.RemoteViewsFactory
 import ch.threema.android.buildIntent
 import ch.threema.app.AppConstants
 import ch.threema.app.R
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.ContactService
 import ch.threema.app.services.ConversationService
@@ -17,10 +16,10 @@ import ch.threema.app.services.GroupService
 import ch.threema.app.services.LockAppService
 import ch.threema.app.services.MessageService
 import ch.threema.app.services.NotificationPreferenceService
+import ch.threema.app.startup.AppStartupMonitor
 import ch.threema.app.utils.LocaleUtil
 import ch.threema.app.utils.MessageUtil
 import ch.threema.base.utils.getThreemaLogger
-import ch.threema.data.datatypes.ContactNameFormat
 import ch.threema.data.datatypes.ConversationCategory
 import ch.threema.localcrypto.MasterKeyManager
 import ch.threema.storage.models.ConversationModel
@@ -32,13 +31,14 @@ private val logger = getThreemaLogger("WidgetViewsFactory")
 
 class WidgetViewsFactory(private val context: Context) : RemoteViewsFactory, KoinComponent {
 
-    private val conversationService: ConversationService? by injectNullableNonBinding()
+    private val appStartupMonitor: AppStartupMonitor by inject()
+    private val conversationService: ConversationService by inject()
     private val preferenceService: PreferenceService by inject()
-    private val lockAppService: LockAppService? by injectNullableNonBinding()
-    private val contactService: ContactService? by injectNullableNonBinding()
-    private val groupService: GroupService? by injectNullableNonBinding()
-    private val distributionListService: DistributionListService? by injectNullableNonBinding()
-    private val messageService: MessageService? by injectNullableNonBinding()
+    private val lockAppService: LockAppService by inject()
+    private val contactService: ContactService by inject()
+    private val groupService: GroupService by inject()
+    private val distributionListService: DistributionListService by inject()
+    private val messageService: MessageService by inject()
     private val notificationPreferenceService: NotificationPreferenceService by inject()
     private val masterKeyManager: MasterKeyManager by inject()
 
@@ -48,16 +48,12 @@ class WidgetViewsFactory(private val context: Context) : RemoteViewsFactory, Koi
 
     override fun onDataSetChanged() {
         logger.info("onDataSetChanged called")
+        if (!appStartupMonitor.isReady()) {
+            logger.warn("App not ready")
+            return
+        }
+
         try {
-            val conversationService = conversationService
-            val preferenceService = preferenceService
-
-            if (conversationService == null) {
-                logger.info("Services unavailable, showing nothing")
-                conversations = emptyList()
-                return
-            }
-
             if (masterKeyManager.isProtectedWithRemoteSecret() == true) {
                 // While Remote Secret protection is active, the widget is fully disabled to avoid the risk of leaking chat content
                 conversations = emptyList()
@@ -82,7 +78,9 @@ class WidgetViewsFactory(private val context: Context) : RemoteViewsFactory, Koi
     }
 
     override fun getCount(): Int {
-        val lockAppService = lockAppService ?: return 0
+        if (!appStartupMonitor.isReady()) {
+            return 0
+        }
         return try {
             if (!lockAppService.isLocked && notificationPreferenceService.isShowMessagePreview()) {
                 conversations?.size ?: 0
@@ -96,12 +94,9 @@ class WidgetViewsFactory(private val context: Context) : RemoteViewsFactory, Koi
     }
 
     override fun getViewAt(position: Int): RemoteViews? {
-        val lockAppService = lockAppService ?: return null
-        val contactService = contactService ?: return null
-        val groupService = groupService ?: return null
-        val distributionListService = distributionListService ?: return null
-        val messageService = messageService ?: return null
-
+        if (!appStartupMonitor.isReady()) {
+            return null
+        }
         val conversation = conversations?.getOrNull(position) ?: return null
 
         var sender: String
@@ -112,9 +107,7 @@ class WidgetViewsFactory(private val context: Context) : RemoteViewsFactory, Koi
         val extras = Bundle()
 
         if (!lockAppService.isLocked && notificationPreferenceService.isShowMessagePreview()) {
-            sender = conversation.messageReceiver.getDisplayName(
-                preferenceService?.getContactNameFormat() ?: ContactNameFormat.DEFAULT,
-            )
+            sender = conversation.messageReceiver.getDisplayName(preferenceService.getContactNameFormat())
 
             profilePicture = when {
                 conversation.isContactConversation -> {

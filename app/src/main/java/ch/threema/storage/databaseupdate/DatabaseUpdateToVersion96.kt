@@ -1,7 +1,7 @@
 package ch.threema.storage.databaseupdate
 
+import ch.threema.android.buildContentValues
 import ch.threema.domain.types.IdentityString
-import ch.threema.storage.buildContentValues
 import java.security.MessageDigest
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 

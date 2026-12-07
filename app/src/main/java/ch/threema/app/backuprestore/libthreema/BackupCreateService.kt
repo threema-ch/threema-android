@@ -39,6 +39,8 @@ import ch.threema.app.services.awaitDisconnected
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
 import ch.threema.common.TimeProvider
+import ch.threema.logging.logAndReportError
+import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -71,12 +73,11 @@ class BackupCreateService : LifecycleService() {
             logger.info("Cancel intent received. Aborting backup creation.")
             stopSelf()
             backupCreateStateManager.updateState(BackupCreateState.Initial)
-            // TODO(ANDR-5333): Ensure that the backup job is properly stopped
             return START_NOT_STICKY
         }
 
-        val backupUri = intent.getBackupUri() ?: run {
-            logger.error("Invalid input. No backup file provided.")
+        val backupDirectoryUri = intent.getBackupDirectoryUri() ?: run {
+            logger.error("Invalid input. No backup directory uri provided.")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -86,7 +87,7 @@ class BackupCreateService : LifecycleService() {
             return START_NOT_STICKY
         }
         val backupCreateParameters = BackupCreateParameters(
-            backupUri = backupUri,
+            backupDirectoryUri = backupDirectoryUri,
             backupPassword = backupPassword.passwordString,
             includeMedia = intent.getIncludeMedia(),
         )
@@ -102,11 +103,11 @@ class BackupCreateService : LifecycleService() {
         lifecycleScope.launch(dispatcherProvider.worker) {
             val backupCreateResult = runCatching {
                 withContext(dispatcherProvider.io) {
-                    if (!backupUri.isDirectory()) {
+                    if (!backupDirectoryUri.isDirectory()) {
                         error("Invalid input. Backup uri is a file instead of a directory.")
                     }
                 }
-                prepareAppForBackup()
+                prepareAppForBackup(backupCreateParameters.includeMedia)
                 backupCreateManager
                     .startCreatingBackup(backupCreateParameters)
                     .await()
@@ -131,10 +132,16 @@ class BackupCreateService : LifecycleService() {
                     },
                     onFailure = { throwable ->
                         if (throwable is CancellationException) {
+                            backupCreateStateManager.updateState(BackupCreateState.Initial)
                             throw throwable
                         }
-                        // TODO(ANDR-4890): Would it make sense to report this error?
-                        logger.error("Backup completed exceptionally", throwable)
+                        // I/O errors (e.g. a full disk or the backup directory becoming unavailable) are caused by the environment, not by a bug in
+                        // the app, so they are logged but not reported.
+                        if (throwable is IOException) {
+                            logger.error("Backup completed exceptionally", throwable)
+                        } else {
+                            logger.logAndReportError("Backup completed exceptionally", throwable)
+                        }
                         showBackupErrorNotification()
                         backupCreateStateManager.updateState(BackupCreateState.Done.Failure)
                     },
@@ -148,8 +155,14 @@ class BackupCreateService : LifecycleService() {
         return START_NOT_STICKY
     }
 
-    private suspend fun prepareAppForBackup() {
+    private suspend fun prepareAppForBackup(includeMedia: Boolean) {
         globalAppState.startSpecialMode(GlobalAppState.SpecialMode.CROSS_PLATFORM_BACKUP_CREATE)
+        backupCreateStateManager.updateState(
+            BackupCreateState.InProgress(
+                backupStep = null,
+                includeMedia = includeMedia,
+            ),
+        )
         withTimeoutOrNull(20.seconds) {
             lifetimeService.awaitDisconnected()
         }
@@ -209,7 +222,7 @@ class BackupCreateService : LifecycleService() {
         notificationManagerCompat.cancel(NotificationIDs.CROSS_PLATFORM_BACKUP_CREATE_ACTIVE_NOTIFICATION_ID)
     }
 
-    private suspend fun persistPassword(localDataBackupPassword: LocalDataBackupPassword) = withContext(dispatcherProvider.io) {
+    private suspend fun persistPassword(localDataBackupPassword: LocalDataBackupPassword) {
         preferenceService.setLocalDataBackupPassword(localDataBackupPassword)
     }
 
@@ -219,14 +232,21 @@ class BackupCreateService : LifecycleService() {
                 createdAt = timeProvider.get(),
                 size = backupResult.fileSize,
                 mediaIncluded = backupResult.includesMedia,
-                location = if (backupResult.fileLocation != null) {
-                    "${backupResult.fileLocation}/${backupResult.filename}"
-                } else {
-                    backupResult.filename
-                },
+                location = getFileLocation(backupResult.directoryUri)
+                    ?.let { fileLocation ->
+                        "$fileLocation/${backupResult.filename}"
+                    }
+                    ?: backupResult.filename,
+                fileUri = backupResult.directoryUri.toTreeUriDocumentFile(this)
+                    ?.findFile(backupResult.filename)
+                    ?.uri
+                    ?: error("Backup file not found"),
             ),
         )
     }
+
+    private fun getFileLocation(backupUri: Uri): String? =
+        backupUri.toTreeUriDocumentFile(this)?.name
 
     private fun showBackupSuccessNotification() {
         val notification = buildNotification(
@@ -293,11 +313,17 @@ class BackupCreateService : LifecycleService() {
         }
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        super.onTimeout(startId, fgsType)
+        logger.error("Timeout reached")
+        stopSelf()
+    }
+
     class Scheduler(
         private val appContext: Context,
     ) {
-        fun start(backupUri: Uri, password: LocalDataBackupPassword, includeMedia: Boolean) {
-            val serviceIntent = createStartIntent(appContext, backupUri, password, includeMedia)
+        fun start(backupDirectoryUri: Uri, password: LocalDataBackupPassword, includeMedia: Boolean) {
+            val serviceIntent = createStartIntent(appContext, backupDirectoryUri, password, includeMedia)
             ContextCompat.startForegroundService(appContext, serviceIntent)
         }
 
@@ -314,16 +340,15 @@ class BackupCreateService : LifecycleService() {
         }
 
         private const val EXTRA_CANCEL = "CANCEL"
-
-        private const val EXTRA_BACKUP_URI = "BACKUP_URI"
+        private const val EXTRA_BACKUP_DIRECTORY_URI = "BACKUP_DIRECTORY_URI"
         private const val EXTRA_BACKUP_PASSWORD = "BACKUP_PASSWORD"
         private const val EXTRA_INCLUDE_MEDIA = "INCLUDE_MEDIA"
 
         private fun Intent.isCancelIntent(): Boolean =
             getBooleanExtra(EXTRA_CANCEL, false)
 
-        private fun Intent.getBackupUri(): Uri? =
-            getParcelableExtraCompat<Uri>(EXTRA_BACKUP_URI)
+        private fun Intent.getBackupDirectoryUri(): Uri? =
+            getParcelableExtraCompat<Uri>(EXTRA_BACKUP_DIRECTORY_URI)
 
         private fun Intent.getIncludeMedia(): Boolean =
             getBooleanExtra(EXTRA_INCLUDE_MEDIA, false)
@@ -334,11 +359,11 @@ class BackupCreateService : LifecycleService() {
 
         private fun createStartIntent(
             context: Context,
-            backupUri: Uri,
+            backupDirectoryUri: Uri,
             password: LocalDataBackupPassword,
             includeMedia: Boolean,
         ) = buildServiceIntent<BackupCreateService>(context) {
-            putExtra(EXTRA_BACKUP_URI, backupUri)
+            putExtra(EXTRA_BACKUP_DIRECTORY_URI, backupDirectoryUri)
             putExtra(EXTRA_BACKUP_PASSWORD, password.passwordString)
             putExtra(EXTRA_INCLUDE_MEDIA, includeMedia)
         }

@@ -47,7 +47,7 @@ class GroupCallStartMessage(payloadData: GroupCallStartData) :
          *  When the message bytes come from sync (reflected), they do not contain the one extra byte at the beginning.
          *  So we set the offset in [fromByteArray] to zero.
          *
-         *  In addition the common message model properties ([fromIdentity], [messageId] and [date]) get set.
+         *  In addition, the common message model properties ([fromIdentity], [messageId] and [timestamp]) get set.
          *
          *  @param message the MdD2D message representing the group-call-start message
          *  @return Instance of [GroupCallStartMessage]
@@ -65,7 +65,7 @@ class GroupCallStartMessage(payloadData: GroupCallStartData) :
          *  When the message bytes come from sync (reflected), they do not contain the one extra byte at the beginning.
          *  So we set the offset in [fromByteArray] to zero.
          *
-         *  In addition the common message model properties ([messageId] and [date]) get set.
+         *  In addition, the common message model properties ([fromIdentity], [messageId] and [timestamp]) get set.
          *
          *  @param message the MdD2D message representing the group-call-start message
          *  @return Instance of [GroupCallStartMessage]
@@ -74,18 +74,18 @@ class GroupCallStartMessage(payloadData: GroupCallStartData) :
         @JvmStatic
         fun fromReflected(
             message: OutgoingMessage,
-            ownIdentity: IdentityString,
+            myIdentity: IdentityString,
         ): GroupCallStartMessage {
             val bodyBytes: ByteArray = message.body.toByteArray()
             val groupCallStartMessage = fromByteArray(bodyBytes, 0, bodyBytes.size)
             groupCallStartMessage.initializeCommonProperties(message)
-            groupCallStartMessage.fromIdentity = ownIdentity
+            groupCallStartMessage.fromIdentity = myIdentity
             return groupCallStartMessage
         }
 
         /**
          * Build an instance of [GroupCallStartMessage] from the given [data] bytes. Note that
-         * the common message model properties ([fromIdentity], [messageId] and [date]) will **not** be set.
+         * the common message model properties ([fromIdentity], [messageId] and [timestamp]) will **not** be set.
          *
          * The [data] byte array consists of:
          *  - header field: group-creator (identity, length 8)

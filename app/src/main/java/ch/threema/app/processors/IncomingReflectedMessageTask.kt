@@ -165,9 +165,10 @@ class IncomingReflectedMessageTask(
         }
     }
 
-    private fun processOutgoingMessage(outgoingMessage: OutgoingMessage) {
+    private suspend fun processOutgoingMessage(outgoingMessage: OutgoingMessage) {
         outgoingMessage.getReflectedOutgoingMessageTask(serviceManager)
-            .executeReflectedOutgoingMessageSteps()
+            ?.executeReflectedOutgoingMessageSteps()
+            ?: logger.info("No task found for reflected outgoing message of type {}", outgoingMessage.type)
     }
 
     private fun processOutgoingMessageUpdate(outgoingMessageUpdate: OutgoingMessageUpdate) {
@@ -327,7 +328,7 @@ class IncomingReflectedMessageTask(
             userProfileSync = userProfileSync,
             userService = serviceManager.userService,
             blobDownloadOkHttpClient = get(qualifier = Qualifiers.okHttpBlobDownload),
-            serverAddressProvider = serviceManager.serverAddressProviderService.serverAddressProvider,
+            serverAddressProvider = serviceManager.serverAddressProvider,
             multiDevicePropertyProvider = multiDeviceManager.propertiesProvider,
             symmetricEncryptionService = symmetricEncryptionService,
             preferenceService = serviceManager.preferenceService,
@@ -351,7 +352,7 @@ class IncomingReflectedMessageTask(
             groupService = serviceManager.groupService,
             fileService = serviceManager.fileService,
             blobDownloadOkHttpClient = get(qualifier = Qualifiers.okHttpBlobDownload),
-            serverAddressProvider = serviceManager.serverAddressProviderService.serverAddressProvider,
+            serverAddressProvider = serviceManager.serverAddressProvider,
             symmetricEncryptionService = symmetricEncryptionService,
             multiDeviceManager = multiDeviceManager,
             userService = serviceManager.userService,

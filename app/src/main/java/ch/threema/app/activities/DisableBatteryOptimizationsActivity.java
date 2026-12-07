@@ -42,6 +42,9 @@ import java.lang.reflect.Method;
  */
 public class DisableBatteryOptimizationsActivity extends ThreemaActivity implements GenericAlertDialog.DialogClickListener {
     private static final Logger logger = getThreemaLogger("DisableBatteryOptimizationsActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final int REQUEST_ID_DISABLE_BATTERY_OPTIMIZATIONS = 441;
     private static final int REQUEST_CODE_IGNORE_BATTERY_OPTIMIZATIONS = 778;
@@ -74,7 +77,9 @@ public class DisableBatteryOptimizationsActivity extends ThreemaActivity impleme
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
+        if (isFinishing()) {
+            return;
+        }
 
         if (isIgnoringBatteryOptimizations(this)) {
             setResult(RESULT_OK);

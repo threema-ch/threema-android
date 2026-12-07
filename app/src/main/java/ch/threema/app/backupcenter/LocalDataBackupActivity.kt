@@ -1,6 +1,7 @@
 package ch.threema.app.backupcenter
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -14,15 +15,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.colorResource
@@ -31,14 +40,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewWrapper
 import ch.threema.android.buildActivityIntent
-import ch.threema.android.showToast
 import ch.threema.app.BuildConfig
 import ch.threema.app.R
-import ch.threema.app.activities.ThreemaComposeActivity
+import ch.threema.app.activities.ThreemaActivity
+import ch.threema.app.compose.common.ClickableRowWithChevron
 import ch.threema.app.compose.common.ScreenContentContainer
 import ch.threema.app.compose.common.appbars.AppBar
 import ch.threema.app.compose.common.appbars.NavigationIcon
 import ch.threema.app.compose.common.buttons.primary.ButtonPrimary
+import ch.threema.app.compose.common.dialogs.GenericInfoDialog
 import ch.threema.app.compose.common.extensions.format
 import ch.threema.app.compose.common.extensions.withSpacing
 import ch.threema.app.compose.common.loading.FullScreenLoadingIndicator
@@ -51,6 +61,7 @@ import ch.threema.app.compose.preview.PreviewData.INSTANT_1
 import ch.threema.app.compose.preview.PreviewThreemaAll
 import ch.threema.app.compose.theme.ThreemaPreviewWrapper
 import ch.threema.app.compose.theme.ThreemaTheme
+import ch.threema.app.compose.theme.color.BrandGreyColors
 import ch.threema.app.compose.theme.dimens.GridUnit
 import ch.threema.app.framework.EventHandler
 import ch.threema.app.framework.WithViewState
@@ -65,7 +76,7 @@ import org.koin.androidx.compose.koinViewModel
 
 private val logger = getThreemaLogger("LocalDataBackupActivity")
 
-class LocalDataBackupActivity : ThreemaComposeActivity() {
+class LocalDataBackupActivity : ThreemaActivity() {
     init {
         logScreenVisibility(logger)
     }
@@ -74,6 +85,9 @@ class LocalDataBackupActivity : ThreemaComposeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
 
         @Suppress("SimplifyBooleanWithConstants", "KotlinConstantConditions")
         if (!BuildConfig.CROSS_PLATFORM_BACKUPS_ENABLED || appRestrictions.isBackupsDisabled() || appRestrictions.isDataBackupsDisabled()) {
@@ -104,11 +118,16 @@ class LocalDataBackupActivity : ThreemaComposeActivity() {
                 finish()
                 startActivity(CreateLocalDataBackupActivity.createIntent(this))
             }
+            is LocalDataBackupViewModelEvent.ShareBackup -> {
+                val shareIntent = Intent(Intent.ACTION_SEND)
+                    .setType(event.mimeType)
+                    .putExtra(Intent.EXTRA_STREAM, event.uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(
+                    Intent.createChooser(shareIntent, getText(R.string.share_via)),
+                )
+            }
         }
-    }
-
-    private fun showNotImplementedToast() {
-        showToast("Not yet implemented")
     }
 
     companion object {
@@ -127,6 +146,9 @@ private fun LocalDataBackupScreen(
             state = state,
             onClickBack = onClickBack,
             onClickCreateBackup = onClickCreateBackup,
+            onClickShare = viewModel::onClickShare,
+            onRequestNewPassword = viewModel::onRequestNewPassword,
+            onDismissShareErrorDialog = viewModel::onDismissShareErrorDialog,
         )
     }
 }
@@ -137,8 +159,35 @@ private fun LocalDataBackupScreenContent(
     state: LocalDataBackupViewState?,
     onClickBack: () -> Unit,
     onClickCreateBackup: () -> Unit,
+    onClickShare: () -> Unit,
+    onRequestNewPassword: () -> Unit,
+    onDismissShareErrorDialog: () -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+
+    var showNewPasswordDialog by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    if (showNewPasswordDialog) {
+        NewPasswordDialog(
+            onConfirm = {
+                showNewPasswordDialog = false
+                onRequestNewPassword()
+            },
+            onDismiss = {
+                showNewPasswordDialog = false
+            },
+        )
+    }
+
+    if (state?.shareErrorDialogVisible == true) {
+        GenericInfoDialog(
+            title = stringResource(R.string.error),
+            message = stringResource(R.string.local_data_backup_share_error_file_not_found),
+            onDismiss = onDismissShareErrorDialog,
+        )
+    }
 
     Scaffold(
         modifier = Modifier
@@ -167,9 +216,46 @@ private fun LocalDataBackupScreenContent(
         ) {
             val horizontalPaddingModifier = Modifier.padding(horizontal = GridUnit.x3)
             LastBackupDetails(
-                modifier = horizontalPaddingModifier,
+                modifier = horizontalPaddingModifier.fillMaxWidth(),
                 lastBackupData = state.lastBackupData,
             )
+
+            SpacerVertical(GridUnit.x2)
+
+            RoundedCornerSurface(
+                modifier = horizontalPaddingModifier.fillMaxWidth(),
+            ) {
+                Column {
+                    ClickableRowWithChevron(
+                        modifier = Modifier.padding(
+                            horizontal = GridUnit.x2,
+                            vertical = GridUnit.x1,
+                        ),
+                        title = stringResource(R.string.local_data_backup_share_backup),
+                        onClick = onClickShare,
+                    )
+                    state.passwordSnippet?.let {
+                        HorizontalDivider(
+                            modifier = Modifier
+                                .padding(horizontal = GridUnit.x2)
+                                .alpha(0.1f),
+                            color = BrandGreyColors.dynamicGrey700,
+                        )
+
+                        ClickableRowWithChevron(
+                            modifier = Modifier.padding(
+                                horizontal = GridUnit.x2,
+                                vertical = GridUnit.x1,
+                            ),
+                            title = stringResource(R.string.local_data_backup_recovery_key),
+                            subtitle = state.passwordSnippet,
+                            onClick = {
+                                showNewPasswordDialog = true
+                            },
+                        )
+                    }
+                }
+            }
 
             SpacerRemainingVertical(minHeight = GridUnit.x1)
 
@@ -186,7 +272,7 @@ private fun LocalDataBackupScreenContent(
 @Composable
 private fun LastBackupDetails(
     modifier: Modifier,
-    lastBackupData: LocalDataBackupViewState.LastBackupData,
+    lastBackupData: LocalDataBackupViewState.LastBackupData?,
 ) {
     RoundedCornerSurface(
         modifier = modifier,
@@ -201,6 +287,15 @@ private fun LastBackupDetails(
             )
 
             SpacerVertical(GridUnit.x1)
+
+            if (lastBackupData == null) {
+                ThemedText(
+                    text = stringResource(R.string.no_backup_yet),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BrandGreyColors.dynamicGrey400,
+                )
+                return@Column
+            }
 
             Column(
                 verticalArrangement = Arrangement.spacedBy(GridUnit.x1),
@@ -279,12 +374,43 @@ private fun LabeledRow(label: String, content: @Composable () -> Unit) {
     }
 }
 
+@Composable
+private fun NewPasswordDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+            ) {
+                Text(text = stringResource(R.string.local_data_backup_new_password_dialog_confirm_button))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+            ) {
+                Text(text = stringResource(R.string.cancel))
+            }
+        },
+        title = {
+            Text(stringResource(R.string.local_data_backup_new_password_dialog_title))
+        },
+        text = {
+            Text(stringResource(R.string.local_data_backup_new_password_dialog_message))
+        },
+    )
+}
+
 @PreviewThreemaAll
 @Composable
 @PreviewWrapper(wrapper = ThreemaPreviewWrapper::class)
-private fun LocalDataBackupScreenContent_Screen() {
+private fun LocalDataBackupScreenContent_Preview() {
     LocalDataBackupScreenContent(
         state = LocalDataBackupViewState(
+            passwordSnippet = "ABCD…1234",
             lastBackupData = LocalDataBackupViewState.LastBackupData(
                 time = INSTANT_1,
                 size = 754.kiloBytes,
@@ -294,5 +420,25 @@ private fun LocalDataBackupScreenContent_Screen() {
         ),
         onClickBack = {},
         onClickCreateBackup = {},
+        onClickShare = {},
+        onRequestNewPassword = {},
+        onDismissShareErrorDialog = {},
+    )
+}
+
+@PreviewThreemaAll
+@Composable
+@PreviewWrapper(wrapper = ThreemaPreviewWrapper::class)
+private fun LocalDataBackupScreenContent_NoBackup_Preview() {
+    LocalDataBackupScreenContent(
+        state = LocalDataBackupViewState(
+            passwordSnippet = "ABCD…1234",
+            lastBackupData = null,
+        ),
+        onClickBack = {},
+        onClickCreateBackup = {},
+        onClickShare = {},
+        onRequestNewPassword = {},
+        onDismissShareErrorDialog = {},
     )
 }

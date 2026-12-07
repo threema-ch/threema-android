@@ -9,6 +9,9 @@ import ch.threema.base.utils.getThreemaLogger
 import ch.threema.domain.protocol.csp.messages.GroupDeleteMessage
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.TriggerSource
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("IncomingGroupDeleteMessageTask")
 
@@ -16,14 +19,15 @@ class IncomingGroupDeleteMessageTask(
     message: GroupDeleteMessage,
     triggerSource: TriggerSource,
     serviceManager: ServiceManager,
-) : IncomingCspMessageSubTask<GroupDeleteMessage>(message, triggerSource, serviceManager) {
+) : IncomingCspMessageSubTask<GroupDeleteMessage>(message, triggerSource, serviceManager), KoinComponent {
+    private val outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory by inject()
     private val messageService = serviceManager.messageService
     private val groupService = serviceManager.groupService
 
     private val identityStore by lazy { serviceManager.identityStore }
 
     override suspend fun executeMessageStepsFromRemote(handle: ActiveTaskCodec): ReceiveStepsResult {
-        if (runCommonGroupReceiveSteps(message, handle, serviceManager) == null) {
+        if (runCommonGroupReceiveSteps(message, handle, outgoingGroupSyncRequestLogModelFactory, serviceManager) == null) {
             logger.info("Could not find group for delete message")
             return ReceiveStepsResult.DISCARD
         }

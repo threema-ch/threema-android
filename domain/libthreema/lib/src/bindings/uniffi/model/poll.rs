@@ -1,6 +1,8 @@
 //! Binding version of [`poll`].
 use std::{collections::HashMap, sync::Arc};
 
+use libthreema_macros::uniffi_define_iterator;
+
 use crate::{
     bindings::uniffi::{
         ConversionError,
@@ -9,7 +11,7 @@ use crate::{
     common,
     model::poll::{self, PollId},
     protobuf,
-    provider::ProviderError,
+    provider::{self, ProviderError},
 };
 
 /// Binding version of [`poll::PollVotes`].
@@ -53,7 +55,7 @@ impl TryFrom<PollVotes> for poll::PollVotes {
 #[derive(uniffi::Record)]
 pub struct Poll {
     pub id: PollId,
-    pub conversation: ConversationId,
+    pub conversation_id: ConversationId,
     pub creator_identity: ThreemaId,
     pub created_at: u64,
     pub state: protobuf::data_backup::poll::PollState,
@@ -68,7 +70,7 @@ impl From<poll::Poll> for Poll {
     fn from(poll: poll::Poll) -> Self {
         Self {
             id: poll.id,
-            conversation: poll.conversation.into(),
+            conversation_id: poll.conversation_id.into(),
             creator_identity: poll.creator_identity.into(),
             created_at: poll.created_at,
             state: poll.state,
@@ -87,7 +89,7 @@ impl TryFrom<Poll> for poll::Poll {
     fn try_from(poll: Poll) -> Result<Self, Self::Error> {
         Ok(Self {
             id: poll.id,
-            conversation: poll.conversation.try_into()?,
+            conversation_id: poll.conversation_id.try_into()?,
             creator_identity: poll.creator_identity.try_into()?,
             created_at: poll.created_at,
             state: poll.state,
@@ -101,22 +103,24 @@ impl TryFrom<Poll> for poll::Poll {
     }
 }
 
+uniffi_define_iterator!(poll::Poll, Poll, PollIterator);
+
 /// Binding version of [`poll::PollProvider`].
 #[expect(missing_docs, clippy::missing_errors_doc, reason = "Binding version")]
 #[uniffi::export(with_foreign)]
 pub trait PollProvider: Send + Sync {
     fn add(&self, polls: Vec<Poll>) -> Result<(), ProviderError>;
-    fn get_many(&self, batch_index: u64) -> Result<Vec<Poll>, ProviderError>;
+
+    fn get_iterator(&self) -> Result<Arc<dyn PollIterator>, ProviderError>;
 }
 impl<T: PollProvider + ?Sized> poll::PollProvider for Arc<T> {
     fn add(&mut self, polls: Vec<poll::Poll>) -> Result<(), ProviderError> {
         PollProvider::add(self.as_ref(), polls.into_iter().map(Poll::from).collect())
     }
 
-    fn get_many(&self, batch_index: usize) -> Result<Vec<poll::Poll>, ProviderError> {
-        PollProvider::get_many(self.as_ref(), batch_index as u64)?
-            .into_iter()
-            .map(|poll| Ok(poll::Poll::try_from(poll)?))
-            .collect()
+    fn get_iterator(
+        &self,
+    ) -> Result<Box<dyn provider::BatchIterator<poll::Poll> + Send + Sync>, ProviderError> {
+        Ok(Box::new(PollProvider::get_iterator(self.as_ref())?))
     }
 }

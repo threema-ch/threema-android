@@ -5,7 +5,6 @@ import ch.threema.app.emojis.EmojiUtil
 import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.services.MessageService
 import ch.threema.app.utils.ThrowingConsumer
-import ch.threema.base.SessionScoped
 import ch.threema.base.ThreemaException
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.TimeProvider
@@ -32,7 +31,6 @@ import org.koin.mp.KoinPlatform
 
 private val logger = getThreemaLogger("EmojiReactionsRepository")
 
-@SessionScoped
 class EmojiReactionsRepository(
     private val cache: ModelTypeCache<ReactionMessageIdentifier, EmojiReactionsModel>,
     private val emojiReactionDao: EmojiReactionsDao,

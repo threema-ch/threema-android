@@ -61,8 +61,13 @@ class ConvertGroupProfilePictureTask(
             return
         }
 
-        val groupProfilePictureBytes = fileService.getGroupProfilePictureBytes(groupModel.getDatabaseId()) ?: run {
-            logger.info("No group picture set. No conversion needed.")
+        val groupProfilePictureBytes = try {
+            fileService.getGroupProfilePictureBytes(groupModel.getDatabaseId()) ?: run {
+                logger.info("No group picture set. No conversion needed.")
+                return
+            }
+        } catch (e: Exception) {
+            logger.error("Failed to read group profile picture. Ignoring.", e)
             return
         }
 
@@ -172,8 +177,8 @@ class ConvertGroupProfilePictureTask(
     }
 
     private fun persistGroupProfilePicture(groupModel: GroupModel, checkedProfilePicture: CheckedProfilePicture) {
-        logger.info("Persisting profile picture")
-        fileService.writeGroupProfilePicture(groupModel, checkedProfilePicture.bytes)
+        logger.info("Persisting group profile picture")
+        fileService.writeGroupProfilePicture(groupModel.groupIdentity, groupModel.getDatabaseId(), checkedProfilePicture)
     }
 
     private fun schedulePersistentTaskToRunActiveGroupUpdateSteps(

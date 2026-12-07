@@ -45,8 +45,7 @@ pub enum RemoteSecretSetupInternalErrorCause {
         content = "details",
         rename_all = "kebab-case",
         rename_all_fields = "camelCase"
-    ),
-    tsify(into_wasm_abi)
+    )
 )]
 pub enum RemoteSecretSetupError {
     /// Some provided parameter could not be converted into the required internal representation.

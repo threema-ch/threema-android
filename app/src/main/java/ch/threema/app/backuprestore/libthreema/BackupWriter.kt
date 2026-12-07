@@ -106,6 +106,7 @@ class BackupWriter(
             DataBackupCreateStateUpdate.USER_DATA -> BackupStep.UserData
             DataBackupCreateStateUpdate.CONTACTS -> BackupStep.Contacts
             DataBackupCreateStateUpdate.CSP_NONCES -> BackupStep.CspNonces
+            DataBackupCreateStateUpdate.D2D_NONCES -> BackupStep.D2dNonces
             DataBackupCreateStateUpdate.DISTRIBUTION_LISTS -> BackupStep.DistributionLists
             DataBackupCreateStateUpdate.FINALIZE -> BackupStep.Finalizing
             DataBackupCreateStateUpdate.GROUPS -> BackupStep.Groups

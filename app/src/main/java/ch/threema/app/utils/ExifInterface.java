@@ -4582,7 +4582,7 @@ public class ExifInterface {
     public static boolean isJpegFormat(InputStream imageData) throws IOException {
         for (byte b : JPEG_SIGNATURE) {
             int imageByte = imageData.read();
-            if (imageByte != b || imageByte == -1) {
+            if (imageByte == -1 || ((byte) imageByte) != b) {
                 return false;
             }
         }

@@ -8,13 +8,13 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
 import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
-import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 
 import org.koin.android.compat.ViewModelCompat;
@@ -24,8 +24,7 @@ import java.util.Collections;
 import java.util.List;
 
 import ch.threema.app.R;
-import ch.threema.app.activities.BackPressHandler;
-import ch.threema.app.activities.ThreemaActivity;
+import ch.threema.app.activities.ThreemaLegacyActivity;
 import ch.threema.app.dialogs.SimpleStringAlertDialog;
 import ch.threema.app.ui.EmptyRecyclerView;
 import ch.threema.app.ui.EmptyView;
@@ -37,18 +36,19 @@ import ch.threema.app.ui.ViewExtensionsKt;
 import ch.threema.app.utils.ConfigUtils;
 import ch.threema.app.utils.IntentDataUtil;
 
-import static ch.threema.app.startup.AppStartupUtilKt.waitUntilReady;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import ch.threema.common.models.Coordinates;
-import kotlin.Unit;
 
 import static ch.threema.app.location.LocationAutocompleteViewModel.QUERY_MIN_LENGTH;
 import static ch.threema.app.utils.IntentDataUtil.INTENT_DATA_LOCATION_LAT;
 import static ch.threema.app.utils.IntentDataUtil.INTENT_DATA_LOCATION_LNG;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 
-public class LocationAutocompleteActivity extends ThreemaActivity implements BackPressHandler {
+public class LocationAutocompleteActivity extends ThreemaLegacyActivity {
     private static final Logger logger = getThreemaLogger("LocationAutocompleteActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String DIALOG_TAG_NO_CONNECTION = "no_connection";
 
@@ -73,28 +73,11 @@ public class LocationAutocompleteActivity extends ThreemaActivity implements Bac
     };
 
     @Override
-    protected void onCreate(@Nullable Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        // TODO(ANDR-4389): Improve the waiting mechanism
-        waitUntilReady(this, () -> {
-            onReady();
-            return Unit.INSTANCE;
-        });
-    }
-
-    private void onReady() {
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
         setContentView(R.layout.activity_location_autocomplete);
 
-        MaterialToolbar toolbar = findViewById(R.id.toolbar);
-        setSupportActionBar(toolbar);
-        toolbar.setTitle(null);
-        final ActionBar actionBar = getSupportActionBar();
-        if (actionBar == null) {
-            finish();
-            return;
-        }
+        getToolbar().setTitle(null);
+        ActionBar actionBar = getSupportActionBar();
         actionBar.setTitle(null);
         actionBar.setDisplayHomeAsUpEnabled(true);
 
@@ -155,6 +138,14 @@ public class LocationAutocompleteActivity extends ThreemaActivity implements Bac
         });
 
         setResult(RESULT_CANCELED);
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                // Intercepting back navigation is needed as this activity overrides the finish() method
+                finish();
+            }
+        });
     }
 
     private void handleDeviceInsets(@NonNull EmptyView emptyView) {
@@ -197,12 +188,6 @@ public class LocationAutocompleteActivity extends ThreemaActivity implements Bac
             return true;
         }
         return super.onOptionsItemSelected(item);
-    }
-
-    @Override
-    public void handleOnBackPressed() {
-        // Intercepting back navigation is needed as this activity overrides the finish() method
-        this.finish();
     }
 
     @Override

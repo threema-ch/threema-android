@@ -55,7 +55,7 @@ import ch.threema.domain.protocol.csp.messages.poll.PollVote;
 import ch.threema.domain.taskmanager.TaskManager;
 import ch.threema.domain.taskmanager.TriggerSource;
 import ch.threema.protobuf.csp.e2e.Reaction;
-import ch.threema.storage.DatabaseService;
+import ch.threema.storage.factories.GroupMessageModelFactory;
 import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.GroupMessageModel;
 import ch.threema.storage.models.group.GroupModelOld;
@@ -74,39 +74,42 @@ import static ch.threema.domain.protocol.csp.ProtocolDefines.DELIVERYRECEIPT_MSG
 public class GroupMessageReceiver implements MessageReceiver<GroupMessageModel> {
     private static final Logger logger = getThreemaLogger("GroupMessageReceiver");
 
+    @NonNull
     private final GroupModelOld group;
     @Nullable
     private final GroupModel groupModel;
     private final GroupService groupService;
-    private final DatabaseService databaseService;
+    @NonNull
+    private final GroupMessageModelFactory groupMessageModelFactory;
     @NonNull
     private final UserService userService;
     @NonNull
     private final ContactModelRepository contactModelRepository;
     @NonNull
     private final GroupModelRepository groupModelRepository;
-    private final @NonNull ServiceManager serviceManager;
+    @NonNull
     private final TaskManager taskManager;
+    @NonNull
     private final MultiDeviceManager multiDeviceManager;
 
     public GroupMessageReceiver(
-        GroupModelOld group,
+        @NonNull GroupModelOld group,
         GroupService groupService,
-        DatabaseService databaseService,
+        @NonNull GroupMessageModelFactory groupMessageModelFactory,
         @NonNull UserService userService,
         @NonNull ContactModelRepository contactModelRepository,
         @NonNull GroupModelRepository groupModelRepository,
-        @NonNull ServiceManager serviceManager
+        @NonNull TaskManager taskManager,
+        @NonNull MultiDeviceManager multiDeviceManager
     ) {
         this.group = group;
         this.groupService = groupService;
-        this.databaseService = databaseService;
+        this.groupMessageModelFactory = groupMessageModelFactory;
         this.userService = userService;
         this.contactModelRepository = contactModelRepository;
         this.groupModelRepository = groupModelRepository;
-        this.serviceManager = serviceManager;
-        this.taskManager = serviceManager.getTaskManager();
-        this.multiDeviceManager = serviceManager.getMultiDeviceManager();
+        this.taskManager = taskManager;
+        this.multiDeviceManager = multiDeviceManager;
 
         this.groupModel = group != null
             ? groupModelRepository.getByCreatorIdentityAndId(group.getCreatorIdentity(), group.getApiGroupId())
@@ -151,7 +154,7 @@ public class GroupMessageReceiver implements MessageReceiver<GroupMessageModel> 
 
     @Override
     public void saveLocalModel(GroupMessageModel save) {
-        databaseService.getGroupMessageModelFactory().createOrUpdate(save);
+        groupMessageModelFactory.createOrUpdate(save);
     }
 
     @Override
@@ -400,7 +403,7 @@ public class GroupMessageReceiver implements MessageReceiver<GroupMessageModel> 
         GroupMessageModel messageModel,
         int receiptType
     ) {
-        serviceManager.getTaskManager().schedule(
+        taskManager.schedule(
             new OutgoingGroupDeliveryReceiptMessageTask(
                 messageModel.getId(),
                 receiptType,
@@ -412,30 +415,26 @@ public class GroupMessageReceiver implements MessageReceiver<GroupMessageModel> 
     @Override
     @NonNull
     public List<GroupMessageModel> loadMessages(MessageService.MessageFilter filter) {
-        return databaseService.getGroupMessageModelFactory().find(
-            group.getId(),
-            filter);
+        return groupMessageModelFactory.find(group.getId(), filter);
     }
 
     @Override
     public long getMessagesCount() {
-        return databaseService.getGroupMessageModelFactory().countMessages(
-            group.getId());
+        return groupMessageModelFactory.countMessages(group.getId());
     }
 
     @Override
     public long getUnreadMessagesCount() {
-        return databaseService.getGroupMessageModelFactory().countUnreadMessages(
-            group.getId());
+        return groupMessageModelFactory.countUnreadMessages(group.getId());
     }
 
     @NonNull
     @Override
     public List<GroupMessageModel> getUnreadMessages() {
-        return databaseService.getGroupMessageModelFactory().getUnreadMessages(
-            group.getId());
+        return groupMessageModelFactory.getUnreadMessages(group.getId());
     }
 
+    @NonNull
     public GroupModelOld getGroup() {
         return group;
     }

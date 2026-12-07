@@ -13,19 +13,16 @@ import ch.threema.base.utils.getThreemaLogger
 
 private val logger = getThreemaLogger("VerificationLevelActivity")
 
-class VerificationLevelActivity : ThreemaToolbarActivity() {
+class VerificationLevelActivity : ThreemaLegacyActivity() {
 
     init {
         logScreenVisibility(logger)
     }
 
-    override fun getLayoutResource(): Int = R.layout.activity_verification_level
+    override fun initActivity(savedInstanceState: Bundle?) {
+        setContentView(R.layout.activity_verification_level)
 
-    public override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        val actionBar = supportActionBar
-        if (actionBar != null) {
+        supportActionBar?.let { actionBar ->
             actionBar.setDisplayHomeAsUpEnabled(true)
             actionBar.setTitle(R.string.verification_levels_title)
         }

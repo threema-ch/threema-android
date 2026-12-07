@@ -1,6 +1,5 @@
 package ch.threema.app.activities;
 
-import static ch.threema.app.startup.AppStartupUtilKt.finishAndRestartLaterIfNotReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 
 import android.content.Context;
@@ -20,28 +19,31 @@ import androidx.viewpager.widget.ViewPager;
 
 import com.google.android.material.tabs.TabLayout;
 
+import org.jetbrains.annotations.Nullable;
 import org.koin.java.KoinJavaComponent;
 import org.slf4j.Logger;
 
 import ch.threema.app.R;
 import ch.threema.app.applock.CheckAppLockContract;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.fragments.BackupDataFragment;
 import ch.threema.app.threemasafe.BackupThreemaSafeFragment;
 import ch.threema.app.threemasafe.ThreemaSafeMDMConfig;
 import ch.threema.app.utils.AnimationUtil;
-import ch.threema.app.utils.ConfigUtils;
 import kotlin.Unit;
 
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
-public class BackupAdminActivity extends ThreemaToolbarActivity {
+public class BackupAdminActivity extends ThreemaLegacyActivity {
     private static final Logger logger = getThreemaLogger("BackupAdminActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String BUNDLE_IS_UNLOCKED = "biu";
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private boolean isUnlocked;
     private ThreemaSafeMDMConfig safeConfig;
@@ -55,13 +57,7 @@ public class BackupAdminActivity extends ThreemaToolbarActivity {
     });
 
     @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-        if (finishAndRestartLaterIfNotReady(this)) {
-            return;
-        }
-
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
         isUnlocked = false;
         safeConfig = ThreemaSafeMDMConfig.getInstance();
 
@@ -75,12 +71,7 @@ public class BackupAdminActivity extends ThreemaToolbarActivity {
             return;
         }
 
-        if (ConfigUtils.isSerialLicensed() && !ConfigUtils.isSerialLicenseValid()) {
-            logger.debug("Not licensed.");
-            this.finish();
-            System.exit(0);
-            return;
-        }
+        setContentView(R.layout.activity_backup_admin);
 
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
@@ -118,10 +109,6 @@ public class BackupAdminActivity extends ThreemaToolbarActivity {
         if (!isUnlocked && dependencies.getPreferenceService().hasLockMechanism()) {
             checkLockLauncher.launch(Unit.INSTANCE);
         }
-    }
-
-    public int getLayoutResource() {
-        return R.layout.activity_backup_admin;
     }
 
     @Override

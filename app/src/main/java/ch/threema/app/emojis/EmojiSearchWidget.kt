@@ -18,6 +18,8 @@ import ch.threema.android.getCurrentInsets
 import ch.threema.android.textwatchers.SimpleTextWatcher
 import ch.threema.app.R
 import ch.threema.app.utils.EditTextUtil
+import ch.threema.feature.emoji.EmojiInfo
+import ch.threema.feature.emoji.EmojiSpritemap
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -101,7 +103,6 @@ class EmojiSearchWidget : ConstraintLayout {
     }
 
     fun hide() {
-        emojiService.saveRecentEmojis()
         searchInput.setText("")
         visibility = GONE
     }

@@ -24,7 +24,7 @@ pub struct CreateIdentityContext {
     /// Configuration used by the protocol.
     pub config: Arc<Config>,
 
-    /// Application flavour.
+    /// Application flavor.
     pub flavor: Flavor,
 }
 

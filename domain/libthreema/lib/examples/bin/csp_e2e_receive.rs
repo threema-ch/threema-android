@@ -1,10 +1,5 @@
 //! Example for usage of the Chat Server E2EE Protocol, connecting to the chat server and receiving incoming
 //! messages.
-#![expect(unused_crate_dependencies, reason = "Example triggered false positive")]
-#![expect(
-    clippy::integer_division_remainder_used,
-    reason = "Some internal of tokio::select triggers this"
-)]
 #![expect(
     unreachable_code,
     unused_variables,

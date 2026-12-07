@@ -1,5 +1,4 @@
 //! Test that the [`libthreema_macros::ConstantTimeEq`] works as expected.
-#![expect(unused_crate_dependencies, reason = "False positive")]
 #![expect(
     clippy::single_char_lifetime_names,
     single_use_lifetimes,

@@ -55,9 +55,14 @@ internal class HttpRequester(
 
         okHttpClient.execute(request).use { response ->
             if (response.isSuccessful) {
-                return HttpRequesterResult.Success(response.getSuccessBodyOrThrow().string())
+                return HttpRequesterResult.Success(
+                    responseBody = response.getSuccessBodyOrThrow().string(),
+                )
             }
-            return HttpRequesterResult.Error(response.code)
+            return HttpRequesterResult.Error(
+                responseCode = response.code,
+                responseBody = response.body.string(),
+            )
         }
     }
 }

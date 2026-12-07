@@ -549,42 +549,6 @@ impl TryFrom<Vec<u8>> for IncomingPayload {
     }
 }
 
-#[cfg(test)]
-mod incoming_payload_tests {
-    use libthreema_dependencies::data_encoding::HEXLOWER_PERMISSIVE;
-
-    use super::IncomingPayload;
-    use crate::common::{MessageFlags, MessageId, ThreemaId};
-
-    #[test]
-    fn valid_message() -> anyhow::Result<()> {
-        let payload = HEXLOWER_PERMISSIVE.decode(
-            b"\
-                02000000304441354d453736304850543945574489aa9a7eaff77d96cb7327680100340000000000\
-                00000000000000000000000000000000000000000000000000000000439039d79074fa4a0d0961d6\
-                51af57b94b7245c4c686733aab55b7f2b049fa3a8a5fec982eaa27d37557beaadd802cfc2703d849\
-                b2d718b0db179e3e3bcdbf3c2be997490a0349f2e4fbaa43712e263aab0c2c4a920182f01f810df0\
-                63363191b26c2c6404c0e84e73a3e005e327589702878e259642e1cf3b29e36db1c6a258f55ea73c\
-                842fddafffd76a3057c0c13b6881bccc6522a0edee793f586fcb9ec5b398eb3be0af1a8c6111fe46\
-                3ed25d916e66bea54955ca3398e27cbae25bfb6c16e26f326ecf8a4ba81aef9312b59f612b9e3355\
-                de6c14c0434dc195e0a03462fc95d836a7bca74bda61d59be8489a9fdd9e626e7cb7324ac0724b0a\
-                42168a5bea525eaef17d3bf13bbd8551ab8c85f5892fa6ba9c32e01343c3bc8ed2ad59f54411de08\
-                9b193dca452b9699dafe34d124dfe521a956cce4adf58902a4c7b8bcf3d4548848dd2f1bee",
-        )?;
-        let payload = IncomingPayload::try_from(payload)?;
-        let IncomingPayload::MessageWithMetadataBox(message) = payload else {
-            panic!("Expected IncomingPayload::MessageWithMetadataBox");
-        };
-
-        assert_eq!(message.sender_identity, ThreemaId::try_from("0DA5ME76")?);
-        assert_eq!(message.message_id, MessageId::from_hex("89aa9a7eaff77d96")?);
-        assert_eq!(message.flags, MessageFlags(MessageFlags::SEND_PUSH_NOTIFICATION));
-        assert_eq!(message.bytes.len(), 393);
-
-        Ok(())
-    }
-}
-
 enum OutgoingPayloadType {
     EchoRequest = 0x00,
     EchoResponse = 0x80,
@@ -725,5 +689,41 @@ impl FrameEncoder for EncryptedOutgoingPayload {
 
         // Done
         Ok(OutgoingFrame(writer.into_inner()))
+    }
+}
+
+#[cfg(test)]
+mod incoming_payload_tests {
+    use libthreema_dependencies::data_encoding::HEXLOWER_PERMISSIVE;
+
+    use super::IncomingPayload;
+    use crate::common::{MessageFlags, MessageId, ThreemaId};
+
+    #[test]
+    fn valid_message() -> anyhow::Result<()> {
+        let payload = HEXLOWER_PERMISSIVE.decode(
+            b"\
+                02000000304441354d453736304850543945574489aa9a7eaff77d96cb7327680100340000000000\
+                00000000000000000000000000000000000000000000000000000000439039d79074fa4a0d0961d6\
+                51af57b94b7245c4c686733aab55b7f2b049fa3a8a5fec982eaa27d37557beaadd802cfc2703d849\
+                b2d718b0db179e3e3bcdbf3c2be997490a0349f2e4fbaa43712e263aab0c2c4a920182f01f810df0\
+                63363191b26c2c6404c0e84e73a3e005e327589702878e259642e1cf3b29e36db1c6a258f55ea73c\
+                842fddafffd76a3057c0c13b6881bccc6522a0edee793f586fcb9ec5b398eb3be0af1a8c6111fe46\
+                3ed25d916e66bea54955ca3398e27cbae25bfb6c16e26f326ecf8a4ba81aef9312b59f612b9e3355\
+                de6c14c0434dc195e0a03462fc95d836a7bca74bda61d59be8489a9fdd9e626e7cb7324ac0724b0a\
+                42168a5bea525eaef17d3bf13bbd8551ab8c85f5892fa6ba9c32e01343c3bc8ed2ad59f54411de08\
+                9b193dca452b9699dafe34d124dfe521a956cce4adf58902a4c7b8bcf3d4548848dd2f1bee",
+        )?;
+        let payload = IncomingPayload::try_from(payload)?;
+        let IncomingPayload::MessageWithMetadataBox(message) = payload else {
+            panic!("Expected IncomingPayload::MessageWithMetadataBox");
+        };
+
+        assert_eq!(message.sender_identity, ThreemaId::try_from("0DA5ME76")?);
+        assert_eq!(message.message_id, MessageId::from_hex("89aa9a7eaff77d96")?);
+        assert_eq!(message.flags, MessageFlags(MessageFlags::SEND_PUSH_NOTIFICATION));
+        assert_eq!(message.bytes.len(), 393);
+
+        Ok(())
     }
 }

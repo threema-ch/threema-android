@@ -6,7 +6,7 @@ import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.restrictions.AppRestrictions
 import ch.threema.app.services.ContactService.ProfilePictureSharePolicy
 import ch.threema.app.tasks.TaskCreator
-import ch.threema.app.test.koinTestModuleRule
+import ch.threema.app.test.mockAppReady
 import ch.threema.domain.taskmanager.TriggerSource
 import io.mockk.every
 import io.mockk.just
@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import org.junit.Rule
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfilePictureUpdateMonitorTest {
@@ -31,12 +30,6 @@ class ProfilePictureUpdateMonitorTest {
     private lateinit var multiDeviceManagerMock: MultiDeviceManager
     private lateinit var taskCreatorMock: TaskCreator
     private lateinit var profilePictureUpdateMonitor: ProfilePictureUpdateMonitor
-
-    @get:Rule
-    val koinTestRule = koinTestModuleRule {
-        factory<MultiDeviceManager> { multiDeviceManagerMock }
-        factory<TaskCreator> { taskCreatorMock }
-    }
 
     @BeforeTest
     fun setUp() {
@@ -51,6 +44,9 @@ class ProfilePictureUpdateMonitorTest {
         multiDeviceManagerMock = mockk()
         taskCreatorMock = mockk(relaxed = true)
         profilePictureUpdateMonitor = ProfilePictureUpdateMonitor(
+            appStartupMonitor = mockAppReady(),
+            multiDeviceManager = multiDeviceManagerMock,
+            taskCreator = taskCreatorMock,
             globalEventFlows = mockk {
                 every { profiles } returns profileEvents
             },

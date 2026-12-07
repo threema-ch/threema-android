@@ -29,7 +29,7 @@ internal class ReflectedOutgoingEditMessageTask(
     private val commonEditMessageReceiveSteps: CommonEditMessageReceiveSteps by inject()
     private val identityProvider: IdentityProvider by inject()
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         val userIdentity = identityProvider.requireIdentityString()
         val messageReceiverIdentity = messageReceiver.contactModel?.identity
         if (messageReceiverIdentity == null) {

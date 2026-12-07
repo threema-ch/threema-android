@@ -298,12 +298,11 @@ public class IntentDataUtil {
     }
 
     @Nullable
-    public static MessageReceiver<?> getMessageReceiverFromIntent(Context context, Intent intent) {
-        ServiceManager serviceManager = ServiceManager.get();
-        ContactService contactService;
-        GroupService groupService;
-        DistributionListService distributionListService;
-
+    public static MessageReceiver<?> getMessageReceiverFromIntent(@NonNull Context context, @NonNull Intent intent) {
+        final @Nullable ServiceManager serviceManager = ServiceManager.get();
+        @NonNull ContactService contactService;
+        @NonNull GroupService groupService;
+        @NonNull DistributionListService distributionListService;
         try {
             contactService = serviceManager.getContactService();
             groupService = serviceManager.getGroupService();
@@ -311,12 +310,10 @@ public class IntentDataUtil {
         } catch (Exception e) {
             return null;
         }
-
-        String identity = ContactLookupUtil.getIdentityFromContactViewIntent(context, intent);
+        final @Nullable String identity = ContactLookupUtil.getIdentityFromContactViewIntent(context, intent);
         if (identity != null) {
-            return contactService.createReceiver(contactService.getByIdentity(identity));
+            return contactService.createReceiver(identity);
         }
-
         return getMessageReceiverFromExtras(intent.getExtras(), contactService, groupService, distributionListService);
     }
 
@@ -355,21 +352,23 @@ public class IntentDataUtil {
         if (extras == null) {
             return null;
         }
-
         if (extras.containsKey(AppConstants.INTENT_DATA_CONTACT)) {
-            String cIdentity = extras.getString(AppConstants.INTENT_DATA_CONTACT);
-            return contactService.createReceiver(contactService.getByIdentity(cIdentity));
+            final @Nullable String cIdentity = extras.getString(AppConstants.INTENT_DATA_CONTACT);
+            if (cIdentity != null) {
+                return contactService.createReceiver(cIdentity);
+            }
         } else if (extras.containsKey(AppConstants.INTENT_DATA_GROUP_DATABASE_ID)) {
-            int groupId = (int) extras.getLong(AppConstants.INTENT_DATA_GROUP_DATABASE_ID, 0L);
-            final @Nullable GroupModelOld groupModel = groupService.getById(groupId);
+            final int groupId = (int) extras.getLong(AppConstants.INTENT_DATA_GROUP_DATABASE_ID, -1L);
+            final @Nullable GroupModelOld groupModel = (groupId != -1L)
+                ? groupService.getById(groupId)
+                : null;
             if (groupModel != null) {
                 return groupService.createReceiver(groupModel);
             }
         } else if (extras.containsKey(AppConstants.INTENT_DATA_DISTRIBUTION_LIST_ID)) {
-            long distId = extras.getLong(AppConstants.INTENT_DATA_DISTRIBUTION_LIST_ID, 0);
-            return distributionListService.createReceiver(distributionListService.getById(distId));
+            final long distId = extras.getLong(AppConstants.INTENT_DATA_DISTRIBUTION_LIST_ID, -1L);
+            return distributionListService.createReceiver(distId);
         }
-
         return null;
     }
 
@@ -380,12 +379,10 @@ public class IntentDataUtil {
      */
     @Nullable
     public static ArrayList<MessageReceiver> getMessageReceiversFromIntent(@NonNull Intent intent) {
-        ArrayList<MessageReceiver> messageReceivers = new ArrayList<>();
-        ServiceManager serviceManager = ServiceManager.get();
-        ContactService contactService;
-        GroupService groupService;
-        DistributionListService distributionListService;
-
+        final @Nullable ServiceManager serviceManager = ServiceManager.get();
+        @NonNull ContactService contactService;
+        @NonNull GroupService groupService;
+        @NonNull DistributionListService distributionListService;
         try {
             contactService = serviceManager.getContactService();
             groupService = serviceManager.getGroupService();
@@ -394,22 +391,44 @@ public class IntentDataUtil {
             return null;
         }
 
+        final @NonNull ArrayList<MessageReceiver> messageReceivers = new ArrayList<>();
+
         if (intent.hasExtra(INTENT_DATA_CONTACT_LIST)) {
-            ArrayList<String> contactIds = intent.getStringArrayListExtra(INTENT_DATA_CONTACT_LIST);
-            for (String contactId : contactIds) {
-                messageReceivers.add(contactService.createReceiver(contactService.getByIdentity(contactId)));
+            final @Nullable ArrayList<String> contactIdentities = intent.getStringArrayListExtra(INTENT_DATA_CONTACT_LIST);
+            if (contactIdentities != null) {
+                for (final @Nullable String contactIdentity : contactIdentities) {
+                    final @Nullable ContactMessageReceiver contactMessageReceiver = contactIdentity != null
+                        ? contactService.createReceiver(contactIdentity)
+                        : null;
+                    if (contactMessageReceiver != null) {
+                        messageReceivers.add(contactMessageReceiver);
+                    }
+                }
             }
         }
         if (intent.hasExtra(INTENT_DATA_GROUP_LIST)) {
-            ArrayList<Integer> groupIds = intent.getIntegerArrayListExtra(INTENT_DATA_GROUP_LIST);
-            for (int groupId : groupIds) {
-                messageReceivers.add(groupService.createReceiver(groupService.getById(groupId)));
+            final @Nullable ArrayList<Integer> groupIds = intent.getIntegerArrayListExtra(INTENT_DATA_GROUP_LIST);
+            if (groupIds != null) {
+                for (final int groupId : groupIds) {
+                    final @Nullable GroupModelOld groupModelOld = groupService.getById(groupId);
+                    if (groupModelOld != null) {
+                        final @NonNull GroupMessageReceiver groupMessageReceiver = groupService.createReceiver(groupModelOld);
+                        messageReceivers.add(groupMessageReceiver);
+                    }
+                }
             }
         }
         if (intent.hasExtra(INTENT_DATA_DIST_LIST)) {
-            ArrayList<Long> distributionListIds = (ArrayList<Long>) intent.getSerializableExtra(INTENT_DATA_DIST_LIST);
-            for (long distributionListId : distributionListIds) {
-                messageReceivers.add(distributionListService.createReceiver(distributionListService.getById(distributionListId)));
+            final @Nullable ArrayList<Long> distributionListIds = (ArrayList<Long>) intent.getSerializableExtra(INTENT_DATA_DIST_LIST);
+            if (distributionListIds != null) {
+                for (final @Nullable Long distributionListId : distributionListIds) {
+                    final @Nullable DistributionListMessageReceiver distributionListMessageReceiver = distributionListId != null
+                        ? distributionListService.createReceiver(distributionListId)
+                        : null;
+                    if (distributionListMessageReceiver != null) {
+                        messageReceivers.add(distributionListMessageReceiver);
+                    }
+                }
             }
         }
         return messageReceivers;
@@ -453,29 +472,31 @@ public class IntentDataUtil {
     /**
      * Add extras to an existing intent representing a list of MessageReceivers
      */
-    public static Intent addMessageReceiversToIntent(Intent intent, @NonNull MessageReceiver[] messageReceivers) {
-        ArrayList<String> contactIds = new ArrayList<>();
-        ArrayList<Integer> groupIds = new ArrayList<>();
-        ArrayList<Long> distributionListIds = new ArrayList<>();
+    public static Intent addMessageReceiversToIntent(@NonNull Intent intent, @NonNull MessageReceiver[] messageReceivers) {
+        final @NonNull ArrayList<String> contactIdentities = new ArrayList<>();
+        final @NonNull ArrayList<Integer> groupIds = new ArrayList<>();
+        final @NonNull ArrayList<Long> distributionListIds = new ArrayList<>();
 
-        for (MessageReceiver messageReceiver : messageReceivers) {
-            switch (messageReceiver.getType()) {
-                case MessageReceiver.Type_CONTACT:
-                    contactIds.add(((ContactMessageReceiver) messageReceiver).getContact().getIdentity());
-                    break;
-                case MessageReceiver.Type_GROUP:
-                    groupIds.add(((GroupMessageReceiver) messageReceiver).getGroup().getId());
-                    break;
-                case MessageReceiver.Type_DISTRIBUTION_LIST:
-                    distributionListIds.add(((DistributionListMessageReceiver) messageReceiver).getDistributionList().getId());
-                    break;
-                default:
-                    break;
+        for (final @Nullable MessageReceiver messageReceiver : messageReceivers) {
+            if (messageReceiver != null) {
+                switch (messageReceiver.getType()) {
+                    case MessageReceiver.Type_CONTACT:
+                        contactIdentities.add(((ContactMessageReceiver) messageReceiver).getContact().getIdentity());
+                        break;
+                    case MessageReceiver.Type_GROUP:
+                        groupIds.add(((GroupMessageReceiver) messageReceiver).getGroup().getId());
+                        break;
+                    case MessageReceiver.Type_DISTRIBUTION_LIST:
+                        distributionListIds.add(((DistributionListMessageReceiver) messageReceiver).getDistributionList().getId());
+                        break;
+                    default:
+                        break;
+                }
             }
         }
 
-        if (!contactIds.isEmpty()) {
-            intent.putExtra(INTENT_DATA_CONTACT_LIST, contactIds);
+        if (!contactIdentities.isEmpty()) {
+            intent.putExtra(INTENT_DATA_CONTACT_LIST, contactIdentities);
         }
         if (!groupIds.isEmpty()) {
             intent.putExtra(INTENT_DATA_GROUP_LIST, groupIds);

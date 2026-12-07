@@ -9,4 +9,9 @@
     <external-path
         name="download_files"
         path="Download/" />
+
+    <!-- Needed for sharing backup files stored in the default location -->
+    <external-path
+        name="external_files"
+        path="Documents/" />
 </paths>

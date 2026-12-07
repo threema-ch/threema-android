@@ -11,38 +11,25 @@ import androidx.preference.PreferenceFragmentCompat
 import ch.threema.android.buildActivityIntent
 import ch.threema.android.getSerializableExtraCompat
 import ch.threema.app.R
-import ch.threema.app.activities.ThreemaToolbarActivity
-import ch.threema.app.preference.service.SynchronizedSettingsService
-import ch.threema.app.services.LockAppService
-import ch.threema.app.startup.finishAndRestartLaterIfNotReady
+import ch.threema.app.activities.ThreemaLegacyActivity
 import ch.threema.app.utils.ConfigUtils
 import ch.threema.app.utils.ConfigUtils.isTabletLayout
 import ch.threema.app.utils.logScreenVisibility
 import ch.threema.base.utils.getThreemaLogger
-import org.koin.android.ext.android.inject
 
 private val logger = getThreemaLogger("SettingsActivity")
 
-class SettingsActivity : ThreemaToolbarActivity(), PreferenceFragmentCompat.OnPreferenceStartFragmentCallback {
+class SettingsActivity : ThreemaLegacyActivity(), PreferenceFragmentCompat.OnPreferenceStartFragmentCallback {
     init {
         logScreenVisibility(logger)
     }
-
-    private val lockAppService: LockAppService by inject()
-    private val synchronizedSettingsService: SynchronizedSettingsService by inject()
 
     private val settingsSummaryFragment by lazy {
         SettingsSummaryFragment()
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (finishAndRestartLaterIfNotReady()) {
-            return
-        }
-
-        // hide contents in app switcher and inhibit screenshots
-        ConfigUtils.applyScreenshotPolicy(this, synchronizedSettingsService, lockAppService)
+    override fun initActivity(savedInstanceState: Bundle?) {
+        setContentView(if (isTabletLayout()) R.layout.activity_settings_tablet else R.layout.activity_settings)
 
         if (isTabletLayout() && ConfigUtils.isTheDarkSide(this)) {
             findViewById<View>(R.id.settings_separator).visibility = View.INVISIBLE
@@ -150,9 +137,6 @@ class SettingsActivity : ThreemaToolbarActivity(), PreferenceFragmentCompat.OnPr
 
         return true
     }
-
-    override fun getLayoutResource() =
-        if (isTabletLayout()) R.layout.activity_settings_tablet else R.layout.activity_settings
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {

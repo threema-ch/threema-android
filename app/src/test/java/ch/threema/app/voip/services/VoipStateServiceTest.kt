@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.media.AudioManager
 import android.os.SystemClock
+import androidx.core.app.NotificationManagerCompat
 import ch.threema.app.eventbus.EventBus
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.eventbus.events.VoipCallEvent
@@ -14,10 +15,10 @@ import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.ContactService
 import ch.threema.app.services.LifetimeService
 import ch.threema.app.services.NotificationPreferenceService
-import ch.threema.app.test.koinTestModuleRule
 import ch.threema.app.utils.DoNotDisturbUtil
 import ch.threema.app.voip.listeners.VoipMessageListener
 import ch.threema.app.voip.managers.VoipListenerManager
+import ch.threema.app.voip.util.VoipMessageSender
 import ch.threema.app.voip.util.VoipUtil
 import ch.threema.base.ThreemaException
 import ch.threema.data.repositories.ContactModelRepository
@@ -29,6 +30,7 @@ import ch.threema.domain.protocol.csp.messages.voip.VoipCallOfferData
 import ch.threema.domain.protocol.csp.messages.voip.VoipCallOfferData.OfferData
 import ch.threema.domain.protocol.csp.messages.voip.VoipCallOfferMessage
 import ch.threema.domain.types.IdentityString
+import ch.threema.storage.factories.ContactMessageModelFactory
 import ch.threema.storage.models.ContactModel
 import io.mockk.every
 import io.mockk.just
@@ -36,7 +38,6 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.runs
-import io.mockk.slot
 import io.mockk.spyk
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
@@ -51,55 +52,42 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import org.junit.Rule
 import testdata.TestData
 
 class VoipStateServiceTest {
 
-    @get:Rule
-    val koinTestRule = koinTestModuleRule {
-        factory<DoNotDisturbUtil> { mockk() }
-    }
-
-    // Mocks
     private lateinit var mockContext: Context
-    private lateinit var mockAudioManager: AudioManager
     private lateinit var mockContactService: ContactService
     private lateinit var mockContactModelRepository: ContactModelRepository
     private lateinit var mockCallNotificationManager: CallNotificationManager
+    private lateinit var mockContactMessageModelFactory: ContactMessageModelFactory
     private lateinit var mockPreferenceService: PreferenceService
     private lateinit var contactMessageReceiver: ContactMessageReceiver
     private lateinit var mockNotificationPreferenceService: NotificationPreferenceService
     private lateinit var mockLifetimeService: LifetimeService
+    private lateinit var mockVoipMessageSender: VoipMessageSender
     private lateinit var voipCallEventBusMock: EventBus<VoipCallEvent>
-
-    // Service
     private lateinit var service: VoipStateService
 
     private val peerIdentity = TestData.Identities.OTHER_1.value
 
     @BeforeTest
     fun setUp() {
-        // Mock context
-        mockAudioManager = mockk(relaxed = true)
-        mockContext = mockk {
-            every { getSystemService(Context.AUDIO_SERVICE) } returns mockAudioManager
-            every { getSystemService(Context.NOTIFICATION_SERVICE) } returns null
-        }
-
-        // Mock services
+        mockContext = mockk()
         mockContactService = mockk(relaxed = true)
         mockContactModelRepository = mockk()
         mockCallNotificationManager = mockk()
         mockPreferenceService = mockk(relaxed = true)
         mockNotificationPreferenceService = mockk()
+        mockContactMessageModelFactory = mockk(relaxed = true) {
+            every { hasVoipStatusForCallId(any(), any(), any()) } returns false
+        }
         mockLifetimeService = mockk(relaxed = true)
+        mockVoipMessageSender = mockk(relaxed = true)
         voipCallEventBusMock = mockk(relaxed = true)
 
         // Mock contact message receiver
-        contactMessageReceiver = mockk(relaxed = true) {
-            every { hasVoipCallStatus(any(), any()) } returns false
-        }
+        contactMessageReceiver = mockk(relaxed = true)
 
         // Set up return values for contact service
         every { mockContactService.createReceiver(any<ContactModel>()) } returns contactMessageReceiver
@@ -122,14 +110,19 @@ class VoipStateServiceTest {
 
         // Instantiate service
         service = VoipStateService(
+            mockContext,
             mockContactService,
             mockContactModelRepository,
             mockCallNotificationManager,
+            mockContactMessageModelFactory,
             mockLifetimeService,
             mockk<GlobalEventBuses> {
                 every { voipCalls } returns voipCallEventBusMock
             },
-            mockContext,
+            mockk<DoNotDisturbUtil>(),
+            mockk<AudioManager>(relaxed = true),
+            mockk<NotificationManagerCompat>(),
+            mockVoipMessageSender,
         )
 
         // TODO(ANDR-4219): We have to mock ServiceManager, as it is sneakily referenced somewhere deep down the stack. This needs to be cleaned up.
@@ -267,7 +260,7 @@ class VoipStateServiceTest {
     }
 
     /**
-     * If a call is already active, an offer will be rejected.
+     * If a call is already active, the offer will just be reflected but not rejected.
      */
     @Test
     @Throws(ThreemaException::class)
@@ -277,8 +270,6 @@ class VoipStateServiceTest {
         val states = arrayOf("ringing", "initializing", "calling", "disconnecting")
         val callId: Long = 1
         for (state in states) {
-            val reasonSlot = slot<Byte>()
-
             // Partially mock service
             val serviceSpy = spyk(service)
 
@@ -295,19 +286,14 @@ class VoipStateServiceTest {
             assertTrue(serviceSpy.handleCallOffer(offer))
 
             // Capture reject reason
-            verify(exactly = 1) {
+            verify(exactly = 0) {
                 serviceSpy.sendRejectCallAnswerMessage(
                     any(),
                     any(),
-                    capture(reasonSlot),
+                    any(),
                     any(),
                 )
             }
-
-            assertEquals(
-                VoipCallAnswerData.RejectReason.BUSY,
-                reasonSlot.captured,
-            )
         }
     }
 
@@ -331,9 +317,7 @@ class VoipStateServiceTest {
     }
 
     /**
-     * Reject a call while another call is active.
-     * The call ID in the reject message should correspond to the incoming call,
-     * not to the current call.
+     * Do not reject a call while another call is active. The call-offer needs to be reflected so that the call can be accepted on other devices.
      */
     @Test
     @Throws(ThreemaException::class)
@@ -357,17 +341,14 @@ class VoipStateServiceTest {
         val msg = this.createOfferMessage(interruptingCallId)
         assertTrue(serviceSpy.handleCallOffer(msg))
 
-        // Capture reject call ID
-        val callIdSlot = slot<Long>()
-        verify(exactly = 1) {
+        verify(exactly = 0) {
             serviceSpy.sendRejectCallAnswerMessage(
                 any(),
-                capture(callIdSlot),
+                any(),
                 any(),
                 any(),
             )
         }
-        assertEquals(interruptingCallId, callIdSlot.captured)
     }
 
     /**

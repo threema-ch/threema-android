@@ -1723,7 +1723,7 @@ class SqliteDatabaseBackendTest {
             conversationVisibility = ConversationVisibility.NORMAL,
             conversationCategory = ConversationCategory.DEFAULT.serializedValue,
             androidContactLookupKey = null,
-            localAvatarExpires = null,
+            localProfilePictureExpires = null,
             isRestored = false,
             profilePictureBlobId = null,
             jobTitle = null,

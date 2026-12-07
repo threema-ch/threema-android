@@ -16,7 +16,7 @@ internal class ReflectedOutgoingGroupPollSetupMessageTask(
 ) {
     private val pollService by lazy { serviceManager.pollService }
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         handleReflectedOutgoingPoll(
             message,
             message.messageId,

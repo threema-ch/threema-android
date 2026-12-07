@@ -1,3 +1,8 @@
+#![expect(
+    clippy::unnecessary_self_imports,
+    reason = "keep original semantic and not importing non-module items"
+)]
+
 use duplicate::duplicate_item;
 
 use crate::{

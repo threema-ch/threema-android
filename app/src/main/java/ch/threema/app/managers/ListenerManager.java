@@ -8,7 +8,6 @@ import java.util.List;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import ch.threema.app.listeners.ContactSettingsListener;
-import ch.threema.app.listeners.NewSyncedContactsListener;
 import ch.threema.app.listeners.SMSVerificationListener;
 import ch.threema.app.listeners.SynchronizeContactsListener;
 import ch.threema.app.listeners.ThreemaSafeListener;
@@ -78,5 +77,4 @@ public class ListenerManager {
     public static final TypedListenerManager<SMSVerificationListener> smsVerificationListeners = new TypedListenerManager<>();
     public static final TypedListenerManager<VoipCallListener> voipCallListeners = new TypedListenerManager<>();
     public static final TypedListenerManager<ThreemaSafeListener> threemaSafeListeners = new TypedListenerManager<>();
-    public static final TypedListenerManager<NewSyncedContactsListener> newSyncedContactListener = new TypedListenerManager<>();
 }

@@ -14,30 +14,27 @@ import ch.threema.android.setConstraints
 import ch.threema.android.setInitialDelay
 import ch.threema.app.BuildConfig
 import ch.threema.app.GlobalAppState
-import ch.threema.app.di.awaitAppFullyReadyWithTimeout
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.ConversationService
+import ch.threema.app.startup.awaitAppReadyWithTimeout
 import ch.threema.app.utils.ShortcutUtil
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.data.IdentityProvider
 import ch.threema.data.repositories.ContactModelRepository
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("ShareTargetUpdateWorker")
 
 class ShareTargetUpdateWorker(
     context: Context,
     workerParams: WorkerParameters,
-) : CoroutineWorker(context, workerParams), KoinComponent {
-
-    private val preferenceService: PreferenceService by inject()
-    private val conversationService: ConversationService by inject()
-    private val contactModelRepository: ContactModelRepository by inject()
-    private val identityProvider: IdentityProvider by inject()
-    private val globalAppState: GlobalAppState by inject()
+    private val preferenceService: PreferenceService,
+    private val conversationService: ConversationService,
+    private val contactModelRepository: ContactModelRepository,
+    private val identityProvider: IdentityProvider,
+    private val globalAppState: GlobalAppState,
+) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
         if (!identityProvider.hasIdentity()) {
@@ -46,7 +43,7 @@ class ShareTargetUpdateWorker(
         if (globalAppState.specialMode != null) {
             return Result.retry()
         }
-        awaitAppFullyReadyWithTimeout(timeout = 20.seconds)
+        awaitAppReadyWithTimeout(timeout = 20.seconds)
             ?: return Result.retry()
 
         logger.info("Updating share target shortcuts")

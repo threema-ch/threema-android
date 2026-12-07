@@ -3,8 +3,6 @@ package ch.threema.app.services.notification
 import android.annotation.TargetApi
 import android.net.Uri
 import android.os.Build
-import ch.threema.app.messagereceiver.MessageReceiver
-import ch.threema.base.SessionScoped
 import ch.threema.data.datatypes.ConversationId
 import ch.threema.data.datatypes.LocalGroupId
 import ch.threema.data.models.ContactModel
@@ -13,7 +11,6 @@ import ch.threema.domain.types.MessageUid
 import ch.threema.storage.models.MessageModel
 import ch.threema.storage.models.group.GroupModelOld
 
-@SessionScoped
 interface NotificationService {
     interface FetchCacheUri {
         fun fetch(): Uri?
@@ -43,13 +40,6 @@ interface NotificationService {
     fun showUnsentMessageNotification(failedMessages: List<MessageModel>)
 
     /**
-     * Show a forward security message rejected notification for the given receiver. Note that for
-     * every receiver only one notification is shown. If a notification is already shown, this call
-     * has no effect. The notification remains visible until the user cancels (or clicks) it.
-     */
-    fun showForwardSecurityMessageRejectedNotification(messageReceiver: MessageReceiver<*>)
-
-    /**
      * Shows a notification that the safe backup has failed for the provided number of days. Note
      * that this method should only be called if safe backups are enabled and the number of days
      * that the backup has failed is at least one. Otherwise, the notification may not make sense.
@@ -73,7 +63,7 @@ interface NotificationService {
      */
     fun cancelConversationMessageNotifications(conversationId: ConversationId)
 
-    fun showNewSyncedContactsNotification(contactModels: List<ContactModel>)
+    fun showNewSyncedContactsNotification(contactModels: Set<ContactModel>)
 
     fun showWebclientResumeFailed(message: String)
 

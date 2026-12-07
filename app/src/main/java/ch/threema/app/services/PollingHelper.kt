@@ -9,8 +9,8 @@ import ch.threema.android.getPendingIntentForBroadcast
 import ch.threema.app.BuildConfig
 import ch.threema.app.GlobalAppState
 import ch.threema.app.connection.ServerConnectionManager
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.receivers.FetchMessagesBroadcastReceiver
+import ch.threema.app.startup.isAppReady
 import ch.threema.app.utils.IntentDataUtil
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
@@ -46,10 +46,10 @@ class PollingHelper(
 ) : KoinComponent {
     private val context: Context = appContext.applicationContext
     private val globalAppState: GlobalAppState by inject()
-    private val deviceService: DeviceService? by injectNullableNonBinding()
-    private val taskManager: TaskManager? by injectNullableNonBinding()
-    private val lifetimeService: LifetimeService? by injectNullableNonBinding()
-    private val serverConnectionManager: ServerConnectionManager? by injectNullableNonBinding()
+    private val deviceService: DeviceService by inject()
+    private val taskManager: TaskManager by inject()
+    private val lifetimeService: LifetimeService by inject()
+    private val serverConnectionManager: ServerConnectionManager by inject()
     private val dispatcherProvider: DispatcherProvider by inject()
     private val timeProvider: TimeProvider by inject()
     private val pollScope = CoroutineScope(dispatcherProvider.worker)
@@ -72,9 +72,10 @@ class PollingHelper(
     fun poll(useWakeLock: Boolean): Boolean {
         logger.info("Fetch attempt. Source = {}", lifetimeServiceTag)
 
-        val deviceService = this.deviceService ?: return false
-        val taskManager = this.taskManager ?: return false
-        val lifetimeService = this.lifetimeService ?: return false
+        if (!isAppReady()) {
+            logger.warn("App is not ready. Cannot poll.")
+            return false
+        }
 
         // If the device is not online, there's no use in trying to connect.
         if (!deviceService.isOnline()) {
@@ -97,7 +98,7 @@ class PollingHelper(
 
         // Determine timeout duration. If we're already connected it can be shorter.
         var timeout = CONNECTION_TIMEOUT
-        if (serverConnectionManager?.connection?.connectionState == ConnectionState.LOGGED_IN) {
+        if (serverConnectionManager.connection.connectionState == ConnectionState.LOGGED_IN) {
             logger.info("Already connected")
             timeout = CONNECTION_TIMEOUT_ALREADY_CONNECTED
         }

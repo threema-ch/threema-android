@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.Stable
 import ch.threema.app.R
 import ch.threema.app.adapters.decorators.GroupStatusAdapterDecorator
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.services.poll.PollService
 import ch.threema.app.ui.models.MessageViewElement
 import ch.threema.app.utils.IconUtil
@@ -26,14 +25,13 @@ import ch.threema.storage.models.data.status.GroupStatusDataModel
 import ch.threema.storage.models.data.status.StatusDataModel
 import ch.threema.storage.models.data.status.VoipStatusDataModel
 import kotlin.time.Duration.Companion.seconds
-import org.koin.core.component.KoinComponent
 
 class MessageViewElementFactory(
     private val appContext: Context,
     private val identityProvider: IdentityProvider,
-) : KoinComponent {
-    private val contactModelRepository: ContactModelRepository? by injectNullableNonBinding()
-    private val pollService: PollService? by injectNullableNonBinding()
+    private val contactModelRepository: ContactModelRepository,
+    private val pollService: PollService,
+) {
 
     @Stable
     fun getViewElement(
@@ -156,9 +154,7 @@ class MessageViewElementFactory(
                 PollDataModel.deserialize(messageBody)
             }
             ?.let { pollModel ->
-                pollService?.let { pollService ->
-                    PollUtil.getNotificationString(appContext, pollService, pollModel.pollId)
-                }
+                PollUtil.getNotificationString(appContext, pollService, pollModel.pollId)
             }
             ?.takeUnlessEmpty()
         return MessageViewElement(
@@ -300,9 +296,7 @@ class MessageViewElementFactory(
         return when (groupCallStatusDataModel.status) {
             GroupCallStatusDataModel.STATUS_STARTED -> {
                 val body = groupCallStatusDataModel.callerIdentity
-                    ?.let { callerIdentity ->
-                        contactModelRepository?.getByIdentity(callerIdentity)
-                    }
+                    ?.let(contactModelRepository::getByIdentity)
                     ?.data
                     ?.getShortName()
                     ?.let { shortName ->

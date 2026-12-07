@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -118,6 +119,11 @@ fun LinkNewDeviceResultContent(
             Spacer(Modifier.height(GridUnit.x6))
 
             ThemedText(
+                modifier = if (linkingResult is LinkingResult.Success) {
+                    Modifier.testTag("linked-devices-success-title")
+                } else {
+                    Modifier
+                },
                 text = linkingResult.resolveTitleText(LocalContext.current),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.headlineSmall,
@@ -134,7 +140,9 @@ fun LinkNewDeviceResultContent(
             Spacer(Modifier.height(GridUnit.x6))
 
             ButtonPrimary(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("linked-devices-result-continue"),
                 onClick = onClickPrimary,
                 text = stringResource(linkingResult.primaryButtonTextRes),
                 maxLines = 2,

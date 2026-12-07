@@ -3,12 +3,12 @@ package ch.threema.app.preference
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import androidx.activity.result.launch
 import androidx.fragment.app.setFragmentResultListener
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.CheckBoxPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -19,28 +19,23 @@ import ch.threema.android.showToast
 import ch.threema.app.R
 import ch.threema.app.activities.BlockedIdentitiesActivity
 import ch.threema.app.activities.ExcludedSyncIdentitiesActivity
+import ch.threema.app.androidcontactsync.ContactSyncService
+import ch.threema.app.androidcontactsync.types.ContactSyncState
 import ch.threema.app.dialogs.GenericAlertDialog
 import ch.threema.app.dialogs.GenericProgressDialog
 import ch.threema.app.dialogs.ThreemaDialogFragment.onClickPositiveButton
-import ch.threema.app.listeners.SynchronizeContactsListener
-import ch.threema.app.managers.ListenerManager
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.preference.service.SynchronizedSettingsService
 import ch.threema.app.restrictions.AppRestrictions
 import ch.threema.app.services.ContactService
 import ch.threema.app.services.LockAppService
-import ch.threema.app.services.SynchronizeContactsService
 import ch.threema.app.utils.ConfigUtils
 import ch.threema.app.utils.ShortcutUtil
-import ch.threema.app.utils.SynchronizeContactsUtil
 import ch.threema.app.utils.logScreenVisibility
 import ch.threema.app.workers.ShareTargetUpdateWorker
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
-import kotlin.coroutines.resume
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 
 private val logger = getThreemaLogger("SettingsPrivacyFragment")
@@ -52,7 +47,7 @@ class SettingsPrivacyFragment : ThreemaPreferenceFragment() {
 
     private val contactService: ContactService by inject()
     private val lockAppService: LockAppService by inject()
-    private val synchronizeContactsService: SynchronizeContactsService by inject()
+    private val contactSyncService: ContactSyncService by inject()
     private val preferenceService: PreferenceService by inject()
     private val synchronizedSettingsService: SynchronizedSettingsService by inject()
     private val appRestrictions: AppRestrictions by inject()
@@ -66,42 +61,9 @@ class SettingsPrivacyFragment : ThreemaPreferenceFragment() {
 
     private lateinit var contactSyncPreference: TwoStatePreference
 
-    private val synchronizeContactsListener: SynchronizeContactsListener =
-        object : SynchronizeContactsListener {
-            override fun onStarted() {
-                viewLifecycleOwner.lifecycleScope.launch {
-                    updateView()
-                    if (isAdded) {
-                        GenericProgressDialog.newInstance(
-                            R.string.wizard1_sync_contacts,
-                            R.string.please_wait,
-                        ).show(parentFragmentManager, DIALOG_TAG_SYNC_CONTACTS)
-                    }
-                }
-            }
-
-            override fun onFinished() {
-                viewLifecycleOwner.lifecycleScope.launch {
-                    updateView()
-                    if (isAdded) {
-                        parentFragmentManager.dismissDialog(DIALOG_TAG_SYNC_CONTACTS)
-                    }
-                }
-            }
-
-            override fun onError() {
-                viewLifecycleOwner.lifecycleScope.launch {
-                    updateView()
-                    if (isAdded) {
-                        parentFragmentManager.dismissDialog(DIALOG_TAG_SYNC_CONTACTS)
-                    }
-                }
-            }
-        }
-
     private val contactPermissionsLauncher = registerForActivityResult(ContactPermissionsContract()) { isGranted ->
         if (isGranted) {
-            launchContactsSync()
+            launchContactSync()
         } else {
             disableSyncFromLocal()
             if (!shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS)) {
@@ -144,22 +106,32 @@ class SettingsPrivacyFragment : ThreemaPreferenceFragment() {
 
     override fun getPreferenceResource(): Int = R.xml.preference_privacy
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View {
-        ListenerManager.synchronizeContactsListeners.add(synchronizeContactsListener)
-        return super.onCreateView(inflater, container, savedInstanceState)
-    }
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         fragmentView = view
         super.onViewCreated(view, savedInstanceState)
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                contactSyncService.watchSyncState().collect { state ->
+                    updateView()
+                    parentFragmentManager.dismissDialog(DIALOG_TAG_SYNC_CONTACTS)
+                    when (state) {
+                        ContactSyncState.IDLE -> Unit
+                        ContactSyncState.SYNCING -> {
+                            if (isAdded) {
+                                GenericProgressDialog.newInstance(
+                                    R.string.wizard1_sync_contacts,
+                                    R.string.please_wait,
+                                ).show(parentFragmentManager, DIALOG_TAG_SYNC_CONTACTS)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     override fun onDestroyView() {
-        ListenerManager.synchronizeContactsListeners.remove(synchronizeContactsListener)
         parentFragmentManager.dismissDialog(DIALOG_TAG_VALIDATE)
         parentFragmentManager.dismissDialog(DIALOG_TAG_SYNC_CONTACTS)
         parentFragmentManager.dismissDialog(DIALOG_TAG_DISABLE_SYNC)
@@ -175,8 +147,8 @@ class SettingsPrivacyFragment : ThreemaPreferenceFragment() {
     }
 
     private fun updateView() {
-        if (appRestrictions.isContactSyncEnabledOrNull() == null && !SynchronizeContactsUtil.isRestrictedProfile(requireContext())) {
-            contactSyncPreference.isEnabled = !synchronizeContactsService.isSynchronizationInProgress
+        if (appRestrictions.isContactSyncEnabledOrNull() == null && contactSyncService.canEnableSync()) {
+            contactSyncPreference.isEnabled = !contactSyncService.isSyncInProgress()
         }
     }
 
@@ -185,12 +157,7 @@ class SettingsPrivacyFragment : ThreemaPreferenceFragment() {
         contactSyncPreference.summaryOn = getString(R.string.prefs_sum_sync_contacts_on, getString(R.string.app_name))
         contactSyncPreference.summaryOff = getString(R.string.prefs_sum_sync_contacts_off, getString(R.string.app_name))
 
-        if (SynchronizeContactsUtil.isRestrictedProfile(activity)) {
-            // restricted android profile (e.g. guest user)
-            contactSyncPreference.isChecked = false
-            contactSyncPreference.isEnabled = false
-            contactSyncPreference.isSelectable = false
-        } else {
+        if (contactSyncService.canEnableSync()) {
             contactSyncPreference.onChange<Boolean> { enabled ->
                 preferenceService.setEmailSyncHashCode(0)
                 preferenceService.setPhoneNumberSyncHashCode(0)
@@ -204,6 +171,10 @@ class SettingsPrivacyFragment : ThreemaPreferenceFragment() {
                     disableSyncFromLocal()
                 }
             }
+        } else {
+            contactSyncPreference.isChecked = false
+            contactSyncPreference.isEnabled = false
+            contactSyncPreference.isSelectable = false
         }
     }
 
@@ -268,14 +239,18 @@ class SettingsPrivacyFragment : ThreemaPreferenceFragment() {
         }
     }
 
-    private fun launchContactsSync() {
-        synchronizeContactsService.instantiateSynchronizationAndRun()
+    private fun launchContactSync() {
+        lifecycleScope.launch {
+            contactSyncService.sync()
+        }
     }
 
     private fun enableSyncFromLocal() {
         logger.info("Enabling contact synchronization")
-        if (synchronizeContactsService.enableSyncFromLocal()) {
-            contactPermissionsLauncher.launch()
+        lifecycleScope.launch {
+            if (contactSyncService.enableSyncFromLocal()) {
+                contactPermissionsLauncher.launch()
+            }
         }
     }
 
@@ -284,13 +259,7 @@ class SettingsPrivacyFragment : ThreemaPreferenceFragment() {
         lifecycleScope.launch {
             GenericProgressDialog.newInstance(R.string.app_name, R.string.please_wait)
                 .show(parentFragmentManager, DIALOG_TAG_DISABLE_SYNC)
-            withContext(dispatcherProvider.worker) {
-                suspendCancellableCoroutine { continuation ->
-                    synchronizeContactsService.disableSyncFromLocal {
-                        continuation.resume(Unit)
-                    }
-                }
-            }
+            contactSyncService.disableSyncFromLocal()
             parentFragmentManager.dismissDialog(DIALOG_TAG_DISABLE_SYNC)
             contactSyncPreference.isChecked = false
         }

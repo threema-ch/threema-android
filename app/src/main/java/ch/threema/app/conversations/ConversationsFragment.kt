@@ -81,7 +81,7 @@ import ch.threema.app.activities.ComposeMessageActivity
 import ch.threema.app.activities.DistributionListAddActivity
 import ch.threema.app.activities.GroupDetailActivity
 import ch.threema.app.activities.RecipientListBaseActivity
-import ch.threema.app.activities.ThreemaActivity
+import ch.threema.app.activities.RequestCodes
 import ch.threema.app.applock.AppLockUtil
 import ch.threema.app.applock.CheckAppLockContract
 import ch.threema.app.archive.ArchiveActivity
@@ -92,6 +92,7 @@ import ch.threema.app.compose.common.buttons.ButtonIconInfo
 import ch.threema.app.compose.common.buttons.ButtonOutlined
 import ch.threema.app.compose.common.buttons.primary.ExtendedFloatingActionButtonPrimary
 import ch.threema.app.compose.common.extensions.debounced
+import ch.threema.app.compose.common.extensions.thenIf
 import ch.threema.app.compose.common.list.swipe.ListItemSwipeFeature
 import ch.threema.app.compose.common.list.swipe.ListItemSwipeFeatureState
 import ch.threema.app.compose.common.rememberRefreshingLocalDayOfYear
@@ -101,6 +102,7 @@ import ch.threema.app.compose.conversation.ConversationListItem
 import ch.threema.app.compose.conversation.models.ConversationListItemUiModel
 import ch.threema.app.compose.theme.ThreemaTheme
 import ch.threema.app.compose.theme.dimens.GridUnit
+import ch.threema.app.compose.theme.dimens.isTabletLayout
 import ch.threema.app.contactdetails.ContactDetailActivity
 import ch.threema.app.conversation.ConversationActivity
 import ch.threema.app.dialogs.CancelableGenericProgressDialog
@@ -997,7 +999,7 @@ class ConversationsFragment : MainFragment() {
                         .union(WindowInsets.displayCutout)
                         .only(
                             if (isMultiPaneEnabled()) {
-                                WindowInsetsSides.Left + WindowInsetsSides.Bottom
+                                WindowInsetsSides.Start + WindowInsetsSides.Top + WindowInsetsSides.Bottom
                             } else {
                                 WindowInsetsSides.Horizontal
                             },
@@ -1075,7 +1077,7 @@ class ConversationsFragment : MainFragment() {
                                         is ItemsState.Loaded -> {
                                             if (itemsState.items.isNotEmpty()) {
                                                 ConversationList(
-                                                    insetsPadding = insetsPadding,
+                                                    paddingValues = insetsPadding,
                                                     myIdentity = myIdentity,
                                                     lazyListState = lazyListState,
                                                     emojiStyle = emojiStyle,
@@ -1215,7 +1217,7 @@ class ConversationsFragment : MainFragment() {
 
     @Composable
     private fun ConversationList(
-        insetsPadding: PaddingValues,
+        paddingValues: PaddingValues,
         myIdentity: Identity,
         lazyListState: LazyListState,
         emojiStyle: EmojiStyle,
@@ -1245,7 +1247,14 @@ class ConversationsFragment : MainFragment() {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(insetsPadding)
+                .padding(paddingValues)
+                .thenIf(
+                    apply = isTabletLayout(),
+                ) {
+                    Modifier.padding(
+                        horizontal = GridUnit.x0_25,
+                    )
+                }
                 .testTag("lazy_column_conversations"),
             contentPadding = PaddingValues(
                 bottom = GridUnit.x15,
@@ -1464,7 +1473,7 @@ class ConversationsFragment : MainFragment() {
             putExtra(RecipientListBaseActivity.INTENT_DATA_MULTISELECT, false)
             putExtra(RecipientListBaseActivity.INTENT_DATA_MULTISELECT_FOR_COMPOSE, true)
         }
-        requireActivity().startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_COMPOSE_MESSAGE)
+        requireActivity().startActivityForResult(intent, RequestCodes.ACTIVITY_ID_COMPOSE_MESSAGE)
     }
 
     private fun onAvatarClicked(conversationId: ConversationId) {

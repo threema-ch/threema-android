@@ -1,9 +1,13 @@
 package ch.threema.android
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.annotation.IntRange
+import androidx.annotation.WorkerThread
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import kotlin.io.use
 
 /**
  * Runs [block] with [Bitmap] as the argument and then recycles the [Bitmap] afterward.
@@ -81,4 +85,38 @@ fun Bitmap.calculateBrightness(@IntRange(from = 1) pixelSpacing: Int = 2): Int {
         return (red + blue + green) / (n * 3)
     }
     return 0
+}
+
+/**
+ * Decodes the [InputStream] into a [Bitmap]. Returns null if decoding fails.
+ *
+ * The [InputStream] will be closed afterward.
+ */
+@WorkerThread
+fun InputStream.decodeToBitmap(): Bitmap? =
+    try {
+        use { inputStream ->
+            BitmapFactory.decodeStream(inputStream)
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+/**
+ * Calculate the largest inSampleSize value that is a power of 2 and keeps both width and height *larger* than the [requestedWidth] and
+ * [requestedHeight].
+ */
+fun getBitmapSampleSize(width: Int, height: Int, requestedWidth: Int, requestedHeight: Int): Int {
+    var inSampleSize = 1
+
+    if (height > requestedHeight || width > requestedWidth) {
+        val halfHeight = height / 2
+        val halfWidth = width / 2
+
+        while ((halfHeight / inSampleSize) > requestedHeight && (halfWidth / inSampleSize) > requestedWidth) {
+            inSampleSize *= 2
+        }
+    }
+
+    return inSampleSize
 }

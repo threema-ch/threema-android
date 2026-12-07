@@ -17,10 +17,10 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 import ch.threema.app.R;
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.app.eventbus.GlobalEventBuses;
 import ch.threema.app.eventbus.events.PollEvent;
 import ch.threema.app.exceptions.NotAllowedException;
-import ch.threema.app.managers.ServiceManager;
 import ch.threema.app.messagereceiver.ContactMessageReceiver;
 import ch.threema.app.messagereceiver.GroupMessageReceiver;
 import ch.threema.app.messagereceiver.MessageReceiver;
@@ -30,6 +30,7 @@ import ch.threema.app.services.MessageService;
 import ch.threema.app.services.UserService;
 import ch.threema.app.utils.PollUtil;
 import ch.threema.base.ThreemaException;
+
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import static ch.threema.common.CollectionExtensionsKt.hasDuplicatesBy;
 import static ch.threema.common.JavaCompat.areEqual;
@@ -48,9 +49,11 @@ import ch.threema.domain.protocol.csp.messages.poll.PollVote;
 import ch.threema.domain.protocol.csp.messages.poll.PollVoteInterface;
 import ch.threema.domain.protocol.csp.messages.poll.GroupPollSetupMessage;
 import ch.threema.domain.taskmanager.TriggerSource;
-import ch.threema.storage.DatabaseService;
 import ch.threema.storage.factories.GroupPollModelFactory;
 import ch.threema.storage.factories.IdentityPollModelFactory;
+import ch.threema.storage.factories.PollChoiceModelFactory;
+import ch.threema.storage.factories.PollModelFactory;
+import ch.threema.storage.factories.PollVoteModelFactory;
 import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.group.GroupModelOld;
@@ -60,8 +63,9 @@ import ch.threema.storage.models.poll.PollVoteModel;
 import ch.threema.storage.models.poll.GroupPollModel;
 import ch.threema.storage.models.poll.IdentityPollModel;
 import ch.threema.storage.models.poll.LinkPollModel;
+import kotlin.Lazy;
 
-public class PollServiceImpl implements PollService {
+public class PollServiceImpl implements PollService, JavaCompatSessionAware {
     private static final Logger logger = getThreemaLogger("PollServiceImpl");
 
     private static final int REQUIRED_CHOICE_COUNT = 2;
@@ -69,35 +73,67 @@ public class PollServiceImpl implements PollService {
     private final SparseArray<PollModel> pollModelCache;
     private final SparseArray<LinkPollModel> linkPollModelCache;
 
-    private final DatabaseService databaseService;
+    @NonNull
+    private final PollModelFactory pollModelFactory;
+    @NonNull
+    private final PollChoiceModelFactory pollChoiceModelFactory;
+    @NonNull
+    private final PollVoteModelFactory pollVoteModelFactory;
+    @NonNull
+    private final IdentityPollModelFactory identityPollModelFactory;
+    @NonNull
+    private final GroupPollModelFactory groupPollModelFactory;
+    @NonNull
     private final UserService userService;
+    @NonNull
     private final GroupService groupService;
+    @NonNull
     private final ContactService contactService;
-    private final ServiceManager serviceManager;
+    @NonNull
+    private final Lazy<MessageService> messageServiceProviderLazy;
     @NonNull
     private final GlobalEventBuses globalEventBuses;
 
     private int openPollId = 0;
 
     public PollServiceImpl(
-        SparseArray<PollModel> pollModelCache,
-        SparseArray<LinkPollModel> linkPollModelCache,
-        DatabaseService databaseService,
-        UserService userService,
-        GroupService groupService,
-        ContactService contactService,
-        ServiceManager serviceManager,
         @NonNull
-        GlobalEventBuses globalEventBuses
+        SparseArray<PollModel> pollModelCache,
+        @NonNull
+        SparseArray<LinkPollModel> linkPollModelCache,
+        @NonNull
+        PollModelFactory pollModelFactory,
+        @NonNull
+        PollChoiceModelFactory pollChoiceModelFactory,
+        @NonNull
+        PollVoteModelFactory pollVoteModelFactory,
+        @NonNull
+        IdentityPollModelFactory identityPollModelFactory,
+        @NonNull
+        GroupPollModelFactory groupPollModelFactory,
+        @NonNull
+        UserService userService,
+        @NonNull
+        GroupService groupService,
+        @NonNull
+        ContactService contactService,
+        @NonNull
+        GlobalEventBuses globalEventBuses,
+        @NonNull
+        Lazy<MessageService> messageServiceProviderLazy
     ) {
         this.pollModelCache = pollModelCache;
         this.linkPollModelCache = linkPollModelCache;
-        this.databaseService = databaseService;
+        this.pollModelFactory = pollModelFactory;
+        this.pollChoiceModelFactory = pollChoiceModelFactory;
+        this.pollVoteModelFactory = pollVoteModelFactory;
+        this.identityPollModelFactory = identityPollModelFactory;
+        this.groupPollModelFactory = groupPollModelFactory;
         this.userService = userService;
         this.groupService = groupService;
         this.contactService = contactService;
-        this.serviceManager = serviceManager;
         this.globalEventBuses = globalEventBuses;
+        this.messageServiceProviderLazy = messageServiceProviderLazy;
     }
 
     @Override
@@ -131,7 +167,7 @@ public class PollServiceImpl implements PollService {
             pollModel.setState(PollModel.State.OPEN);
             try {
                 this.checkAccess();
-                this.databaseService.getPollModelFactory().update(pollModel);
+                pollModelFactory.update(pollModel);
             } catch (NotAllowedException e) {
                 logger.error("Exception", e);
                 return;
@@ -144,9 +180,7 @@ public class PollServiceImpl implements PollService {
                 }
             } catch (MessageTooLongException e) {
                 pollModel.setState(PollModel.State.TEMPORARY);
-                this.databaseService.getPollModelFactory().update(
-                    pollModel
-                );
+                pollModelFactory.update(pollModel);
                 throw e;
             }
         } else {
@@ -159,8 +193,7 @@ public class PollServiceImpl implements PollService {
         if (pollModel != null) {
             if (view) {
                 pollModel.setLastViewedAt(Instant.now());
-                this.databaseService.getPollModelFactory().update(
-                    pollModel);
+                pollModelFactory.update(pollModel);
                 this.openPollId = pollModel.getId();
                 return true;
             } else if (this.openPollId == pollModel.getId()) {
@@ -229,7 +262,7 @@ public class PollServiceImpl implements PollService {
                 now
             );
 
-            this.databaseService.getPollModelFactory().create(pollModel);
+            pollModelFactory.create(pollModel);
 
             this.cache(pollModel);
 
@@ -255,9 +288,7 @@ public class PollServiceImpl implements PollService {
 
         choice.setModifiedAt(Instant.now());
 
-        return this.databaseService.getPollChoiceModelFactory().create(
-            choice
-        );
+        return pollChoiceModelFactory.create(choice);
     }
 
     @Override
@@ -294,7 +325,7 @@ public class PollServiceImpl implements PollService {
         var myIdentity = userService.getIdentity();
         if (myIdentity != null && myIdentity.equals(pollModel.getCreatorIdentity())) {
             try {
-                return serviceManager.getMessageService().sendPollMessage(pollModel, messageId, triggerSource) != null;
+                return messageServiceProviderLazy.getValue().sendPollMessage(pollModel, messageId, triggerSource) != null;
             } catch (ThreemaException e) {
                 logger.error("Exception", e);
                 if (e instanceof MessageTooLongException) {
@@ -310,7 +341,7 @@ public class PollServiceImpl implements PollService {
     public PollModel get(int pollId) {
         PollModel model = this.getFromCache(pollId);
         if (model == null) {
-            model = this.databaseService.getPollModelFactory().getById(pollId);
+            model = pollModelFactory.getById(pollId);
 
             this.cache(model);
         }
@@ -421,13 +452,9 @@ public class PollServiceImpl implements PollService {
         pollModel.setState(toState);
 
         if (toState == PollModel.State.OPEN) {
-            this.databaseService.getPollModelFactory().create(
-                pollModel
-            );
+            pollModelFactory.create(pollModel);
         } else {
-            this.databaseService.getPollModelFactory().update(
-                pollModel
-            );
+            pollModelFactory.update(pollModel);
         }
 
         if (createMessage instanceof GroupPollSetupMessage) {
@@ -451,9 +478,7 @@ public class PollServiceImpl implements PollService {
 
         if (toState == PollModel.State.CLOSED && pollModel.getDisplayType() == PollModel.DisplayType.LIST_MODE) {
             //first remove all previously known votes if result should be shown in list mode to ensure a common result for all participants
-            this.databaseService.getPollVoteModelFactory().deleteByPollId(
-                pollModel.getId()
-            );
+            pollVoteModelFactory.deleteByPollId(pollModel.getId());
         }
 
         //create choices of poll
@@ -475,25 +500,20 @@ public class PollServiceImpl implements PollService {
             pollChoiceModel.setOrder(apiChoice.getOrder());
             pollChoiceModel.setCreatedAt(date);
 
-            this.databaseService.getPollChoiceModelFactory().createOrUpdate(
-                pollChoiceModel
-            );
+            pollChoiceModelFactory.createOrUpdate(pollChoiceModel);
 
             //save individual votes received in case result should be shown in list mode for each participant (case mobile client user poll)
             if (pollModel.getDisplayType() == PollModel.DisplayType.LIST_MODE && !pollData.getParticipants().isEmpty()) {
                 int participantPos = 0;
                 for (String p : pollData.getParticipants()) {
-                    PollVoteModel voteModel = new PollVoteModel();
-                    voteModel.setPollId(pollModel.getId());
-                    voteModel.setPollChoiceId(pollChoiceModel.getId());
-                    voteModel.setVotingIdentity(p);
-                    voteModel.setChoice(apiChoice.getResult(participantPos));
-                    voteModel.setModifiedAt(Instant.now());
-                    voteModel.setCreatedAt(Instant.now());
-
-                    this.databaseService.getPollVoteModelFactory().create(
-                        voteModel
+                    PollVoteModel voteModel = new PollVoteModel(
+                        pollModel.getId(),
+                        pollChoiceModel.getId(),
+                        p,
+                        apiChoice.getResult(participantPos) > 0
                     );
+
+                    pollVoteModelFactory.create(voteModel);
 
                     participantPos++;
                 }
@@ -526,7 +546,7 @@ public class PollServiceImpl implements PollService {
 
         PollModel model = this.getFromCache(id, creator);
         if (model == null) {
-            model = this.databaseService.getPollModelFactory().getByApiPollIdAndIdentity(id, creator);
+            model = pollModelFactory.getByApiPollIdAndIdentity(id, creator);
 
             this.cache(model);
         }
@@ -536,16 +556,14 @@ public class PollServiceImpl implements PollService {
 
     @Override
     public List<PollModel> getPolls(final PollFilter filter) {
-        List<PollModel> polls = this.databaseService.getPollModelFactory().filter(
-            filter
-        );
+        List<PollModel> polls = pollModelFactory.filter(filter);
         this.cache(polls);
         return polls;
     }
 
     @Override
     public long countPolls(final PollFilter filter) {
-        return this.databaseService.getPollModelFactory().count(filter);
+        return pollModelFactory.count(filter);
     }
 
     @Override
@@ -554,9 +572,7 @@ public class PollServiceImpl implements PollService {
             throw new NotAllowedException();
         }
 
-        return this.databaseService.getPollChoiceModelFactory().getByPollId(
-            pollModelId
-        );
+        return pollChoiceModelFactory.getByPollId(pollModelId);
     }
 
     @Override
@@ -573,7 +589,7 @@ public class PollServiceImpl implements PollService {
     @Override
     public boolean update(final PollModel pollModel) {
         pollModel.setModifiedAt(Instant.now());
-        databaseService.getPollModelFactory().update(pollModel);
+        pollModelFactory.update(pollModel);
 
         globalEventBuses.getPolls().emit(new PollEvent.PollUpdated(pollModel));
         return true;
@@ -594,10 +610,7 @@ public class PollServiceImpl implements PollService {
         });
 
         for (final PollModel pollModel : polls) {
-            this.databaseService.getPollVoteModelFactory().deleteByPollIdAndVotingIdentity(
-                pollModel.getId(),
-                identity
-            );
+            pollVoteModelFactory.deleteByPollIdAndVotingIdentity(pollModel.getId(), identity);
 
             globalEventBuses.getPolls().emit(PollEvent.PollVoteRemoved.javaCreate(pollModel, identity));
         }
@@ -678,10 +691,7 @@ public class PollServiceImpl implements PollService {
             return Collections.emptyList();
         }
 
-        return this.databaseService.getPollVoteModelFactory().getByPollIdAndVotingIdentity(
-            pollModelId,
-            fromIdentity
-        );
+        return pollVoteModelFactory.getByPollIdAndVotingIdentity(pollModelId, fromIdentity);
     }
 
     @Override
@@ -690,10 +700,7 @@ public class PollServiceImpl implements PollService {
             return false;
         }
 
-        return this.databaseService.getPollVoteModelFactory().countByPollIdAndVotingIdentity(
-            pollModelId,
-            fromIdentity
-        ) > 0L;
+        return pollVoteModelFactory.countByPollIdAndVotingIdentity(pollModelId, fromIdentity) > 0L;
     }
 
     @Override
@@ -707,38 +714,38 @@ public class PollServiceImpl implements PollService {
         if (pollModelId == null) {
             return null;
         }
-        return this.databaseService.getPollVoteModelFactory().getByPollId(pollModelId);
+        return pollVoteModelFactory.getByPollId(pollModelId);
     }
 
 
     @Override
     public boolean removeAll() {
-        this.databaseService.getPollModelFactory().deleteAll();
-        this.databaseService.getPollVoteModelFactory().deleteAll();
-        this.databaseService.getPollChoiceModelFactory().deleteAll();
-        this.databaseService.getGroupPollModelFactory().deleteAll();
+        pollModelFactory.deleteAll();
+        pollVoteModelFactory.deleteAll();
+        pollChoiceModelFactory.deleteAll();
+        groupPollModelFactory.deleteAll();
         return true;
     }
 
     @Override
     public PollPublishResult publish(
-            MessageReceiver messageReceiver,
-            final PollModel pollModel,
-            MessageModel messageModel,
-            @NonNull MessageId messageId,
-            @NonNull TriggerSource triggerSource
+        MessageReceiver messageReceiver,
+        final PollModel pollModel,
+        MessageModel messageModel,
+        @NonNull MessageId messageId,
+        @NonNull TriggerSource triggerSource
     ) throws NotAllowedException, MessageTooLongException {
         return this.publish(messageReceiver, pollModel, messageModel, null, messageId, triggerSource);
     }
 
     @Override
     public PollPublishResult publish(
-            MessageReceiver messageReceiver,
-            final PollModel pollModel,
-            MessageModel messageModel,
-            @Nullable Collection<String> receivingIdentities,
-            @NonNull MessageId messageId,
-            @NonNull TriggerSource triggerSource
+        MessageReceiver messageReceiver,
+        final PollModel pollModel,
+        MessageModel messageModel,
+        @Nullable Collection<String> receivingIdentities,
+        @NonNull MessageId messageId,
+        @NonNull TriggerSource triggerSource
     ) throws NotAllowedException, MessageTooLongException {
         PollPublishResult result = new PollPublishResult();
 
@@ -852,7 +859,7 @@ public class PollServiceImpl implements PollService {
             messageReceiver.createAndSendPollSetupMessage(
                 pollData,
                 pollModel,
-                    messageModel,
+                messageModel,
                 receivingIdentities,
                 triggerSource
             );
@@ -862,9 +869,7 @@ public class PollServiceImpl implements PollService {
                 pollModel.setState(PollModel.State.OPEN);
                 pollModel.setModifiedAt(Instant.now());
 
-                this.databaseService.getPollModelFactory().update(
-                    pollModel
-                );
+                pollModelFactory.update(pollModel);
 
             }
 
@@ -890,14 +895,14 @@ public class PollServiceImpl implements PollService {
             return linkPollModel;
         }
 
-        GroupPollModel group = this.databaseService.getGroupPollModelFactory().getByPollId(pollModel.getId());
+        GroupPollModel group = groupPollModelFactory.getByPollId(pollModel.getId());
 
         if (group != null) {
             this.cache(group);
             return group;
         }
 
-        IdentityPollModel identityPollModel = this.databaseService.getIdentityPollModelFactory().getByPollId(
+        IdentityPollModel identityPollModel = identityPollModelFactory.getByPollId(
             pollModel.getId()
         );
         if (identityPollModel != null) {
@@ -910,35 +915,24 @@ public class PollServiceImpl implements PollService {
 
     @Override
     public boolean remove(final PollModel pollModel) throws NotAllowedException {
-        if (serviceManager == null) {
-            logger.debug("Unable to delete poll, ServiceManager is not available");
-            return false;
-        }
-
-        MessageService messageService = serviceManager.getMessageService();
+        MessageService messageService = messageServiceProviderLazy.getValue();
 
         if (pollModel != null) {
             List<MessageModel> messageModels = messageService.getMessageForPoll(pollModel);
 
             //remove all votes
-            this.databaseService.getPollVoteModelFactory().deleteByPollId(
-                pollModel.getId());
+            pollVoteModelFactory.deleteByPollId(pollModel.getId());
 
             //remove choices
-            this.databaseService.getPollChoiceModelFactory().deleteByPollId(
-                pollModel.getId());
+            pollChoiceModelFactory.deleteByPollId(pollModel.getId());
 
             //remove link
-            this.databaseService.getGroupPollModelFactory().deleteByPollId(
-                pollModel.getId());
+            groupPollModelFactory.deleteByPollId(pollModel.getId());
 
-            this.databaseService.getIdentityPollModelFactory().deleteByPollId(
-                pollModel.getId());
+            identityPollModelFactory.deleteByPollId(pollModel.getId());
 
             // remove poll
-            this.databaseService.getPollModelFactory().delete(
-                pollModel
-            );
+            pollModelFactory.delete(pollModel);
 
             // delete associated messages
             if (messageModels != null) {
@@ -1036,8 +1030,7 @@ public class PollServiceImpl implements PollService {
         }
 
         LinkPollModel link = this.getLinkedPollModel(pollModel);
-        MessageReceiver messageReceiver = this.getReceiver(link);
-
+        final @Nullable MessageReceiver messageReceiver = this.getReceiver(link);
         if (messageReceiver == null) {
             return new PollVoteResult(false);
         }
@@ -1065,28 +1058,19 @@ public class PollServiceImpl implements PollService {
             messageReceiver.createAndSendPollVoteMessage(votes, pollModel, triggerSource);
 
             //and save
-            this.databaseService.getPollVoteModelFactory().deleteByPollIdAndVotingIdentity(
+            pollVoteModelFactory.deleteByPollIdAndVotingIdentity(
                 pollModel.getId(),
                 this.userService.getIdentity()
             );
 
             for (PollChoiceModel choiceModel : allChoices) {
-                PollVoteModel pollVoteModel = new PollVoteModel();
-                pollVoteModel.setVotingIdentity(this.userService.getIdentity());
-                pollVoteModel.setPollId(pollModel.getId());
-                pollVoteModel.setPollChoiceId(choiceModel.getId());
-
-                if (voting.containsKey(choiceModel.getId())) {
-                    pollVoteModel.setChoice(voting.get(choiceModel.getId()));
-                } else {
-                    pollVoteModel.setChoice(0);
-                }
-
-                pollVoteModel.setModifiedAt(Instant.now());
-                pollVoteModel.setCreatedAt(Instant.now());
-                this.databaseService.getPollVoteModelFactory().create(
-                    pollVoteModel
+                PollVoteModel pollVoteModel = new PollVoteModel(
+                    pollModel.getId(),
+                    choiceModel.getId(),
+                    userService.getIdentity(),
+                    voting.containsKey(choiceModel.getId()) && voting.get(choiceModel.getId()) > 0
                 );
+                pollVoteModelFactory.create(pollVoteModel);
             }
         } catch (ThreemaException e) {
             logger.error("create boxed poll failed", e);
@@ -1177,11 +1161,11 @@ public class PollServiceImpl implements PollService {
 
                 if (pollVoteModel == null) {
                     // Ok, a new vote
-                    pollVoteModel = new PollVoteModel();
-                    pollVoteModel.setPollId(pollModel.getId());
-                    pollVoteModel.setPollChoiceId(pollChoiceModel.getId());
-                    pollVoteModel.setVotingIdentity(fromIdentity);
-                    pollVoteModel.setCreatedAt(Instant.now());
+                    pollVoteModel = new PollVoteModel(
+                        pollModel.getId(),
+                        pollChoiceModel.getId(),
+                        fromIdentity
+                    );
                 } else {
                     // Remove from existing votes
                     existingVotes.remove(pollVoteModel);
@@ -1209,15 +1193,13 @@ public class PollServiceImpl implements PollService {
                 ids[n] = existingVotes.get(n).getId();
             }
 
-            this.databaseService.getPollVoteModelFactory().deleteByIds(ids);
+            pollVoteModelFactory.deleteByIds(ids);
 
             hasModifications = true;
         }
 
         for (PollVoteModel pollVoteModel : savingVotes) {
-            this.databaseService.getPollVoteModelFactory().createOrUpdate(
-                pollVoteModel
-            );
+            pollVoteModelFactory.createOrUpdate(pollVoteModel);
             hasModifications = true;
         }
 
@@ -1231,31 +1213,28 @@ public class PollServiceImpl implements PollService {
         return new PollVoteResult(true);
     }
 
-
-    private GroupModelOld getGroupModel(LinkPollModel link) {
+    @Nullable
+    private GroupModelOld getGroupModel(@NonNull LinkPollModel link) {
         if (link.getType() != LinkPollModel.Type.GROUP) {
             return null;
         }
-
         int groupId = ((GroupPollModel) link).getGroupId();
         return this.groupService.getById(groupId);
     }
 
-
-    private ContactModel getContactModel(LinkPollModel link) {
+    @Nullable
+    private ContactModel getContactModel(@NonNull LinkPollModel link) {
         if (link.getType() != LinkPollModel.Type.CONTACT) {
             return null;
         }
-
-        String identity = ((IdentityPollModel) link).getIdentity();
+        final @NonNull String identity = ((IdentityPollModel) link).getIdentity();
         return this.contactService.getByIdentity(identity);
-
     }
 
     @Override
     public MessageReceiver getReceiver(PollModel pollModel) {
         try {
-            LinkPollModel link = this.getLinkedPollModel(pollModel);
+            final @Nullable LinkPollModel link = this.getLinkedPollModel(pollModel);
             return this.getReceiver(link);
         } catch (NotAllowedException e) {
             logger.error("Exception", e);
@@ -1298,28 +1277,36 @@ public class PollServiceImpl implements PollService {
         return null;
     }
 
-    private MessageReceiver getReceiver(LinkPollModel link) {
-        if (link != null) {
-            switch (link.getType()) {
-                case GROUP:
-                    GroupModelOld groupModel = this.getGroupModel(link);
-                    return this.groupService.createReceiver(groupModel);
-                case CONTACT:
-                    ContactModel contactModel = this.getContactModel(link);
-                    return this.contactService.createReceiver(contactModel);
+    @Nullable
+    private MessageReceiver getReceiver(@Nullable LinkPollModel link) {
+        if (link == null) {
+            return null;
+        }
+        switch (link.getType()) {
+            case GROUP: {
+                final @Nullable GroupModelOld groupModel = this.getGroupModel(link);
+                return groupModel != null
+                    ? this.groupService.createReceiver(groupModel)
+                    : null;
+            }
+            case CONTACT: {
+                final @Nullable ContactModel contactModel = this.getContactModel(link);
+                return contactModel != null
+                    ? this.contactService.createReceiver(contactModel)
+                    : null;
             }
         }
         return null;
     }
 
     private int getCalculatedVotingCount(PollChoiceModel choiceModel) {
-        return (int) this.databaseService.getPollVoteModelFactory().countByPollChoiceIdAndChoice(
+        return (int) pollVoteModelFactory.countByPollChoiceIdAndChoice(
             choiceModel.getId(),
             1);
     }
 
     private PollChoiceModel getChoiceByApiId(PollModel pollModel, int choiceId) {
-        return this.databaseService.getPollChoiceModelFactory().getByPollIdAndApiChoiceId(
+        return pollChoiceModelFactory.getByPollIdAndApiChoiceId(
             pollModel.getId(),
             choiceId
         );
@@ -1331,7 +1318,6 @@ public class PollServiceImpl implements PollService {
      * @return success
      */
     private boolean link(ContactModel contactModel, PollModel pollModel) {
-        IdentityPollModelFactory identityPollModelFactory = this.databaseService.getIdentityPollModelFactory();
         if (identityPollModelFactory.getByIdentityAndPollId(
             contactModel.getIdentity(),
             pollModel.getId()
@@ -1355,7 +1341,6 @@ public class PollServiceImpl implements PollService {
      * @return success
      */
     private boolean link(GroupModelOld groupModel, PollModel pollModel) {
-        GroupPollModelFactory groupPollModelFactory = this.databaseService.getGroupPollModelFactory();
         if (groupPollModelFactory.getByGroupIdAndPollId(
             groupModel.getId(),
             pollModel.getId()
@@ -1444,5 +1429,10 @@ public class PollServiceImpl implements PollService {
             }
         }
         return null;
+    }
+
+    @Override
+    public void onSessionEndedJavaCompat() {
+        openPollId = 0;
     }
 }

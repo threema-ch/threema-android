@@ -16,6 +16,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.app.eventbus.GlobalEventBuses;
 import ch.threema.app.messagereceiver.MessageReceiver;
 import ch.threema.app.services.MessageService;
@@ -24,13 +25,11 @@ import ch.threema.app.preference.service.PreferenceService;
 import ch.threema.app.utils.MimeUtil;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
-import ch.threema.base.SessionScoped;
 import ch.threema.domain.protocol.csp.messages.file.FileData;
 import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.MessageType;
 
-@SessionScoped
-public class MessagePlayerServiceImpl implements MessagePlayerService {
+public class MessagePlayerServiceImpl implements MessagePlayerService, JavaCompatSessionAware {
     private static final Logger logger = getThreemaLogger("MessagePlayerServiceImpl");
 
     private final Map<Integer, MessagePlayer> messagePlayers = new ConcurrentHashMap<>();
@@ -243,6 +242,16 @@ public class MessagePlayerServiceImpl implements MessagePlayerService {
                     return;
                 }
             }
+        }
+    }
+
+    @Override
+    public void onSessionEndedJavaCompat() {
+        synchronized (messagePlayers) {
+            for (Map.Entry<Integer, MessagePlayer> entry : messagePlayers.entrySet()) {
+                entry.getValue().stop();
+            }
+            messagePlayers.clear();
         }
     }
 }

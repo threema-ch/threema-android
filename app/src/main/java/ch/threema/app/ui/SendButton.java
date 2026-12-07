@@ -67,14 +67,14 @@ public class SendButton extends FrameLayout {
 
             if (sendBitmap != null && micBitmap != null) {
                 this.transitionDrawable = new TransitionDrawable(new Drawable[]{
-                    sendBitmap,
-                    micBitmap
+                    micBitmap,
+                    sendBitmap
                 });
                 this.transitionDrawable.setCrossFadeEnabled(true);
                 icon.setImageDrawable(this.transitionDrawable);
             } else {
-                // Fallback: no transition, just show the send icon
-                icon.setImageDrawable(sendDrawable);
+                // Fallback: no transition, just show the microphone icon
+                icon.setImageDrawable(micDrawable);
             }
         }
 
@@ -82,7 +82,7 @@ public class SendButton extends FrameLayout {
             if (this.transitionDrawable != null) {
                 this.transitionDrawable.resetTransition();
             }
-            currentState = STATE_SEND;
+            currentState = STATE_RECORD;
         }
     }
 
@@ -113,7 +113,7 @@ public class SendButton extends FrameLayout {
         synchronized (currentStateLock) {
             if (currentState != STATE_SEND) {
                 if (this.transitionDrawable != null) {
-                    this.transitionDrawable.reverseTransition(TRANSITION_DURATION_MS);
+                    this.transitionDrawable.startTransition(TRANSITION_DURATION_MS);
                     setContentDescription(this.context.getString(R.string.send));
                     currentState = STATE_SEND;
                 }
@@ -125,7 +125,7 @@ public class SendButton extends FrameLayout {
         synchronized (currentStateLock) {
             if (currentState != STATE_RECORD) {
                 if (this.transitionDrawable != null) {
-                    this.transitionDrawable.startTransition(TRANSITION_DURATION_MS);
+                    this.transitionDrawable.reverseTransition(TRANSITION_DURATION_MS);
                     setContentDescription(this.context.getString(R.string.voice_message_record));
                     currentState = STATE_RECORD;
                 }

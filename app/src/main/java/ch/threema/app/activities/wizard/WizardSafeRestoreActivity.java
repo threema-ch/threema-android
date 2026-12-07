@@ -20,12 +20,10 @@ import java.io.IOException;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import ch.threema.android.LifecycleAwareAsyncTask;
-import ch.threema.android.ToastDuration;
-import ch.threema.app.BuildFlavor;
 import ch.threema.app.R;
 import ch.threema.app.activities.ThreemaActivity;
 import ch.threema.app.connection.ServerConnectionManager;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.GenericProgressDialog;
 import ch.threema.app.dialogs.PasswordEntryDialog;
 import ch.threema.app.dialogs.SimpleStringAlertDialog;
@@ -45,10 +43,8 @@ import ch.threema.app.utils.ConfigUtils;
 import ch.threema.app.utils.DialogUtil;
 import ch.threema.app.utils.executor.BackgroundExecutor;
 import ch.threema.app.utils.executor.BackgroundTask;
-import ch.threema.app.workers.WorkSyncWorker;
 import ch.threema.base.ThreemaException;
 
-import static ch.threema.android.ToastKt.showToast;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
 import ch.threema.common.Http;
@@ -56,7 +52,7 @@ import ch.threema.common.HttpResponseException;
 import ch.threema.domain.protocol.csp.ProtocolDefines;
 import kotlin.Lazy;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
+import static ch.threema.app.startup.AppStartupUtilKt.isAppReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
@@ -67,18 +63,20 @@ public class WizardSafeRestoreActivity extends ThreemaActivity implements
     ThreemaSafeAdvancedDialog.WizardDialogCallback {
 
     private static final Logger logger = getThreemaLogger("WizardSafeRestoreActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String DIALOG_TAG_PASSWORD = "tpw";
     private static final String DIALOG_TAG_PROGRESS = "tpr";
     private static final String DIALOG_TAG_FORGOT_ID = "li";
     private static final String DIALOG_TAG_ADVANCED = "adv";
-    private static final String DIALOG_TAG_WORK_SYNC = "workSync";
     private static final String DIALOG_TAG_PASSWORD_PRESET_CONFIRM = "safe_pw_preset";
     private static final String DIALOG_TAG_APPLICATION_SETUP_RETRY = "app-setup-retry";
     private static final String ERROR_WITHOUT_DETAILS = "";
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
     @NonNull
     private final AppRestarter appRestarter = KoinJavaComponent.get(AppRestarter.class);
     @NonNull
@@ -93,9 +91,10 @@ public class WizardSafeRestoreActivity extends ThreemaActivity implements
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        if (!isSessionScopeReady()) {
+        if (isFinishing()) {
+            return;
+        }
+        if (!isAppReady()) {
             finish();
             return;
         }
@@ -287,40 +286,13 @@ public class WizardSafeRestoreActivity extends ThreemaActivity implements
             @Override
             public void runAfter(Boolean result) {
                 if (Boolean.TRUE.equals(result)) {
-                    finishSuccessfully();
+                    onSuccessfulRestore();
                 } else {
                     WizardDialog.newInstance(R.string.application_setup_steps_failed, R.string.retry)
                         .show(getSupportFragmentManager(), DIALOG_TAG_APPLICATION_SETUP_RETRY);
                 }
             }
         });
-    }
-
-    private void finishSuccessfully() {
-        if (BuildFlavor.IS_WORK) {
-            GenericProgressDialog.newInstance(
-                R.string.work_data_sync_desc,
-                R.string.please_wait
-            ).show(getSupportFragmentManager(), DIALOG_TAG_WORK_SYNC);
-
-            WorkSyncWorker.Scheduler workSyncWorkerScheduler = KoinJavaComponent.get(WorkSyncWorker.Scheduler.class);
-            workSyncWorkerScheduler.performOneTimeWorkSync(
-                WizardSafeRestoreActivity.this,
-                () -> {
-                    // On success
-                    DialogUtil.dismissDialog(getSupportFragmentManager(), DIALOG_TAG_WORK_SYNC);
-                    onSuccessfulRestore();
-                },
-                () -> {
-                    // On fail
-                    DialogUtil.dismissDialog(getSupportFragmentManager(), DIALOG_TAG_WORK_SYNC);
-                    showToast(WizardSafeRestoreActivity.this, R.string.unable_to_fetch_configuration, ToastDuration.LONG);
-                    logger.warn("Unable to post work request for fetch2 or preset password was denied");
-                    removeIdentity();
-                });
-        } else {
-            onSuccessfulRestore();
-        }
     }
 
     private void removeIdentity() {

@@ -3,7 +3,7 @@ package ch.threema.app.usecases
 import android.os.Build
 import ch.threema.app.BuildConfig
 import ch.threema.app.BuildFlavor
-import ch.threema.app.di.injectNullableNonBinding
+import ch.threema.app.di.AppNotReadyException
 import ch.threema.app.errorreporting.SentryIdProvider
 import ch.threema.app.logging.AppVersionHistoryManager
 import ch.threema.app.multidevice.MultiDeviceManager
@@ -11,6 +11,8 @@ import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.restrictions.AppRestrictionService
 import ch.threema.app.restrictions.AppRestrictions
 import ch.threema.base.HAS_DEV_FEATURES
+import ch.threema.base.crypto.NonceScope
+import ch.threema.base.crypto.NonceStore
 import ch.threema.common.TimeProvider
 import ch.threema.data.IdentityProvider
 import ch.threema.localcrypto.MasterKeyManager
@@ -30,9 +32,10 @@ class GetDebugMetaDataUseCase(
     private val appRestrictions: AppRestrictions,
     private val appRestrictionService: AppRestrictionService,
     private val preferenceService: PreferenceService,
+    private val multiDeviceManager: MultiDeviceManager,
+    private val nonceStore: NonceStore,
     private val timeProvider: TimeProvider,
 ) : KoinComponent {
-    private val multiDeviceManager: MultiDeviceManager? by injectNullableNonBinding()
 
     fun call(): String = buildString {
         keyValuePair("created", timeProvider.get())
@@ -40,6 +43,7 @@ class GetDebugMetaDataUseCase(
         appendAppInfo()
         appendAppConfig()
         appendRestrictions(appRestrictionService)
+        appendNonceInfo()
         appendVersionHistory()
     }
 
@@ -78,7 +82,14 @@ class GetDebugMetaDataUseCase(
                     null
                 },
             )
-            keyValuePair("uses multi device", multiDeviceManager?.isMultiDeviceActive)
+            keyValuePair(
+                "uses multi device",
+                try {
+                    multiDeviceManager.isMultiDeviceActive
+                } catch (_: AppNotReadyException) {
+                    null
+                },
+            )
             keyValuePair("uses threema push", preferenceService.mustUseThreemaPush())
             keyValuePair("uses contact sync", preferenceService.isContactSyncEnabled())
         }
@@ -91,6 +102,19 @@ class GetDebugMetaDataUseCase(
                 keyValuePair("username configured", appRestrictions.getLicenseUsername() != null)
                 keyValuePair("password configured", appRestrictions.getLicensePassword() != null)
             }
+        }
+    }
+
+    private fun StringBuilder.appendNonceInfo() {
+        try {
+            val cspNonceCount = nonceStore.getCount(NonceScope.CSP)
+            val d2dNonceCount = nonceStore.getCount(NonceScope.D2D)
+            section("nonce counts") {
+                keyValuePair("csp", cspNonceCount)
+                keyValuePair("d2d", d2dNonceCount)
+            }
+        } catch (_: Throwable) {
+            // Skip the nonce counts if not available. It might be that the nonce database is broken.
         }
     }
 

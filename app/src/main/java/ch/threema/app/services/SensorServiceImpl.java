@@ -14,10 +14,11 @@ import java.util.HashMap;
 import java.util.Map;
 
 import ch.threema.app.BuildConfig;
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.app.listeners.SensorListener;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
-public class SensorServiceImpl implements SensorService, SensorEventListener {
+public class SensorServiceImpl implements SensorService, SensorEventListener, JavaCompatSessionAware {
     private static final Logger logger = getThreemaLogger("SensorServiceImpl");
     private static final String WAKELOCK_TAG = BuildConfig.APPLICATION_ID + ":SensorService";
 
@@ -109,18 +110,6 @@ public class SensorServiceImpl implements SensorService, SensorEventListener {
     }
 
     @Override
-    public void unregisterAllSensors() {
-        isOnEar = null;
-        synchronized (instanceMap) {
-            instanceMap.clear();
-            releaseWakelock();
-            if (hasSensors()) {
-                sensorManager.unregisterListener(this);
-            }
-        }
-    }
-
-    @Override
     public boolean isSensorRegistered(String tag) {
         return !instanceMap.isEmpty() && instanceMap.containsKey(tag);
     }
@@ -168,5 +157,17 @@ public class SensorServiceImpl implements SensorService, SensorEventListener {
 
     @Override
     public void onAccuracyChanged(Sensor sensor, int accuracy) {
+    }
+
+    @Override
+    public void onSessionEndedJavaCompat() {
+        isOnEar = null;
+        synchronized (instanceMap) {
+            instanceMap.clear();
+            releaseWakelock();
+            if (hasSensors()) {
+                sensorManager.unregisterListener(this);
+            }
+        }
     }
 }

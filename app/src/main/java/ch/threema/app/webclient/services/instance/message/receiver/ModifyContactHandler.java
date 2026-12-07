@@ -17,8 +17,8 @@ import androidx.annotation.Nullable;
 import androidx.annotation.StringDef;
 import androidx.annotation.WorkerThread;
 import ch.threema.app.preference.service.PreferenceService;
+import ch.threema.app.profilepicture.CheckedProfilePicture;
 import ch.threema.app.services.ContactService;
-import ch.threema.app.utils.BitmapUtil;
 import ch.threema.app.utils.ContactUtil;
 import ch.threema.app.webclient.Protocol;
 import ch.threema.app.webclient.converter.Contact;
@@ -26,14 +26,11 @@ import ch.threema.app.webclient.converter.MsgpackObjectBuilder;
 import ch.threema.app.webclient.exceptions.ConversionException;
 import ch.threema.app.webclient.services.instance.MessageDispatcher;
 import ch.threema.app.webclient.services.instance.MessageReceiver;
-
-import static ch.threema.android.BitmapExtensionsKt.transform;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import ch.threema.data.models.ContactModel;
 import ch.threema.data.models.ContactModelData;
 import ch.threema.data.repositories.ContactModelRepository;
 import ch.threema.domain.models.AcquaintanceLevel;
-import ch.threema.domain.protocol.csp.ProtocolDefines;
 import ch.threema.domain.taskmanager.TriggerSource;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -199,19 +196,14 @@ public class ModifyContactHandler extends MessageReceiver {
                 // Clear avatar
                 this.contactService.removeUserDefinedProfilePicture(contactModel.getIdentity(), TriggerSource.LOCAL);
             } else {
-                // Set avatar
                 final byte[] bmp = avatarValue.asBinaryValue().asByteArray();
                 if (bmp.length > 0) {
-                    Bitmap avatar = BitmapFactory.decodeByteArray(bmp, 0, bmp.length);
-                    // Resize to max allowed size
-                    Bitmap resizedAvatar = transform(avatar, b -> BitmapUtil.resizeBitmap(avatar, ProtocolDefines.PROFILE_PICTURE_WIDTH_PX, ProtocolDefines.PROFILE_PICTURE_HEIGHT_PX));
-                    boolean success = this.contactService.setUserDefinedProfilePicture(
+                    CheckedProfilePicture profilePicture = CheckedProfilePicture.getOrConvertFromBytes(bmp);
+                    boolean success = profilePicture != null && contactService.setUserDefinedProfilePicture(
                         contactModel.getIdentity(),
-                        // Without quality loss
-                        BitmapUtil.bitmapToByteArray(resizedAvatar, Bitmap.CompressFormat.PNG, 100),
+                        profilePicture,
                         TriggerSource.LOCAL
                     );
-                    resizedAvatar.recycle();
                     if (!success) {
                         logger.error("Failed to set profile picture");
                         return Protocol.ERROR_INTERNAL;

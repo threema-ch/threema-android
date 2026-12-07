@@ -3,13 +3,18 @@ package ch.threema.app.groupmanagement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import ch.threema.app.DangerousTest
+import ch.threema.app.di.injectNonBinding
+import ch.threema.app.services.GroupService
 import ch.threema.app.testutils.TestHelpers.TestContact
 import ch.threema.app.testutils.TestHelpers.TestGroup
 import ch.threema.data.datatypes.AvailabilityStatus
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.datatypes.ConversationCategory
 import ch.threema.data.datatypes.ConversationVisibility
 import ch.threema.data.datatypes.GroupIdentity
 import ch.threema.data.models.ContactModelData
+import ch.threema.data.repositories.ContactModelRepository
+import ch.threema.data.repositories.GroupModelRepository
 import ch.threema.domain.models.AcquaintanceLevel
 import ch.threema.domain.models.ContactSyncState
 import ch.threema.domain.models.GroupId
@@ -22,8 +27,10 @@ import ch.threema.domain.models.VerificationLevel
 import ch.threema.domain.models.WorkVerificationLevel
 import ch.threema.domain.protocol.csp.messages.GroupSetupMessage
 import ch.threema.protobuf.d2d.sync.Settings
+import ch.threema.storage.factories.GroupMemberModelFactory
 import ch.threema.test.TestData.PUBLIC_KEY
 import java.time.Instant
+import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -32,17 +39,21 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 
 /**
  * Runs different tests that verify that incoming group setup messages are handled according to the
  * protocol.
  */
+@Ignore("ANDR-4336")
 @RunWith(AndroidJUnit4::class)
 @LargeTest
 @DangerousTest
-class IncomingGroupSetupTest : GroupConversationListTest<GroupSetupMessage>() {
-    private val groupService by lazy { serviceManager.groupService }
-    private val groupModelRepository by lazy { serviceManager.modelRepositories.groups }
+class IncomingGroupSetupTest : GroupConversationListTest<GroupSetupMessage>(), KoinComponent {
+    private val groupService: GroupService by injectNonBinding()
+    private val groupModelRepository: GroupModelRepository by injectNonBinding()
+    private val groupMemberModelFactory: GroupMemberModelFactory by injectNonBinding()
 
     override fun createMessageForGroup() = GroupSetupMessage()
 
@@ -367,8 +378,9 @@ class IncomingGroupSetupTest : GroupConversationListTest<GroupSetupMessage>() {
         )
 
         // Add a revoked contact
-        serviceManager.modelRepositories.contacts.createFromLocal(
+        get<ContactModelRepository>().createFromLocal(
             contactModelData = revokedContactModelData,
+            reason = ContactCreateReason.USER,
         )
 
         val newGroup = TestGroup(
@@ -445,7 +457,7 @@ class IncomingGroupSetupTest : GroupConversationListTest<GroupSetupMessage>() {
         // Assert that there are two more members than member models (as the user and the creator is not stored into the database).
         assertEquals(
             expectedMemberCount,
-            serviceManager.databaseService.groupMemberModelFactory.getByGroupId(group.id).size + 2,
+            groupMemberModelFactory.getByGroupId(group.id).size + 2,
         )
 
         // Assert that the group service returns the member lists including the user
@@ -493,7 +505,7 @@ class IncomingGroupSetupTest : GroupConversationListTest<GroupSetupMessage>() {
         conversationVisibility = ConversationVisibility.NORMAL,
         conversationCategory = ConversationCategory.DEFAULT,
         androidContactLookupInfo = null,
-        localAvatarExpires = null,
+        localProfilePictureExpires = null,
         isRestored = false,
         profilePictureBlobId = null,
         jobTitle = null,

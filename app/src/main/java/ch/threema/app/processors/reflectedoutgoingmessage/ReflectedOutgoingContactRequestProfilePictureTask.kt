@@ -22,7 +22,7 @@ internal class ReflectedOutgoingContactRequestProfilePictureTask(
     serviceManager = serviceManager,
 ) {
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         val identity = messageReceiver.contact.identity
         contactModelRepository.getByIdentity(identity)
             ?.setIsRestored(false)

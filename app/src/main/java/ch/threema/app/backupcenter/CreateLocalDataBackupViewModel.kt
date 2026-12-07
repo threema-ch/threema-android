@@ -14,7 +14,8 @@ import ch.threema.app.framework.BaseViewModel
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.notification.NotificationService
 import ch.threema.app.usecases.CopyToClipboardUseCase
-import kotlinx.coroutines.flow.filter
+import ch.threema.common.DispatcherProvider
+import kotlinx.coroutines.withContext
 
 class CreateLocalDataBackupViewModel(
     private val appContext: Context,
@@ -26,6 +27,7 @@ class CreateLocalDataBackupViewModel(
     private val copyToClipboardUseCase: CopyToClipboardUseCase,
     private val getBackupProgressUseCase: GetBackupProgressUseCase,
     private val getBackupLocationUseCase: GetBackupLocationUseCase,
+    private val dispatcherProvider: DispatcherProvider,
 ) : BaseViewModel<CreateLocalDataBackupViewState, CreateLocalDataBackupViewModelEvent>() {
 
     private lateinit var password: LocalDataBackupPassword
@@ -45,20 +47,21 @@ class CreateLocalDataBackupViewModel(
         updateBackupLocationName()
 
         runWhenActive {
-            backupCreateStateManager.backupCreateState
-                .filter { it != BackupCreateState.Initial }
-                .collect { backupState ->
-                    updateViewState {
-                        copy(step = backupState.toStep(step))
-                    }
+            backupCreateStateManager.backupCreateState.collect { backupState ->
+                updateViewState {
+                    copy(step = backupState.toStep(step))
                 }
+            }
         }
 
         val backupState = backupCreateStateManager.backupCreateState.value
-        return CreateLocalDataBackupViewState(step = backupState.toStep(previousStep = null))
+        return CreateLocalDataBackupViewState(
+            isFirstBackup = isFirstBackup,
+            step = backupState.toStep(previousStep = null),
+        )
     }
 
-    private fun updateBackupLocationName() {
+    private suspend fun updateBackupLocationName() = withContext(dispatcherProvider.io) {
         backupLocationName = backupLocation.toTreeUriDocumentFile(appContext)?.name ?: ""
     }
 
@@ -186,6 +189,7 @@ class CreateLocalDataBackupViewModel(
             }
             is CreateLocalDataBackupViewState.Step3Done -> {
                 finish()
+                emitEvent(CreateLocalDataBackupViewModelEvent.GoToDataBackup)
             }
         }
     }
@@ -199,10 +203,8 @@ class CreateLocalDataBackupViewModel(
 
     private fun createStep2State() =
         CreateLocalDataBackupViewState.Step2(
-            isFirstBackup = isFirstBackup,
             includeMedia = includeMedia,
             backupLocationName = backupLocationName,
-            passwordSnippet = password.snippet,
         )
 
     private suspend fun finish() {
@@ -275,18 +277,5 @@ class CreateLocalDataBackupViewModel(
             )
         }
         preferenceService.setLocalDataBackupLocation(uri)
-    }
-
-    fun onRequestNewPassword() = runAction {
-        isFirstBackup = true
-        isKeyConfirmed = false
-        password = getOrGenerateBackupPasswordUseCase.call(forceNew = true).password
-        updateViewState {
-            CreateLocalDataBackupViewState(
-                step = CreateLocalDataBackupViewState.Step1RecoveryKey(
-                    password = password,
-                ),
-            )
-        }
     }
 }

@@ -15,6 +15,7 @@ import android.widget.RadioButton;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -39,9 +40,8 @@ import ch.threema.android.DeviceInfo;
 import ch.threema.app.AppConstants;
 import ch.threema.app.BuildFlavor;
 import ch.threema.app.R;
-import ch.threema.app.activities.BackPressHandler;
 import ch.threema.app.activities.ThreemaActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.RingtoneSelectorDialog;
 import ch.threema.app.dialogs.ShowOnceDialog;
 import ch.threema.app.managers.ListenerManager;
@@ -62,11 +62,10 @@ import ch.threema.data.datatypes.GroupNotificationTriggerPolicyOverridePolicy;
 import static ch.threema.android.ToastKt.showToast;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
+import static ch.threema.app.startup.AppStartupUtilKt.isAppReady;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
-public abstract class NotificationsActivity extends ThreemaActivity implements RingtoneSelectorDialog.RingtoneSelectorDialogClickListener,
-    BackPressHandler {
+public abstract class NotificationsActivity extends ThreemaActivity implements RingtoneSelectorDialog.RingtoneSelectorDialogClickListener {
 
     private static final Logger logger = getThreemaLogger("NotificationsActivity");
 
@@ -76,7 +75,7 @@ public abstract class NotificationsActivity extends ThreemaActivity implements R
     protected static final int MUTE_INDEX_INDEFINITE = -1;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     protected TextView textSoundCustom, textSoundDefault;
     protected RadioButton
@@ -130,8 +129,10 @@ public abstract class NotificationsActivity extends ThreemaActivity implements R
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // TODO(ANDR-4389): Improve
-        if (!isSessionScopeReady()) {
+        if (isFinishing()) {
+            return;
+        }
+        if (!isAppReady()) {
             finish();
             return;
         }
@@ -218,6 +219,13 @@ public abstract class NotificationsActivity extends ThreemaActivity implements R
         doneButton.setOnClickListener(v -> onDone());
 
         setupButtons();
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                onDone();
+            }
+        });
     }
 
     private void showIndividualSettings(String chatName) {
@@ -534,11 +542,6 @@ public abstract class NotificationsActivity extends ThreemaActivity implements R
 
     protected void onDone() {
         AnimationUtil.circularObscure(parentLayout, animCenterLocation[0], animCenterLocation[1], false, this::finish);
-    }
-
-    @Override
-    public void handleOnBackPressed() {
-        onDone();
     }
 
     @Override

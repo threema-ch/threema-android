@@ -24,6 +24,7 @@ pub struct DataBackupProviders {
     pub groups: Arc<dyn GroupProvider>,
     pub distribution_lists: Arc<dyn DistributionListProvider>,
     pub csp_nonces: Arc<dyn NonceProvider>,
+    pub d2d_nonces: Arc<dyn NonceProvider>,
     pub polls: Arc<dyn PollProvider>,
     pub conversations: Arc<dyn ConversationProvider>,
 }
@@ -36,6 +37,7 @@ impl From<DataBackupProviders> for data_backup::task::DataBackupProviders {
             groups: Arc::new(Mutex::new(providers.groups)),
             distribution_lists: Arc::new(Mutex::new(providers.distribution_lists)),
             csp_nonces: Arc::new(Mutex::new(providers.csp_nonces)),
+            d2d_nonces: Arc::new(Mutex::new(providers.d2d_nonces)),
             polls: Arc::new(Mutex::new(providers.polls)),
             conversations: Arc::new(Mutex::new(providers.conversations)),
         }
@@ -48,6 +50,7 @@ pub mod create {
 
     use crate::{
         bindings::uniffi::{data_backup::DataBackupProviders, model::user_profile::IdentityData},
+        common::config::FlavorType,
         data_backup::{
             DataBackupCreateError,
             task::create::{self, DataBackupCreateInstruction},
@@ -76,6 +79,7 @@ pub mod create {
     pub struct DataBackupCreateInit {
         pub password: String,
         pub identity_data: IdentityData,
+        pub flavor: FlavorType,
         pub providers: DataBackupProviders,
     }
     impl TryFrom<DataBackupCreateInit> for create::DataBackupCreateInit {
@@ -85,6 +89,7 @@ pub mod create {
             Ok(Self {
                 password: init.password,
                 identity_data: init.identity_data.try_into()?,
+                flavor: init.flavor,
                 providers: init.providers.into(),
             })
         }
@@ -131,6 +136,7 @@ pub mod restore {
 
     use crate::{
         bindings::uniffi::{data_backup::DataBackupProviders, model::user_profile::IdentityData},
+        common::config::FlavorType,
         data_backup::{
             DataBackupRestoreError,
             task::restore::{
@@ -200,8 +206,8 @@ pub mod restore {
         /// Binding version of [`restore::DataBackupRestoreTask::new`].
         #[uniffi::constructor]
         #[must_use]
-        pub fn new(password: String) -> Self {
-            Self(Mutex::new(restore::DataBackupRestoreTask::new(password)))
+        pub fn new(password: String, flavor: FlavorType) -> Self {
+            Self(Mutex::new(restore::DataBackupRestoreTask::new(password, flavor)))
         }
 
         /// Binding version of [`restore::DataBackupRestoreTask::poll`].

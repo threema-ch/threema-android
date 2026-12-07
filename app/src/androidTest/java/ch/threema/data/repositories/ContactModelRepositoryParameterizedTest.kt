@@ -2,16 +2,19 @@ package ch.threema.data.repositories
 
 import ch.threema.KoinTestRule
 import ch.threema.app.TestMultiDeviceManager
+import ch.threema.app.TestNonceBytesProvider
 import ch.threema.app.TestNonceStore
 import ch.threema.app.TestTaskManager
+import ch.threema.app.deviceTestModule
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.eventbus.GlobalEventFlows
 import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.testutils.TestHelpers
 import ch.threema.base.crypto.NonceFactory
-import ch.threema.common.DispatcherProvider
+import ch.threema.data.ModelCache
 import ch.threema.data.datatypes.AndroidContactLookupInfo
 import ch.threema.data.datatypes.AvailabilityStatus
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.datatypes.ConversationCategory
 import ch.threema.data.datatypes.ConversationVisibility
 import ch.threema.data.datatypes.IdColor
@@ -34,9 +37,8 @@ import ch.threema.test.TestData.Identities
 import ch.threema.test.TestData.PUBLIC_KEY
 import ch.threema.test.TestDatabaseProvider
 import ch.threema.test.TestIdentityProvider
-import ch.threema.testhelpers.TestTimeProvider
+import ch.threema.testhelpers.TestDispatcherProvider
 import ch.threema.testhelpers.nonSecureRandomArray
-import ch.threema.testhelpers.randomIdentity
 import ch.threema.testhelpers.utcDate
 import java.time.Instant
 import kotlin.test.BeforeTest
@@ -67,7 +69,6 @@ class ContactModelRepositoryParameterizedTest(
 
     private val globalEventFlows: GlobalEventFlows by inject()
     private val globalEventBuses: GlobalEventBuses by inject()
-    private val dispatcherProvider: DispatcherProvider by inject()
 
     // Services where MD is disabled
     private lateinit var databaseProvider: TestDatabaseProvider
@@ -105,7 +106,10 @@ class ContactModelRepositoryParameterizedTest(
 
     @get:Rule
     val koinTestRule = KoinTestRule(
-        modules = listOf(instrumentedTestModule),
+        modules = listOf(
+            deviceTestModule,
+            instrumentedTestModule,
+        ),
     )
 
     @BeforeTest
@@ -116,23 +120,29 @@ class ContactModelRepositoryParameterizedTest(
         this.databaseProvider = TestDatabaseProvider()
         multiDeviceManager = TestMultiDeviceManager()
         taskManager = TestTaskManager(UnusedTaskCodec())
-        nonceFactory = NonceFactory(TestNonceStore())
+        nonceFactory = NonceFactory(
+            nonceStore = TestNonceStore(),
+            nonceBytesProvider = TestNonceBytesProvider,
+        )
         sqliteDatabaseBackend = SqliteDatabaseBackend(
             databaseProvider = databaseProvider,
             identityProvider = identityProvider,
         )
-        val timeProvider = TestTimeProvider()
-        this.contactModelRepository = ModelRepositories(
-            databaseProvider = databaseProvider,
+
+        contactModelRepository = ContactModelRepository(
+            cache = ModelCache().contacts,
+            databaseBackend = SqliteDatabaseBackend(
+                databaseProvider = databaseProvider,
+                identityProvider = identityProvider,
+            ),
             identityProvider = identityProvider,
             multiDeviceManager = multiDeviceManager,
             taskManager = taskManager,
             nonceFactory = nonceFactory,
             globalEventBuses = globalEventBuses,
             globalEventFlows = globalEventFlows,
-            dispatcherProvider = dispatcherProvider,
-            timeProvider = timeProvider,
-        ).contacts
+            dispatcherProvider = TestDispatcherProvider(),
+        )
 
         // Instantiate services where MD is enabled
         this.databaseProviderMd = TestDatabaseProvider()
@@ -142,22 +152,29 @@ class ContactModelRepositoryParameterizedTest(
             isMdDisabledOrSupportsFs = false,
         )
         taskManagerMd = TestTaskManager(taskCodecMd)
-        nonceFactoryMd = NonceFactory(TestNonceStore())
+        nonceFactoryMd = NonceFactory(
+            nonceStore = TestNonceStore(),
+            nonceBytesProvider = TestNonceBytesProvider,
+        )
         sqliteDatabaseBackendMd = SqliteDatabaseBackend(
             databaseProvider = databaseProviderMd,
             identityProvider = identityProvider,
         )
-        this.contactModelRepositoryMd = ModelRepositories(
-            databaseProvider = databaseProviderMd,
+
+        contactModelRepositoryMd = ContactModelRepository(
+            cache = ModelCache().contacts,
+            databaseBackend = SqliteDatabaseBackend(
+                databaseProvider = databaseProviderMd,
+                identityProvider = identityProvider,
+            ),
             identityProvider = identityProvider,
             multiDeviceManager = multiDeviceManagerMd,
             taskManager = taskManagerMd,
             nonceFactory = nonceFactoryMd,
             globalEventBuses = globalEventBuses,
             globalEventFlows = globalEventFlows,
-            dispatcherProvider = dispatcherProvider,
-            timeProvider = timeProvider,
-        ).contacts
+            dispatcherProvider = TestDispatcherProvider(),
+        )
     }
 
     /**
@@ -221,7 +238,7 @@ class ContactModelRepositoryParameterizedTest(
 
     @Test
     fun getByIdentityExisting() {
-        val identity = randomIdentity()
+        val identity = Identities.OTHER_1.value
         val publicKey = nonSecureRandomArray(32)
 
         // Create contact using the sqlite database backend directly
@@ -244,6 +261,7 @@ class ContactModelRepositoryParameterizedTest(
         assertFailsWith<InvalidContactException> {
             contactModelRepository.createFromSync(
                 contactModelData = contactModelData.copy(identity = TestHelpers.TEST_CONTACT.identity),
+                reason = ContactCreateReason.D2D_SYNC,
             )
         }
     }
@@ -259,10 +277,10 @@ class ContactModelRepositoryParameterizedTest(
             when (triggerSource) {
                 TestTriggerSource.FROM_LOCAL -> {
                     declareNonMdDependencies()
-                    val newModel = contactModelRepository.createFromLocal(contactModelData)
+                    val newModel = contactModelRepository.createFromLocal(contactModelData, ContactCreateReason.USER)
 
                     declareMdDependencies()
-                    val newModelMd = contactModelRepositoryMd.createFromLocal(contactModelData)
+                    val newModelMd = contactModelRepositoryMd.createFromLocal(contactModelData, ContactCreateReason.USER)
 
                     newModel to newModelMd
                 }
@@ -271,6 +289,7 @@ class ContactModelRepositoryParameterizedTest(
                     declareNonMdDependencies()
                     val newContactModel = contactModelRepository.createFromRemote(
                         contactModelData = contactModelData,
+                        reason = ContactCreateReason.INCOMING_MESSAGE,
                         handle = UnusedTaskCodec(),
                     )
 
@@ -278,6 +297,7 @@ class ContactModelRepositoryParameterizedTest(
                     val newContactModelMd =
                         contactModelRepositoryMd.createFromRemote(
                             contactModelData = contactModelData,
+                            reason = ContactCreateReason.INCOMING_MESSAGE,
                             handle = taskCodecMd,
                         )
 
@@ -320,11 +340,11 @@ class ContactModelRepositoryParameterizedTest(
             TestTriggerSource.FROM_LOCAL -> {
                 val runCreation = suspend {
                     declareNonMdDependencies()
-                    contactModelRepository.createFromLocal(contactModelData)
+                    contactModelRepository.createFromLocal(contactModelData, ContactCreateReason.USER)
                 }
                 val runCreationMd = suspend {
                     declareMdDependencies()
-                    contactModelRepositoryMd.createFromLocal(contactModelData)
+                    contactModelRepositoryMd.createFromLocal(contactModelData, ContactCreateReason.USER)
                 }
 
                 runCreation to runCreationMd
@@ -335,6 +355,7 @@ class ContactModelRepositoryParameterizedTest(
                     declareNonMdDependencies()
                     contactModelRepository.createFromRemote(
                         contactModelData = contactModelData,
+                        reason = ContactCreateReason.INCOMING_MESSAGE,
                         handle = UnusedTaskCodec(),
                     )
                 }
@@ -342,6 +363,7 @@ class ContactModelRepositoryParameterizedTest(
                     declareMdDependencies()
                     contactModelRepositoryMd.createFromRemote(
                         contactModelData = contactModelData,
+                        reason = ContactCreateReason.INCOMING_MESSAGE,
                         handle = taskCodecMd,
                     )
                 }
@@ -387,7 +409,7 @@ class ContactModelRepositoryParameterizedTest(
         assertNull(contactModelRepositoryMd.getByIdentity(contactModelData.identity))
 
         // Create the contact
-        val contactModel = contactModelRepositoryMd.createFromSync(contactModelData)
+        val contactModel = contactModelRepositoryMd.createFromSync(contactModelData, ContactCreateReason.D2D_SYNC)
 
         // Assert that no transactions were created and no messages were sent
         assertEquals(0, taskCodecMd.transactionBeginCount)
@@ -412,7 +434,7 @@ class ContactModelRepositoryParameterizedTest(
         assertNull(contactModelRepositoryMd.getByIdentity(contactModelData.identity))
 
         // Create the contact
-        val contactModel = contactModelRepositoryMd.createFromSync(contactModelData)
+        val contactModel = contactModelRepositoryMd.createFromSync(contactModelData, ContactCreateReason.D2D_SYNC)
 
         // Assert that no transactions were created and no messages were sent
         assertEquals(0, taskCodecMd.transactionBeginCount)
@@ -425,7 +447,7 @@ class ContactModelRepositoryParameterizedTest(
 
         // Assert that the contact data cannot be inserted again (as it already exists)
         assertFailsWith<ContactStoreException> {
-            contactModelRepositoryMd.createFromSync(contactModelData)
+            contactModelRepositoryMd.createFromSync(contactModelData, ContactCreateReason.D2D_SYNC)
         }
 
         // Reset transaction count in case this test is run several times
@@ -500,7 +522,7 @@ class ContactModelRepositoryParameterizedTest(
         conversationVisibility = ConversationVisibility.NORMAL,
         conversationCategory = ConversationCategory.DEFAULT.serializedValue,
         androidContactLookupKey = null,
-        localAvatarExpires = null,
+        localProfilePictureExpires = null,
         isRestored = false,
         profilePictureBlobId = null,
         jobTitle = null,
@@ -544,7 +566,7 @@ class ContactModelRepositoryParameterizedTest(
             conversationVisibility: ConversationVisibility = ConversationVisibility.NORMAL,
             conversationCategory: ConversationCategory = ConversationCategory.DEFAULT,
             androidContactLookupInfo: AndroidContactLookupInfo? = null,
-            localAvatarExpires: Instant? = null,
+            localProfilePictureExpires: Instant? = null,
             isRestored: Boolean = false,
             profilePictureBlobId: ByteArray? = null,
             jobTitle: String? = null,
@@ -570,7 +592,7 @@ class ContactModelRepositoryParameterizedTest(
             conversationVisibility = conversationVisibility,
             conversationCategory = conversationCategory,
             androidContactLookupInfo = androidContactLookupInfo,
-            localAvatarExpires = localAvatarExpires,
+            localProfilePictureExpires = localProfilePictureExpires,
             isRestored = isRestored,
             profilePictureBlobId = profilePictureBlobId,
             jobTitle = jobTitle,

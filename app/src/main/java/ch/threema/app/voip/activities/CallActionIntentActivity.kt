@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.ContactsContract
+import androidx.activity.result.launch
 import androidx.lifecycle.lifecycleScope
 import ch.threema.android.ToastDuration
 import ch.threema.android.firstOrNull
@@ -13,10 +14,10 @@ import ch.threema.app.R
 import ch.threema.app.activities.AppLockExempt
 import ch.threema.app.activities.ThreemaActivity
 import ch.threema.app.applock.CheckAppLockContract
-import ch.threema.app.di.awaitAppFullyReady
 import ch.threema.app.preference.service.SynchronizedSettingsService
 import ch.threema.app.restrictions.AppRestrictions
 import ch.threema.app.services.license.LicenseService
+import ch.threema.app.startup.awaitAppReady
 import ch.threema.app.utils.logScreenVisibility
 import ch.threema.app.voip.util.VoipUtil
 import ch.threema.base.utils.getThreemaLogger
@@ -44,7 +45,7 @@ class CallActionIntentActivity : ThreemaActivity(), AppLockExempt {
     private val checkLockLauncher = registerForActivityResult(CheckAppLockContract(promptIfUnlocked = false)) { unlocked ->
         if (unlocked) {
             lifecycleScope.launch {
-                awaitAppFullyReady()
+                awaitAppReady()
                 onUnlocked()
             }
         } else {
@@ -54,8 +55,11 @@ class CallActionIntentActivity : ThreemaActivity(), AppLockExempt {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
         if (savedInstanceState == null) {
-            checkLockLauncher.launch(Unit)
+            checkLockLauncher.launch()
         }
     }
 

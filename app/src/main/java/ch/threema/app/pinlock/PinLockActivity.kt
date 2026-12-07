@@ -34,18 +34,19 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.lifecycle.lifecycleScope
 import ch.threema.android.ResolvableString
 import ch.threema.android.buildActivityIntent
 import ch.threema.android.toResolvedString
 import ch.threema.app.R
+import ch.threema.app.activities.AppLockExempt
 import ch.threema.app.activities.CloseAppActivity
-import ch.threema.app.activities.ThreemaAppCompatActivity
+import ch.threema.app.activities.ThreemaActivity
 import ch.threema.app.compose.common.BlockScreenCapture
 import ch.threema.app.compose.common.buttons.primary.ButtonPrimary
 import ch.threema.app.compose.common.extensions.get
@@ -58,19 +59,17 @@ import ch.threema.app.compose.theme.ThreemaTheme
 import ch.threema.app.compose.theme.ThreemaThemePreview
 import ch.threema.app.compose.theme.dimens.GridUnit
 import ch.threema.app.compose.theme.dimens.responsive
-import ch.threema.app.di.awaitAppFullyReady
 import ch.threema.app.framework.EventHandler
 import ch.threema.app.framework.WithViewState
 import ch.threema.app.utils.logScreenVisibility
 import ch.threema.base.utils.getThreemaLogger
 import kotlin.getValue
-import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
 
 private val logger = getThreemaLogger("PinLockActivity")
 
-class PinLockActivity : ThreemaAppCompatActivity() {
+class PinLockActivity : ThreemaActivity(), AppLockExempt {
     init {
         logScreenVisibility(logger)
     }
@@ -84,13 +83,10 @@ class PinLockActivity : ThreemaAppCompatActivity() {
 
     public override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        lifecycleScope.launch {
-            awaitAppFullyReady()
-            onCreate()
+        if (isFinishing) {
+            return
         }
-    }
 
-    private fun onCreate() {
         setContent {
             BlockScreenCapture()
             EventHandler(viewModel, ::handleScreenEvent)
@@ -175,7 +171,9 @@ private fun PinLockScreenContent(
             SpacerVertical(GridUnit.x1)
 
             ThemedText(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("app-lock-pin-prompt"),
                 style = MaterialTheme.typography.bodyMedium,
                 text = stringResource(R.string.pinentry_enter_pin),
             )
@@ -229,7 +227,8 @@ private fun PinTextField(
 
     TextField(
         modifier = Modifier.fillMaxWidth(fraction = 0.8f)
-            .focusRequester(focusRequester),
+            .focusRequester(focusRequester)
+            .testTag("app-lock-pin-field"),
         colors = TextFieldDefaults.colors(
             unfocusedContainerColor = Color.Transparent,
             focusedContainerColor = Color.Transparent,

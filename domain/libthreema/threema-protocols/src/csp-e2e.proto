@@ -17,13 +17,13 @@ import "md-d2d-sync.proto";
 
 // Metadata sent within a CSP payload `message-with-metadata-box` struct.
 message MessageMetadata {
-  // Padding that is ignored by the receiver.
-  // Recommended to be chosen such that the total length of padding + nickname
-  // is at least 16 bytes. May be empty if the nickname is long enough.
+  // Padding that is ignored by the receiver.x Recommended to be chosen such
+  // that the total length of padding + nickname is at least 16 bytes. May be
+  // empty if the nickname is long enough.
   bytes padding = 1;
 
-  // Unique message ID. Must match the message ID of the outer struct
-  // (i.e. `message-with-metadata-box.message-id`).
+  // Unique message ID. Must match the message ID of the outer struct (i.e.
+  // `message-with-metadata-box.message-id`).
   fixed64 message_id = 3;
 
   // Unix-ish timestamp in milliseconds for when the message has been created.
@@ -652,7 +652,7 @@ message Reaction {
 // When receiving this message:
 //
 // 1. If the application is not built for the _Work_, _Blue_ or _OnPrem_
-//    flavour, log a warning, discard the message and abort these steps.
+//    flavor, log a warning, discard the message and abort these steps.
 // 2. If the sender is not `*3MAW0RK`, discard the message and abort these
 //    steps.
 // 3. If `action` is of variant `require_work_sync`, schedule a persistent task

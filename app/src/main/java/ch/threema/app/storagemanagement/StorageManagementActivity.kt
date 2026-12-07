@@ -26,8 +26,7 @@ import ch.threema.android.dismissDialog
 import ch.threema.android.format
 import ch.threema.android.showToast
 import ch.threema.app.R
-import ch.threema.app.activities.ThreemaToolbarActivity
-import ch.threema.app.di.isSessionScopeReady
+import ch.threema.app.activities.ThreemaLegacyActivity
 import ch.threema.app.dialogs.CancelableHorizontalProgressDialog
 import ch.threema.app.dialogs.GenericAlertDialog
 import ch.threema.app.dialogs.GenericAlertDialog.DialogClickListener
@@ -41,8 +40,6 @@ import ch.threema.app.restrictions.AppRestrictions
 import ch.threema.app.services.ConversationService
 import ch.threema.app.services.FileService
 import ch.threema.app.services.MessageService
-import ch.threema.app.services.UserService
-import ch.threema.app.startup.finishAndRestartLaterIfNotReady
 import ch.threema.app.storagemanagement.usecases.GetStorageSizeUseCase
 import ch.threema.app.ui.InsetSides.Companion.lbr
 import ch.threema.app.ui.applyDeviceInsetsAsPadding
@@ -54,6 +51,7 @@ import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
 import ch.threema.common.bytes
 import ch.threema.common.consume
+import ch.threema.data.IdentityProvider
 import ch.threema.storage.models.MessageType
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.snackbar.Snackbar
@@ -68,7 +66,7 @@ import org.koin.android.ext.android.inject
 
 private val logger = getThreemaLogger("StorageManagementActivity")
 
-class StorageManagementActivity : ThreemaToolbarActivity(), DialogClickListener, CancelableHorizontalProgressDialog.ProgressDialogClickListener {
+class StorageManagementActivity : ThreemaLegacyActivity(), DialogClickListener, CancelableHorizontalProgressDialog.ProgressDialogClickListener {
     init {
         logScreenVisibility(logger)
     }
@@ -77,7 +75,7 @@ class StorageManagementActivity : ThreemaToolbarActivity(), DialogClickListener,
     private val fileService: FileService by inject()
     private val messageService: MessageService by inject()
     private val preferenceService: PreferenceService by inject()
-    private val userService: UserService by inject()
+    private val identityProvider: IdentityProvider by inject()
     private val getStorageSizeUseCase: GetStorageSizeUseCase by inject()
     private val resetAppTask: ResetAppTask by inject()
     private val appRestrictions: AppRestrictions by inject()
@@ -104,13 +102,10 @@ class StorageManagementActivity : ThreemaToolbarActivity(), DialogClickListener,
     private var selectedMessageSpinnerItem = 0
     private var selectedKeepMessageSpinnerItem = 0
 
-    public override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (finishAndRestartLaterIfNotReady()) {
-            return
-        }
+    override fun initActivity(savedInstanceState: Bundle?) {
+        setContentView(if (identityProvider.hasIdentity()) R.layout.activity_storagemanagement else R.layout.activity_storagemanagement_empty)
         setUpActionBar()
-        if (!userService.hasIdentity()) {
+        if (!identityProvider.hasIdentity()) {
             showDeleteAllDialog()
             return
         }
@@ -541,12 +536,6 @@ class StorageManagementActivity : ThreemaToolbarActivity(), DialogClickListener,
         super.handleDeviceInsets()
         findViewById<View?>(R.id.scroll_container).applyDeviceInsetsAsPadding(lbr())
     }
-
-    override fun getLayoutResource() =
-        when {
-            !isSessionScopeReady() || !userService.hasIdentity() -> R.layout.activity_storagemanagement_empty
-            else -> R.layout.activity_storagemanagement
-        }
 
     override fun onOptionsItemSelected(item: MenuItem) =
         when (item.itemId) {

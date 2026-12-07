@@ -16,7 +16,7 @@ class OutgoingContactDeleteMessageTask(
     private val messageModelId: Int,
     private val messageId: MessageId,
     private val deletedAt: Instant,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     override val type: String = "OutgoingContactDeleteMessageTask"
 
     override suspend fun runSendingSteps(handle: ActiveTaskCodec) {

@@ -3,15 +3,15 @@ package ch.threema.app.activities.poll;
 import org.koin.java.KoinJavaComponent;
 
 import androidx.annotation.NonNull;
-import ch.threema.app.activities.ThreemaToolbarActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.activities.ThreemaLegacyActivity;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.services.poll.PollService;
 import ch.threema.storage.models.poll.PollModel;
 
-abstract class PollDetailActivity extends ThreemaToolbarActivity {
+abstract class PollDetailActivity extends ThreemaLegacyActivity {
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private PollModel pollModel = null;
 

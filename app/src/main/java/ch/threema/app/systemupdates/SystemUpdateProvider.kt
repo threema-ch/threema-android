@@ -22,8 +22,6 @@ class SystemUpdateProvider {
 
     private val updates: List<() -> SystemUpdate>
         get() = listOf(
-            ::SystemUpdateToVersion12,
-            ::SystemUpdateToVersion14,
             ::SystemUpdateToVersion31,
             ::SystemUpdateToVersion39,
             ::SystemUpdateToVersion40,
@@ -36,13 +34,10 @@ class SystemUpdateProvider {
             ::SystemUpdateToVersion55,
             ::SystemUpdateToVersion63,
             ::SystemUpdateToVersion64,
-            ::SystemUpdateToVersion66,
             ::SystemUpdateToVersion72,
             ::SystemUpdateToVersion91,
             ::SystemUpdateToVersion110,
             ::SystemUpdateToVersion111,
-            ::SystemUpdateToVersion112,
-            ::SystemUpdateToVersion113,
             ::SystemUpdateToVersion114,
             ::SystemUpdateToVersion115,
             ::SystemUpdateToVersion117,
@@ -59,7 +54,8 @@ class SystemUpdateProvider {
             ::SystemUpdateToVersion128,
             ::SystemUpdateToVersion129,
             ::SystemUpdateToVersion130,
+            ::SystemUpdateToVersion131,
         )
 
-    val version = 130
+    val version = 131
 }

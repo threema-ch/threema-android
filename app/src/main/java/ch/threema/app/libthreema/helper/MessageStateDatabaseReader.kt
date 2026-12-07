@@ -28,61 +28,63 @@ class MessageStateDatabaseReader(
     private val emojiReactionsRepository: EmojiReactionsRepository,
     private val editHistoryRepository: EditHistoryRepository,
     private val messageModelConverter: MessageModelConverter,
-    private val batchSizeProvider: BatchSizeProvider,
 ) {
 
-    private val contactMessageStateBatchProvider: (batchIndex: ULong) -> List<LibthreemaMessageState> by lazy {
-        createContactMessageStateBatchProvider()
-    }
-
-    private val groupMessageStateBatchProvider: (batchIndex: ULong) -> List<LibthreemaMessageState> by lazy {
-        createGroupMessageStateBatchProvider()
-    }
-
-    private val distributionListModelStateBatchProvider: (batchIndex: ULong) -> List<LibthreemaMessageState> by lazy {
-        createDistributionListMessageStateBatchProvider()
-    }
-
-    private fun createContactMessageStateBatchProvider(): (batchIndex: ULong) -> List<LibthreemaMessageState> {
-        val batchSize = batchSizeProvider.contactMessageBatchSize
+    /**
+     * Reads a batch of message states of the contact messages from the database, ordered from oldest to newest.
+     *
+     * @return the converted message states, or `null` if no more message models are available. Note that the list
+     *         may be empty if all loaded message models were skipped during conversion.
+     */
+    fun readContactMessageBatch(batchIndex: ULong, batchSize: Int): List<LibthreemaMessageState>? {
         val messageModelList = ArrayList<ContactMessageModel>(batchSize)
-        return { batchIndex ->
-            messageModelList.clear()
-            contactMessageModelFactory.loadMessageModelsIntoList(
-                messageModelList,
-                batchSize,
-                batchIndex.toInt() * batchSize,
-            )
-            convertToLibthreemaMessageStates(messageModelList)
+        contactMessageModelFactory.loadMessageModelsIntoList(
+            messageModelList,
+            batchSize,
+            batchIndex.toInt() * batchSize,
+        )
+        if (messageModelList.isEmpty()) {
+            return null
         }
+        return convertToLibthreemaMessageStates(messageModelList)
     }
 
-    private fun createGroupMessageStateBatchProvider(): (batchIndex: ULong) -> List<LibthreemaMessageState> {
-        val batchSize = batchSizeProvider.groupMessageBatchSize
+    /**
+     * Reads a batch of message states of the group messages from the database, ordered from oldest to newest.
+     *
+     * @return the converted message states, or `null` if no more message models are available. Note that the list
+     *         may be empty if all loaded message models were skipped during conversion.
+     */
+    fun readGroupMessageBatch(batchIndex: ULong, batchSize: Int): List<LibthreemaMessageState>? {
         val messageModelList = ArrayList<GroupMessageModel>(batchSize)
-        return { batchIndex ->
-            messageModelList.clear()
-            groupMessageModelFactory.loadMessageModelsIntoList(
-                messageModelList,
-                batchSize,
-                batchIndex.toInt() * batchSize,
-            )
-            convertToLibthreemaMessageStates(messageModelList)
+        groupMessageModelFactory.loadMessageModelsIntoList(
+            messageModelList,
+            batchSize,
+            batchIndex.toInt() * batchSize,
+        )
+        if (messageModelList.isEmpty()) {
+            return null
         }
+        return convertToLibthreemaMessageStates(messageModelList)
     }
 
-    private fun createDistributionListMessageStateBatchProvider(): (batchIndex: ULong) -> List<LibthreemaMessageState> {
-        val batchSize = batchSizeProvider.distributionListMessageBatchSize
+    /**
+     * Reads a batch of message states of the distribution list messages from the database, ordered from oldest to newest.
+     *
+     * @return the converted message states, or `null` if no more message models are available. Note that the list
+     *         may be empty if all loaded message models were skipped during conversion.
+     */
+    fun readDistributionListMessageBatch(batchIndex: ULong, batchSize: Int): List<LibthreemaMessageState>? {
         val messageModelList = ArrayList<DistributionListMessageModel>(batchSize)
-        return { batchIndex ->
-            messageModelList.clear()
-            distributionListMessageModelFactory.loadMessageModelsIntoList(
-                messageModelList,
-                batchSize,
-                batchIndex.toInt() * batchSize,
-            )
-            convertToLibthreemaMessageStates(messageModelList)
+        distributionListMessageModelFactory.loadMessageModelsIntoList(
+            messageModelList,
+            batchSize,
+            batchIndex.toInt() * batchSize,
+        )
+        if (messageModelList.isEmpty()) {
+            return null
         }
+        return convertToLibthreemaMessageStates(messageModelList)
     }
 
     private fun convertToLibthreemaMessageStates(messageModelList: List<MessageModel>): List<LibthreemaMessageState> {
@@ -146,13 +148,4 @@ class MessageStateDatabaseReader(
             }
         }
     }
-
-    fun readContactMessageBatch(batchIndex: ULong): List<LibthreemaMessageState> =
-        contactMessageStateBatchProvider(batchIndex)
-
-    fun readGroupMessageBatch(batchIndex: ULong): List<LibthreemaMessageState> =
-        groupMessageStateBatchProvider(batchIndex)
-
-    fun readDistributionListMessage(batchIndex: ULong): List<LibthreemaMessageState> =
-        distributionListModelStateBatchProvider(batchIndex)
 }

@@ -1,6 +1,7 @@
 package ch.threema.app.threemasafe
 
 import android.graphics.Bitmap
+import ch.threema.android.decodeToBitmap
 import ch.threema.android.toJpegByteArray
 import ch.threema.android.transform
 import ch.threema.android.use
@@ -60,7 +61,7 @@ class ThreemaSafeUserSectionCreator(
     private fun getProfilePictureRelease(): ProfilePicRelease = when (preferenceService.getProfilePicRelease()) {
         PROFILEPIC_RELEASE_EVERYONE -> ProfilePicRelease.Everyone
         PROFILEPIC_RELEASE_ALLOW_LIST ->
-            profilePictureRecipientsService.all
+            profilePictureRecipientsService.getAll()
                 .toList()
                 .takeUnlessEmpty()
                 ?.let { identities -> ProfilePicRelease.AllowList(identities) }
@@ -70,16 +71,18 @@ class ThreemaSafeUserSectionCreator(
 
     private fun getResizedProfilePicture(): Bitmap? {
         val myIdentity = identityStore.requireIdentityString()
-        return fileService.getUserDefinedProfilePicture(myIdentity)?.let { image ->
-            // Scale image - assume profile pics are always square
-            if (max(image.width, image.height) > PROFILE_PICTURE_MAX_WIDTH) {
-                image.transform { image ->
-                    BitmapUtil.resizeBitmap(image, PROFILE_PICTURE_MAX_WIDTH, PROFILE_PICTURE_MAX_WIDTH)
+        return fileService.getUserDefinedProfilePicture(myIdentity)
+            ?.decodeToBitmap()
+            ?.let { image ->
+                // Scale image - assume profile pics are always square
+                if (max(image.width, image.height) > PROFILE_PICTURE_MAX_WIDTH) {
+                    image.transform { image ->
+                        BitmapUtil.resizeBitmap(image, PROFILE_PICTURE_MAX_WIDTH, PROFILE_PICTURE_MAX_WIDTH)
+                    }
+                } else {
+                    image
                 }
-            } else {
-                image
             }
-        }
     }
 
     private fun getLinks(): List<LinkItem> = buildList {

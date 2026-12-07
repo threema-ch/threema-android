@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.view.MenuItem;
 import android.widget.GridView;
 
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.io.BufferedReader;
@@ -27,8 +28,11 @@ import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 
-public class StickerSelectorActivity extends ThreemaToolbarActivity implements LoaderManager.LoaderCallbacks<String[]> {
+public class StickerSelectorActivity extends ThreemaLegacyActivity implements LoaderManager.LoaderCallbacks<String[]> {
     private static final Logger logger = getThreemaLogger("StickerSelectorActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String STICKER_DIRECTORY = "emojione";
     private static final String STICKER_INDEX = STICKER_DIRECTORY + "/contents.txt";
@@ -36,10 +40,9 @@ public class StickerSelectorActivity extends ThreemaToolbarActivity implements L
     private GridView gridView;
     private StickerSelectorAdapter adapter;
 
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
+    @Override
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
+        setContentView(R.layout.activity_sticker_selector);
         gridView = findViewById(R.id.grid_view);
         gridView.setOnItemClickListener((adapterView, view, i, l) -> {
             if (adapter != null) {
@@ -55,6 +58,7 @@ public class StickerSelectorActivity extends ThreemaToolbarActivity implements L
 
     @Override
     protected void handleDeviceInsets() {
+        super.handleDeviceInsets();
         ViewExtensionsKt.applyDeviceInsetsAsPadding(
             findViewById(R.id.grid_view),
             InsetSides.all(),
@@ -87,11 +91,6 @@ public class StickerSelectorActivity extends ThreemaToolbarActivity implements L
             }
             return new String[0];
         }
-    }
-
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_sticker_selector;
     }
 
     @Override

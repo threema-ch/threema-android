@@ -9,7 +9,7 @@ import java.time.Instant
 class OutgoingTypingIndicatorMessageTask(
     private val isTyping: Boolean,
     private val toIdentity: IdentityString,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     override val type: String = "OutgoingTypingIndicatorMessageTask"
 
     override suspend fun runSendingSteps(handle: ActiveTaskCodec) {

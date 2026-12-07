@@ -2,7 +2,6 @@ package ch.threema.app.activities;
 
 import static ch.threema.android.MenuExtensionsKt.tintIcon;
 import static ch.threema.android.StyleAttributeExtensionsKt.getColorFromAttribute;
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
 import static ch.threema.app.utils.BitmapUtil.FLIP_HORIZONTAL;
 import static ch.threema.app.utils.BitmapUtil.FLIP_NONE;
 import static ch.threema.app.utils.BitmapUtil.FLIP_VERTICAL;
@@ -84,7 +83,7 @@ import java.util.concurrent.Executors;
 import ch.threema.android.LifecycleAwareAsyncTask;
 import ch.threema.app.AppConstants;
 import ch.threema.app.R;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.GenericAlertDialog;
 import ch.threema.app.dialogs.GenericProgressDialog;
 import ch.threema.app.emojis.EmojiButton;
@@ -114,6 +113,7 @@ import ch.threema.app.ui.MediaItem;
 import ch.threema.app.ui.PaintSelectionPopup;
 import ch.threema.app.ui.PaintView;
 import ch.threema.app.ui.SendButton;
+import ch.threema.app.ui.SoftKeyboardUtil;
 import ch.threema.app.utils.BitmapUtil;
 import ch.threema.app.utils.BitmapWorkerTask;
 import ch.threema.app.utils.BitmapWorkerTaskParams;
@@ -129,11 +129,12 @@ import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
 import ch.threema.data.models.GroupModel;
 
-public class ImagePaintActivity extends ThreemaToolbarActivity implements GenericAlertDialog.DialogClickListener,
+public class ImagePaintActivity extends ThreemaLegacyActivity implements GenericAlertDialog.DialogClickListener,
     BackPressHandler {
     private static final Logger logger = getThreemaLogger("ImagePaintActivity");
 
     {
+        logScreenVisibility(this, logger);
         // Always use night mode for this activity. Note that setting it here avoids the activity being recreated.
         getDelegate().setLocalNightMode(AppCompatDelegate.MODE_NIGHT_YES);
     }
@@ -193,7 +194,7 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
     }
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private ImageView imageView;
     private PaintView paintView;
@@ -224,13 +225,12 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
     private ActivityMode activityMode = ActivityMode.EDIT_IMAGE;
     private long groupId = -1;
     private final ExecutorService threadPoolExecutor = Executors.newSingleThreadExecutor();
-    private File cropFile;
+    private SoftKeyboardUtil softKeyboardUtil;
 
-    private final ActivityResultLauncher<Intent> cropResultLauncher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
-        result -> {
-            if (result.getResultCode() == Activity.RESULT_OK
+    private final ActivityResultLauncher<CropImageActivity.CropImageParameters> cropResultLauncher = registerForActivityResult(new CropImageActivity.Contract(),
+        croppedImageUri -> {
+            if (croppedImageUri != null
                 && activityMode == ActivityMode.IMAGE_REPLY
-                && cropFile != null
                 && mediaItem != null
             ) {
                 // Add crop entity to undo history
@@ -239,7 +239,7 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
                     new MediaItem.Orientation(mediaItem.getRotation(), mediaItem.getFlip()))
                 );
 
-                imageUri = Uri.fromFile(cropFile);
+                imageUri = croppedImageUri;
                 mediaItem.setUri(imageUri);
                 // As the image is saved with the current orientation applied, we need to apply the
                 // inverse orientation to get it in the original orientation.
@@ -330,11 +330,6 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
         intent.putExtra(EXTRA_ACTIVITY_MODE, ActivityMode.DRAWING.name());
         IntentDataUtil.addMessageReceiverToIntent(intent, messageReceiver);
         return intent;
-    }
-
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_image_paint;
     }
 
     @Override
@@ -442,15 +437,7 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
     }
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        if (!isSessionScopeReady()) {
-            finish();
-            return;
-        }
-
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
 
         Intent intent = getIntent();
@@ -472,15 +459,12 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
             return;
         }
 
+        softKeyboardUtil = SoftKeyboardUtil.createAndRegister(this);
+
         this.outputUri = intent.getParcelableExtra(AppConstants.EXTRA_OUTPUT_FILE);
 
-        setSupportActionBar(getToolbar());
+        setContentView(R.layout.activity_image_paint);
         ActionBar actionBar = getSupportActionBar();
-
-        if (actionBar == null) {
-            finishWithoutChanges();
-            return;
-        }
 
         actionBar.setDisplayHomeAsUpEnabled(activityMode == ActivityMode.EDIT_IMAGE);
         if (activityMode == ActivityMode.EDIT_IMAGE) {
@@ -705,9 +689,11 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
                 Bitmap bitmap = Bitmap.createBitmap(dimension, dimension, Bitmap.Config.RGB_565);
                 Canvas canvas = new Canvas(bitmap);
                 canvas.drawColor(color);
-                bitmap.compress(Bitmap.CompressFormat.PNG, 0, new FileOutputStream(file));
+                try (FileOutputStream outputStream = new FileOutputStream(file)) {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 0, outputStream);
+                }
             } catch (IOException e) {
-                logger.error("Exception while creating blanc drawing", e);
+                logger.error("Exception while creating blank drawing", e);
             }
             return null;
         });
@@ -1213,8 +1199,8 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
             @Override
             public void onLayoutChange(View v, int left, int top, int right, int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
                 int softKeyboardHeight = 0;
-                if (isSoftKeyboardOpen()) {
-                    softKeyboardHeight = loadStoredSoftKeyboardHeight();
+                if (softKeyboardUtil.isSoftKeyboardOpen()) {
+                    softKeyboardHeight = softKeyboardUtil.loadStoredSoftKeyboardHeight();
                 }
 
                 // If soft keyboard is open then add its height to the image frame
@@ -1324,12 +1310,12 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
                         try {
                             File output = new File(outputUri.getPath());
 
-                            FileOutputStream outputStream = new FileOutputStream(output);
-                            Matrix matrix = currentOrientation.getTransformationMatrix();
-                            Bitmap transformed = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
-                            transformed.compress(Bitmap.CompressFormat.PNG, 100, outputStream);
-                            outputStream.flush();
-                            outputStream.close();
+                            try (FileOutputStream outputStream = new FileOutputStream(output)) {
+                                Matrix matrix = currentOrientation.getTransformationMatrix();
+                                Bitmap transformed = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+                                transformed.compress(Bitmap.CompressFormat.PNG, 100, outputStream);
+                                outputStream.flush();
+                            }
                         } catch (Exception e) {
                             return false;
                         }
@@ -1365,14 +1351,15 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
                         !ConfigUtils.isTabletLayout()) {
                         emojiPicker.hide();
                     } else {
-                        openSoftKeyboard(captionEditText);
-                        runOnSoftKeyboardOpen(() -> emojiPicker.hide());
+                        EditTextUtil.focusWindowAndShowSoftKeyboard(captionEditText);
+                        softKeyboardUtil.runOnSoftKeyboardOpen(() -> emojiPicker.hide());
                     }
                 }
             }
         });
 
         SendButton sendButton = findViewById(R.id.send_button);
+        sendButton.setSend();
         sendButton.setEnabled(true);
         sendButton.setOnClickListener(v -> renderImage());
 
@@ -1444,19 +1431,14 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.image_paint_root).getRootView(), (v, insets) -> {
             if (insets.getSystemWindowInsetBottom() <= insets.getStableInsetBottom()) {
-                onSoftKeyboardClosed();
+                softKeyboardUtil.onSoftKeyboardClosed();
             } else {
-                onSoftKeyboardOpened(insets.getSystemWindowInsetBottom() - insets.getStableInsetBottom());
+                softKeyboardUtil.onSoftKeyboardOpened(insets.getSystemWindowInsetBottom() - insets.getStableInsetBottom());
             }
             return insets;
         });
 
-        addOnSoftKeyboardChangedListener(new OnSoftKeyboardChangedListener() {
-            @Override
-            public void onKeyboardHidden() {
-                // Nothing to do
-            }
-
+        softKeyboardUtil.addOnSoftKeyboardChangedListener(new SoftKeyboardUtil.OnSoftKeyboardChangedListener() {
             @Override
             public void onKeyboardShown() {
                 if (emojiPicker != null && emojiPicker.isShown()) {
@@ -1467,11 +1449,11 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
     }
 
     private void showEmojiPicker() {
-        if (isSoftKeyboardOpen() && !isEmojiPickerShown()) {
+        if (softKeyboardUtil.isSoftKeyboardOpen() && !isEmojiPickerShown()) {
             logger.info("Show emoji picker after keyboard close");
-            runOnSoftKeyboardClose(() -> {
+            softKeyboardUtil.runOnSoftKeyboardClose(() -> {
                 if (emojiPicker != null) {
-                    emojiPicker.show(loadStoredSoftKeyboardHeight());
+                    emojiPicker.show(softKeyboardUtil.loadStoredSoftKeyboardHeight());
                 }
             });
 
@@ -1484,11 +1466,11 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
                         !ConfigUtils.isTabletLayout()) {
                         emojiPicker.hide();
                     } else {
-                        openSoftKeyboard(captionEditText);
-                        runOnSoftKeyboardOpen(() -> emojiPicker.hide());
+                        EditTextUtil.focusWindowAndShowSoftKeyboard(captionEditText);
+                        softKeyboardUtil.runOnSoftKeyboardOpen(() -> emojiPicker.hide());
                     }
                 } else {
-                    emojiPicker.show(loadStoredSoftKeyboardHeight());
+                    emojiPicker.show(softKeyboardUtil.loadStoredSoftKeyboardHeight());
                 }
             }
         }
@@ -1600,28 +1582,15 @@ public class ImagePaintActivity extends ThreemaToolbarActivity implements Generi
     }
 
     private void crop() {
-        try {
-            FileService fileService = dependencies.getFileService();
-            cropFile = fileService.createShareableTempFile(".crop", ".png");
+        CropImageActivity.CropImageParameters cropImageParameters = new CropImageActivity.CropImageParameters(imageUri);
+        // The flip and rotation to load the image 'correctly'
+        cropImageParameters.setFlip(mediaItem.getFlip());
+        cropImageParameters.setRotation(mediaItem.getRotation());
+        // The flip and rotation that has been applied in the image paint activity
+        cropImageParameters.setAdditionalFlip(currentOrientation.getFlip());
+        cropImageParameters.setAdditionalRotation(currentOrientation.getRotation());
 
-            CropImageActivity.CropImageParameters cropImageParameters =
-                new CropImageActivity.CropImageParameters(
-                    /* sourceUri = */
-                    imageUri,
-                    /* saveUri = */
-                    FileProviderUtil.getUriForFile(this, cropFile)
-                );
-            // The flip and rotation to load the image 'correctly'
-            cropImageParameters.setFlip(mediaItem.getFlip());
-            cropImageParameters.setRotation(mediaItem.getRotation());
-            // The flip and rotation that has been applied in the image paint activity
-            cropImageParameters.setAdditionalFlip(currentOrientation.getFlip());
-            cropImageParameters.setAdditionalRotation(currentOrientation.getRotation());
-
-            cropResultLauncher.launch(CropImageActivity.createIntent(this, cropImageParameters));
-        } catch (IOException e) {
-            logger.debug("Unable to create temp file for crop");
-        }
+        cropResultLauncher.launch(cropImageParameters);
     }
 
     private void undoCrop(@NonNull CropEntity cropEntity) {

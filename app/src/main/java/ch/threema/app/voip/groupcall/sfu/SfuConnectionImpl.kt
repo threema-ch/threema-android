@@ -3,6 +3,7 @@ package ch.threema.app.voip.groupcall.sfu
 import androidx.annotation.AnyThread
 import androidx.annotation.WorkerThread
 import androidx.core.net.toUri
+import ch.threema.app.di.SessionAware
 import ch.threema.app.voip.groupcall.GroupCallDescription
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
@@ -36,15 +37,13 @@ private const val SFU_PEEK_PATH_SEGMENT = "peek"
 private const val SFU_JOIN_PATH_SEGMENT = "join"
 
 @WorkerThread
-internal class SfuConnectionImpl
-@JvmOverloads
-constructor(
+class SfuConnectionImpl(
     private val apiConnector: APIConnector,
     private val identityStore: IdentityStore,
     private val okHttpClient: OkHttpClient,
     private val version: Version,
-    private val dispatcherProvider: DispatcherProvider = DispatcherProvider.default,
-) : SfuConnection {
+    private val dispatcherProvider: DispatcherProvider,
+) : SfuConnection, SessionAware {
     private var cachedSfuToken: SfuToken? = null
 
     @AnyThread
@@ -202,6 +201,10 @@ constructor(
 
     private fun isTokenExpired(token: SfuToken): Boolean {
         return token.expirationDate.isBefore(Instant.now())
+    }
+
+    override suspend fun onSessionEnded() {
+        cachedSfuToken = null
     }
 }
 

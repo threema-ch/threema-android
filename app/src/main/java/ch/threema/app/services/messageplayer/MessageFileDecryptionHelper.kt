@@ -1,6 +1,7 @@
 package ch.threema.app.services.messageplayer
 
 import androidx.annotation.MainThread
+import ch.threema.app.di.SessionAware
 import ch.threema.app.services.FileService
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
@@ -9,6 +10,7 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -17,8 +19,18 @@ private val logger = getThreemaLogger("MessageFileDecryptionHelper")
 class MessageFileDecryptionHelper(
     private val fileService: FileService,
     private val dispatcherProvider: DispatcherProvider,
-) {
-    private val coroutineScope = CoroutineScope(dispatcherProvider.main.immediate)
+) : SessionAware {
+    private var _coroutineScope: CoroutineScope? = null
+    private val coroutineScope
+        get() = synchronized(this) {
+            _coroutineScope
+                ?: run {
+                    CoroutineScope(dispatcherProvider.main.immediate)
+                        .also {
+                            _coroutineScope = it
+                        }
+                }
+        }
 
     interface Callback {
         @MainThread
@@ -49,5 +61,10 @@ class MessageFileDecryptionHelper(
             throw e
         }
         callback.onDone(decryptedFile)
+    }
+
+    override suspend fun onSessionEnded() {
+        _coroutineScope?.cancel()
+        _coroutineScope = null
     }
 }

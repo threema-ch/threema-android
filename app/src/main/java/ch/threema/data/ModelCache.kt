@@ -1,5 +1,6 @@
 package ch.threema.data
 
+import ch.threema.app.di.SessionAware
 import ch.threema.data.datatypes.GroupIdentity
 import ch.threema.data.models.BaseModel
 import ch.threema.data.models.ContactModel
@@ -17,7 +18,7 @@ import java.util.Collections
  * Note: This class should be initialized only once in the application
  * (except for use cases like testing).
  */
-class ModelCache {
+class ModelCache : SessionAware {
     // Contacts are identified by their identity
     val contacts = ModelTypeCache<IdentityString, ContactModel>()
 
@@ -28,8 +29,14 @@ class ModelCache {
     val editHistory = ModelTypeCache<MessageUid, EditHistoryListModel>()
 
     // Emoji reactions are uniquely identified by a composition of the message's id (int) and type
-    val emojiReaction =
-        ModelTypeCache<EmojiReactionsRepository.ReactionMessageIdentifier, EmojiReactionsModel>()
+    val emojiReaction = ModelTypeCache<EmojiReactionsRepository.ReactionMessageIdentifier, EmojiReactionsModel>()
+
+    override suspend fun onSessionEnded() {
+        contacts.clear()
+        groups.clear()
+        editHistory.clear()
+        emojiReaction.clear()
+    }
 }
 
 /**
@@ -97,4 +104,8 @@ class ModelTypeCache<TIdentifier, TModel : BaseModel<*, *>> {
         Collections.unmodifiableSet(this.map.values())
 
     fun isEmpty(): Boolean = this.map.isEmpty()
+
+    fun clear() {
+        map.clear()
+    }
 }

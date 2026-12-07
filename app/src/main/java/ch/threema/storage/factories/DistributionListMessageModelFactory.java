@@ -26,12 +26,14 @@ import ch.threema.domain.models.MessageId;
 import ch.threema.storage.CursorHelper;
 import ch.threema.storage.DatabaseCreationProvider;
 import ch.threema.storage.DatabaseProvider;
+import ch.threema.storage.MessagePageDirection;
 import ch.threema.storage.QueryBuilder;
-import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.DistributionListMessageModel;
+import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.MessageType;
 
 public class DistributionListMessageModelFactory extends MessageModelFactory {
+
     private static final Logger logger = getThreemaLogger("DistributionListMessageModelFactory");
 
     public DistributionListMessageModelFactory(DatabaseProvider databaseProvider) {
@@ -246,14 +248,14 @@ public class DistributionListMessageModelFactory extends MessageModelFactory {
     }
 
     /**
-     * Read message models from the database into the given list.
+     * Read message models from the database into the given list, ordered from oldest to newest.
      *
      * @param messageModels the list where the message models are appended to
      * @param count         the number of message models that are read
      * @param offset        the offset where the message models are started to be read
      */
     public void loadMessageModelsIntoList(List<DistributionListMessageModel> messageModels, int count, int offset) {
-        String query = "SELECT * FROM `" + getTableName() + "` LIMIT ? OFFSET ?";
+        String query = "SELECT * FROM `" + getTableName() + "` ORDER BY `" + MessageModel.COLUMN_ID + "` ASC LIMIT ? OFFSET ?";
         String[] queryArgs = new String[]{String.valueOf(count), String.valueOf(offset)};
         try (Cursor cursor = getReadableDatabase().query(query, queryArgs)) {
             while (cursor.moveToNext()) {
@@ -328,6 +330,48 @@ public class DistributionListMessageModelFactory extends MessageModelFactory {
             }
         }
         return false;
+    }
+
+    /**
+     * Load one older page of this conversation's messages, ordered newest first.
+     */
+    @NonNull
+    public List<DistributionListMessageModel> getConversationPageOlder(
+        @NonNull String distributionListId,
+        @Nullable Integer boundId,
+        boolean inclusive,
+        int limit
+    ) {
+        return convertList(
+            queryConversationPageOlder(
+                DistributionListMessageModel.COLUMN_DISTRIBUTION_LIST_ID,
+                distributionListId,
+                boundId,
+                inclusive,
+                limit
+            )
+        );
+    }
+
+    /**
+     * Load one newer page of this conversation's messages, ordered newest first.
+     */
+    @NonNull
+    public List<DistributionListMessageModel> getConversationPageNewer(
+        @NonNull String distributionListId,
+        @NonNull Integer boundId,
+        boolean inclusive,
+        int limit
+    ) {
+        return convertList(
+            queryConversationPageNewer(
+                DistributionListMessageModel.COLUMN_DISTRIBUTION_LIST_ID,
+                distributionListId,
+                boundId,
+                inclusive,
+                limit
+            )
+        );
     }
 
     public static class Creator implements DatabaseCreationProvider {

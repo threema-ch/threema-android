@@ -35,7 +35,7 @@ if (gradle.startParameter.taskRequests.toString().contains("Hms")) {
 /**
  * Only use the scheme "<major>.<minor>.<patch>" for the appVersion
  */
-val appVersion = "6.6.1"
+val appVersion = "6.7.0"
 
 /**
  * betaSuffix with leading dash (e.g. `-beta1`).
@@ -44,7 +44,7 @@ val appVersion = "6.6.1"
  */
 val betaSuffix = ""
 
-val defaultVersionCode = 1240
+val defaultVersionCode = 1259
 
 /**
  * Map with keystore paths (if found).
@@ -58,8 +58,9 @@ val keystores: Map<String, KeystoreConfig?> = mapOf(
 )
 
 android {
+    // TODO(#198): Avoid duplication
     // NOTE: When adjusting compileSdk, buildToolsVersion or ndkVersion, make sure to also adjust
-    //   `scripts/Dockerfile`, `commonAndroid/build.gradle.kts`, and the image in `.gitlab-ci.yml`
+    //   `scripts/Dockerfile`, `commonAndroid/build.gradle.kts`, `features/emoji`, and the image in `.gitlab-ci.yml`
     compileSdk = 37
     buildToolsVersion = "35.0.0"
     ndkVersion = "28.2.13676358"
@@ -649,12 +650,16 @@ android {
         release {
             isDebuggable = false
             isMinifyEnabled = true
-            isShrinkResources = false // Caused inconsistencies between local and CI builds
-            vcsInfo.include = false // For reproducible builds independent from git history
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-project.txt")
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-threema.txt",
+                "proguard-third-party.txt",
+            )
             ndk {
-                debugSymbolLevel = "FULL" // 'SYMBOL_TABLE'
+                debugSymbolLevel = "FULL"
             }
+            vcsInfo.include = false // For reproducible builds independent of git history
 
             if (keystores["release"] != null) {
                 val releaseSigningConfig = signingConfigs["release"]
@@ -686,7 +691,6 @@ android {
 
     packaging {
         jniLibs {
-            // replacement for extractNativeLibs in AndroidManifest
             useLegacyPackaging = true
         }
         resources {
@@ -826,6 +830,7 @@ dependencies {
     implementation(project(":domain"))
     implementation(project("::commonAndroid"))
     implementation(project(":common"))
+    implementation(project(":features:emoji"))
     lintChecks(project(":lint-rules"))
 
     // Dependency Injection
@@ -833,6 +838,7 @@ dependencies {
     implementation(libs.koin.androidCompat)
     implementation(libs.koin.annotations)
     implementation(libs.koin.compose)
+    implementation(libs.koin.workmanager)
     testImplementation(libs.koin.test)
     testImplementation(libs.koin.test.junit4)
 
@@ -870,6 +876,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.commonJava8)
     implementation(libs.androidx.lifecycle.extensions)
     implementation(libs.androidx.paging.runtime)
+    implementation(libs.androidx.paging.compose)
     implementation(libs.androidx.sharetarget)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.window)

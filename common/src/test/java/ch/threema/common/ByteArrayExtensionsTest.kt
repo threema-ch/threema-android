@@ -6,6 +6,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ByteArrayExtensionsTest {
@@ -21,6 +22,12 @@ class ByteArrayExtensionsTest {
             byteArrayOf(0x12, 0x34, 0x56, 0x78),
             bytes,
         )
+    }
+
+    @Test
+    fun `take unless empty`() {
+        assertContentEquals(byteArrayOf(0), byteArrayOf(0).takeUnlessEmpty())
+        assertNull(emptyByteArray().takeUnlessEmpty())
     }
 
     @Test

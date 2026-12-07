@@ -1,16 +1,20 @@
 package ch.threema.app.stores
 
+import ch.threema.app.di.EagerlyCreatedSessionAware
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.eventbus.events.ProfileEvent
 import ch.threema.base.ThreemaException
 import ch.threema.base.crypto.KeyPair
 import ch.threema.base.crypto.NaCl
 import ch.threema.base.utils.getThreemaLogger
+import ch.threema.common.DispatcherProvider
+import ch.threema.common.takeUnlessEmpty
 import ch.threema.domain.stores.IdentityStore
 import ch.threema.domain.types.Identity
 import ch.threema.domain.types.IdentityString
 import ch.threema.libthreema.CryptoException
 import java.util.Collections
+import kotlinx.coroutines.withContext
 
 private val logger = getThreemaLogger("IdentityStoreImpl")
 
@@ -21,23 +25,26 @@ constructor(
     private val preferenceStore: PreferenceStore,
     private val encryptedPreferenceStore: EncryptedPreferenceStore,
     private val globalEventBuses: GlobalEventBuses,
+    private val dispatcherProvider: DispatcherProvider,
     private val derivePublicKey: (privateKey: ByteArray) -> ByteArray = NaCl.Companion::derivePublicKey,
-) : IdentityStore {
+) : IdentityStore, EagerlyCreatedSessionAware {
 
     private var identityData: IdentityData? = null
     private var publicNickname: String? = null
 
     private val naClCache: MutableMap<KeyPair, NaCl> = Collections.synchronizedMap(HashMap())
 
-    init {
+    override suspend fun onSessionStarted() {
         val identity = identityProvider.getIdentity()
         if (identity != null) {
             val serverGroup = preferenceStore.getString(PreferenceStore.PREFS_SERVER_GROUP)
                 ?: error("No server group found")
             val publicKey = preferenceStore.getBytes(PreferenceStore.PREFS_PUBLIC_KEY)
                 ?: error("No public key found")
-            val privateKey = encryptedPreferenceStore.getBytes(EncryptedPreferenceStore.PREFS_PRIVATE_KEY)
-                ?.takeUnless { it.isEmpty() }
+            val privateKey = withContext(dispatcherProvider.io) {
+                encryptedPreferenceStore.getBytes(EncryptedPreferenceStore.PREFS_PRIVATE_KEY)
+            }
+                ?.takeUnlessEmpty()
             val publicNickname = preferenceStore.getString(PreferenceStore.PREFS_PUBLIC_NICKNAME)
 
             if (privateKey == null) {
@@ -52,6 +59,12 @@ constructor(
             )
             this.publicNickname = publicNickname
         }
+    }
+
+    override suspend fun onSessionEnded() {
+        identityData = null
+        publicNickname = null
+        naClCache.clear()
     }
 
     override fun encryptData(plaintext: ByteArray, nonce: ByteArray, receiverPublicKey: ByteArray) =

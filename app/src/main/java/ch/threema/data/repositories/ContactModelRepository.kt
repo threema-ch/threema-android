@@ -2,13 +2,14 @@ package ch.threema.data.repositories
 
 import android.database.sqlite.SQLiteException
 import ch.threema.app.BuildConfig
+import ch.threema.app.di.LazilyCreatedSessionAware
+import ch.threema.app.di.getOrNull
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.eventbus.GlobalEventFlows
 import ch.threema.app.eventbus.events.ContactEvent
 import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.services.ContactService
 import ch.threema.app.tasks.ReflectContactSyncCreateTask
-import ch.threema.base.SessionScoped
 import ch.threema.base.ThreemaException
 import ch.threema.base.crypto.NaCl
 import ch.threema.base.crypto.NonceFactory
@@ -17,6 +18,7 @@ import ch.threema.common.DispatcherProvider
 import ch.threema.data.IdentityProvider
 import ch.threema.data.ModelTypeCache
 import ch.threema.data.datatypes.AvailabilityStatus
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.datatypes.PredefinedContact
 import ch.threema.data.models.ContactModel
 import ch.threema.data.models.ContactModelData
@@ -38,11 +40,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("data.ContactModelRepository")
 
-@SessionScoped
 class ContactModelRepository(
     // Note: Synchronize access
     private val cache: ModelTypeCache<String, ContactModel>,
@@ -53,43 +53,54 @@ class ContactModelRepository(
     private val nonceFactory: NonceFactory,
     private val globalEventBuses: GlobalEventBuses,
     private val globalEventFlows: GlobalEventFlows,
-    dispatcherProvider: DispatcherProvider,
-) : KoinComponent {
-    private val coroutineScope = CoroutineScope(dispatcherProvider.worker)
-
-    /**
-     *  We have to make the bridge over to the old ContactService in order
-     *  to keep the new and old caches both correct.
-     *
-     *  TODO(ANDR-4361): Remove this
-     */
-    private val deprecatedContactService: ContactService by inject()
+    private val dispatcherProvider: DispatcherProvider,
+) : KoinComponent, LazilyCreatedSessionAware {
+    private var coroutineScope: CoroutineScope? = null
 
     private object ContactModelRepositoryToken : RepositoryToken
 
-    init {
-        coroutineScope.launch {
-            globalEventFlows.contacts
-                .filterIsInstance<ContactEvent.ContactUpdated>()
-                .collect { event ->
-                    synchronized(this@ContactModelRepository) {
-                        cache.get(event.identity.value)?.refreshFromDb(ContactModelRepositoryToken)
-                    }
+    override suspend fun onSessionStarted() {
+        monitorContactEvents()
+    }
+
+    override fun onCreatedDuringSession() {
+        monitorContactEvents()
+    }
+
+    private fun monitorContactEvents() {
+        coroutineScope?.cancel()
+        coroutineScope = CoroutineScope(dispatcherProvider.worker)
+            .apply {
+                launch {
+                    globalEventFlows.contacts
+                        .filterIsInstance<ContactEvent.ContactUpdated>()
+                        .collect { event ->
+                            synchronized(this@ContactModelRepository) {
+                                cache[event.identity.value]?.refreshFromDb(ContactModelRepositoryToken)
+                            }
+                        }
                 }
-        }
+            }
+    }
+
+    override suspend fun onSessionEnded() {
+        coroutineScope?.cancel()
+        coroutineScope = null
     }
 
     /**
      * Create a new contact from local. This also reflects the contact if MD is active.
      *
+     * @param reason the reason why the contact is being created. This is used for logging.
+     *
      * @throws ContactReflectException if reflecting the contact failed
      * @throws ContactStoreException if inserting the contact in the database failed
      */
-    suspend fun createFromLocal(contactModelData: ContactModelData): ContactModel {
+    suspend fun createFromLocal(contactModelData: ContactModelData, reason: ContactCreateReason): ContactModel {
         requireValidContact(contactModelData)
 
         val createContactLocally: suspend () -> ContactModel = {
-            persistNewContact(contactModelData)
+            persistNewContact(contactModelData, reason)
         }
 
         return if (multiDeviceManager.isMultiDeviceActive) {
@@ -114,17 +125,20 @@ class ContactModelRepository(
     /**
      * Create a new contact from remote. This also reflects the contact if MD is active.
      *
+     * @param reason the reason why the contact is being created. This is used for logging.
+     *
      * @throws ContactReflectException if reflecting the contact failed
      * @throws ContactStoreException if inserting the contact in the database failed
      */
     suspend fun createFromRemote(
         contactModelData: ContactModelData,
+        reason: ContactCreateReason,
         handle: ActiveTaskCodec,
     ): ContactModel {
         requireValidContact(contactModelData)
 
         val createContactLocally: suspend () -> ContactModel = {
-            persistNewContact(contactModelData)
+            persistNewContact(contactModelData, reason)
         }
 
         return if (multiDeviceManager.isMultiDeviceActive) {
@@ -147,33 +161,40 @@ class ContactModelRepository(
     /**
      * Create a new group contact. Note that this does *not* reflect the changes.
      *
+     * @param reason the reason why the contact is being created. This is used for logging.
+     *
      * @throws InvalidContactException if the provided contact data is invalid
      * @throws UnexpectedContactException if the provided contact has [AcquaintanceLevel.DIRECT]
      * @throws ContactStoreException if inserting the contact into the database failed
      */
-    fun persistGroupContactFromRemote(contactModelData: ContactModelData) {
+    fun persistGroupContactFromRemote(contactModelData: ContactModelData, reason: ContactCreateReason) {
         if (contactModelData.acquaintanceLevel == AcquaintanceLevel.DIRECT) {
             throw UnexpectedContactException("A contact with acquaintance level group was expected")
         }
-        persistNewContact(contactModelData)
+        persistNewContact(contactModelData, reason)
     }
 
     /**
      * Create a new contact from sync.
      *
-     * @throws ContactStoreException if the contact could not be stored in the database
-     */
-    @Throws(ContactStoreException::class)
-    fun createFromSync(contactModelData: ContactModelData): ContactModel =
-        persistNewContact(contactModelData)
-
-    /**
-     * Persist a new contact. Note that this does not reflect the contact and should therefore be used with care.
+     * @param reason the reason why the contact is being created. This is used for logging.
      *
      * @throws ContactStoreException if the contact could not be stored in the database
      */
     @Throws(ContactStoreException::class)
-    fun persistNewContact(contactModelData: ContactModelData): ContactModel {
+    fun createFromSync(contactModelData: ContactModelData, reason: ContactCreateReason): ContactModel =
+        persistNewContact(contactModelData, reason)
+
+    /**
+     * Persist a new contact. Note that this does not reflect the contact and should therefore be used with care.
+     *
+     * @param reason the reason why the contact is being created. This is used for logging.
+     *
+     * @throws ContactStoreException if the contact could not be stored in the database
+     */
+    @Throws(ContactStoreException::class)
+    fun persistNewContact(contactModelData: ContactModelData, reason: ContactCreateReason): ContactModel {
+        logger.info("Creating new contact {} (reason: {})", contactModelData.identity, reason)
         val contactModel = synchronized(this) {
             try {
                 databaseBackend.createContact(ContactModelDataFactory.toDbType(contactModelData))
@@ -200,12 +221,15 @@ class ContactModelRepository(
      *
      * Note that contacts are written in a transaction to the database meaning if one contact fails to be added, none of them will be added.
      *
+     * @param reason the reason why the contacts are being created. This is used for logging.
+     *
      * @throws ContactStoreException if the contacts could not be stored in the database
      */
     @Throws(ContactStoreException::class)
-    fun persistNewContacts(contactModelData: Set<ContactModelData>) {
+    fun persistNewContacts(contactModelData: Set<ContactModelData>, reason: ContactCreateReason) {
         val identities = contactModelData
             .map(ContactModelData::identity)
+        logger.info("Creating {} new contacts (reason: {}): {}", contactModelData.size, reason, identities.joinToString())
         synchronized(this) {
             try {
                 databaseBackend.createContact(*contactModelData.map(ContactModelDataFactory::toDbType).toTypedArray())
@@ -404,7 +428,13 @@ class ContactModelRepository(
 
             // Invalidate cache for changed contacts
             cache.remove(effectivelyChangedContacts)
-            effectivelyChangedContacts.forEach(deprecatedContactService::invalidateCache)
+            // We have to make the bridge over to the old ContactService in order
+            //  to keep the new and old caches both correct.
+            //
+            //  TODO(ANDR-4361): Remove this
+            getOrNull<ContactService>()?.let { contactService ->
+                effectivelyChangedContacts.forEach(contactService::invalidateCache)
+            }
 
             return@synchronized effectivelyChangedContacts
         }
@@ -423,10 +453,6 @@ class ContactModelRepository(
         identityProvider = identityProvider,
         globalEventBuses = globalEventBuses,
     )
-
-    fun destroy() {
-        coroutineScope.cancel()
-    }
 }
 
 /**

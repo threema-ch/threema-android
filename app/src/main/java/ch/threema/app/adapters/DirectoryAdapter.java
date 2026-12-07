@@ -158,11 +158,14 @@ public class DirectoryAdapter extends PagedListAdapter<WorkDirectoryContact, Rec
         if (!workDirectoryContact.categoryIds.isEmpty()) {
             int count = 0;
             for (String categoryId : workDirectoryContact.categoryIds) {
-                if (count != 0) {
-                    categoriesBuilder.append(", ");
+                String categoryName = categoryMap.get(categoryId);
+                if (categoryName != null) {
+                    if (count != 0) {
+                        categoriesBuilder.append(", ");
+                    }
+                    categoriesBuilder.append(categoryName);
+                    count++;
                 }
-                categoriesBuilder.append(categoryMap.get(categoryId));
-                count++;
             }
         }
         directoryHolder.categoriesView.setText(categoriesBuilder.toString());

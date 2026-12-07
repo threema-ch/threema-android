@@ -5,7 +5,6 @@ import androidx.annotation.WorkerThread
 import ch.threema.app.voip.CallAudioManager
 import ch.threema.app.voip.groupcall.sfu.CallId
 import ch.threema.app.voip.groupcall.sfu.GroupCallController
-import ch.threema.base.SessionScoped
 import ch.threema.data.datatypes.LocalGroupId
 import ch.threema.data.models.GroupModel
 import ch.threema.domain.protocol.csp.messages.groupcall.GroupCallControlMessage
@@ -14,7 +13,6 @@ import ch.threema.domain.types.IdentityString
 import ch.threema.storage.models.group.GroupModelOld
 import kotlinx.coroutines.flow.Flow
 
-@SessionScoped
 interface GroupCallManager {
     /**
      * Handle a group call control message to update the known group calls. Should perform the group

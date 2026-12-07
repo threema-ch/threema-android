@@ -8,7 +8,7 @@ import androidx.annotation.DrawableRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ch.threema.app.R
-import ch.threema.app.managers.ServiceManager
+import ch.threema.app.di.ServiceManagerProvider
 import ch.threema.app.multidevice.unlinking.DropDeviceResult
 import ch.threema.app.multidevice.unlinking.DropDevicesIntent
 import ch.threema.app.stores.PreferenceStore
@@ -20,6 +20,7 @@ import ch.threema.common.combineStates
 import ch.threema.domain.protocol.connection.data.D2dMessage
 import ch.threema.domain.protocol.connection.data.DeviceId
 import ch.threema.domain.taskmanager.NetworkException
+import ch.threema.domain.taskmanager.TaskManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,7 +35,8 @@ import kotlinx.coroutines.launch
 private val logger = getThreemaLogger("LinkedDevicesViewModel")
 
 class LinkedDevicesViewModel(
-    private val serviceManager: ServiceManager,
+    private val taskManager: TaskManager,
+    private val serviceManagerProvider: ServiceManagerProvider,
     private val mdManager: MultiDeviceManager,
     private val taskCreator: TaskCreator,
     private val preferenceStore: PreferenceStore,
@@ -142,13 +144,13 @@ class LinkedDevicesViewModel(
             }
 
             val dropDeviceResult = try {
-                serviceManager.taskManager.schedule(
+                taskManager.schedule(
                     DropDevicesStepsTask(
                         intent = DropDevicesIntent.DropDevices(
                             deviceIdsToDrop = setOf(deviceId),
                             thisDeviceId = thisDeviceId,
                         ),
-                        serviceManager = serviceManager,
+                        serviceManager = serviceManagerProvider.require(),
                     ),
                 ).await()
             } catch (e: NetworkException) {

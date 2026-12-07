@@ -481,6 +481,7 @@
     <string name="prefs_title_remove_wallpapers">Minden háttérkép eltávolítása</string>
     <string name="really_remove_wallpapers">Biztos, hogy az összes háttérképet el akarja távolítani?</string>
     <string name="wallpapers_removed">Háttérképek eltávolítva</string>
+    <!-- Confirmation dialog text shown before removing duplicate contact names. %1$s is a placeholder for the contact name that will be removed, %2$d is a placeholder for the number of contacts that share that name. -->
     <string name="invalid_backup">A biztonsági másolat adatai érvénytelenek. Visszaállítás nem lehetséges.</string>
     <string name="revocation_explain">Az itt megadott jelszóval visszavonhatja ID-jét a
 		https://myid.threema.ch/revoke címen, ha elveszítette vagy ellopták.</string>
@@ -585,6 +586,7 @@
     <string name="confirm_your_pin">PIN-kód megerősítése</string>
     <string name="too_many_incorrect_attempts">Túl sok hibás próbálkozás. Kérjük, próbálja meg újra %s másodperc múlva.</string>
     <string name="no_lockscreen_set">Nincs beállítva a rendszer kijelzőjének zárolása.</string>
+    <!-- Error message shown in toast when the user tries to access a screen that requires biometric authentication, but no biometrics are available -->
     <string name="on">be</string>
     <string name="off">ki</string>
     <string name="new_wizard_select_country">Válasszon országot</string>
@@ -1256,6 +1258,8 @@ Ha új eszközre vált, kérjük, távolítsa el vagy deaktiválja a %s-t a rég
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <!-- Title of warning message that informs the user that the version of Android they are using will soon no longer be supported. -->
     <!-- Details of warning message that informs the user that the version of Android they are using will soon no longer be supported. ${app_name} is a placeholder that should be kept as-is and not translated. -->
+    <!-- Title of warning message that informs the user that their app is no longer supported. -->
+    <!-- Details of warning message that informs the user that their app is no longer supported. ${company_name}, ${app_name} and ${app_name_short} are placeholders that need to be kept as-is and not translated. -->
     <!-- Label on button to dismiss/hide a warning -->
     <!-- ${company_name} is a placeholder for the name of the company that operates the app, e.g. "Threema". It must be left as-is and not translated. -->
     <!-- ${company_name} is a placeholder for the name of the company that operates the app, e.g. "Threema". It must be left as-is and not translated. -->

@@ -4,7 +4,6 @@ import ch.threema.app.androidcontactsync.types.EmailAddress
 import ch.threema.app.androidcontactsync.types.PhoneNumber
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.LocaleService
-import ch.threema.app.stores.MatchTokenStore
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.domain.protocol.api.APIConnector
 import ch.threema.domain.stores.IdentityStore
@@ -53,7 +52,7 @@ class IdentityLookupClient(
             localeService.countryIsoCode,
             false,
             identityStore,
-            MatchTokenStore(preferenceService),
+            IdentityMatchTokenStoreImpl(preferenceService),
         ).forEach { (identityString, result) ->
             val identity = Identity(identityString)
 

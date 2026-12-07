@@ -53,7 +53,8 @@ They will eventually be moved into one of the regular strings XML files.
     <string name="local_data_backup_start_backup_button" translatable="false">Start backup</string>
     <string name="local_data_backup_password_info_banner" translatable="false">Important: This password cannot be recovered if lost. Store it securely in a password manager or write it down and keep it somewhere safe.</string>
     <string name="local_data_backup_always_included_label" translatable="false">Always included</string>
-    <string name="local_data_backup_encryption_with_label" translatable="false">Encrypting with</string>
+    <!-- Label on button that lets the user share the latest backup file with another app -->
+    <string name="local_data_backup_share_backup" translatable="false">Share backup</string>
     <string name="local_data_backup_recovery_key" translatable="false">Recovery Key</string>
     <string name="local_data_backup_save_to_label" translatable="false">Save to</string>
     <string name="local_data_backup_target_folder" translatable="false">Target folder</string>
@@ -84,14 +85,28 @@ They will eventually be moved into one of the regular strings XML files.
     <string name="local_data_backup_abort_dialog_message" translatable="false">Abort the backup?</string>
     <string name="local_data_backup_new_password_dialog_confirm_button" translatable="false">Create</string>
     <string name="local_data_backup_new_password_dialog_title" translatable="false">Create new recovery key?</string>
-    <string name="local_data_backup_new_password_dialog_message" translatable="false">This creates a new key. Future backups will use the new key. Your current key will no longer be shown in the app. Save it now to restore older backups created with this key.</string>
+    <string name="local_data_backup_new_password_dialog_message" translatable="false">This creates a new key and a new backup. Future backups will use the new key. Your current key will no longer be shown in the app. Save it now to restore older backups created with this key.</string>
     <!-- A short and generic error message, usually shown in a toast when the user tries to perform an operation that is not supported by the device -->
     <string name="feature_not_supported" translatable="false">Not supported on this device</string>
+    <string name="local_data_backup_share_error_file_not_found" translatable="false">The backup file could not be found at the expected location. It might have been moved, renamed or deleted.</string>
 
     <!-- TODO(ANDR-4847) / Restore: Finalize Texts -->
-    <string name="local_data_backup_restore_canceled" translatable="false">Backup restoration was canceled</string>
     <string name="local_data_backup_restore_decryption_failed" translatable="false">Backup file could not be read. Was the correct password used?</string>
-    <!-- TODO(ANDR-4847): This should probably be a bit more fine-grained based on exception type -->
-    <string name="local_data_backup_restore_unexpected_exception" translatable="false">Unexpected error</string>
     <string name="local_data_backup_backup_failed_message" translatable="false">Your backup could not be completed. No data was lost. Please try again or contact support.</string>
+    <string name="local_data_backup_restore_enter_your_recovery_key_title" translatable="false">Enter your recovery key</string>
+    <string name="local_data_backup_restore_enter_your_recovery_key_subtitle" translatable="false">Enter the recovery key that was provided when you created this backup. This key is required to restore your backup.</string>
+    <string name="local_data_backup_restore_restoring_backup_title" translatable="false">Restoring Backup</string>
+    <string name="local_data_backup_restore_restoring_backup_subtitle" translatable="false">This may take a few minutes depending on your backup size.</string>
+    <string name="local_data_backup_restore_restoring_complete_title" translatable="false">Restoring complete</string>
+    <string name="local_data_backup_restore_restoring_complete_subtitle" translatable="false">Your backup was successfully restored. You can access your chats next.</string>
+    <string name="local_data_backup_restore_restoring_failed_title" translatable="false">Restoring failed</string>
+    <string name="local_data_backup_restore_restoring_failed_subtitle" translatable="false">We couldn\'t restore your backup. This may be due to a corrupted file or insufficient storage space.</string>
+    <string name="local_data_backup_restore_abort_dialog_message" translatable="false">Abort the restoring of the backup?</string>
+    <string name="local_data_backup_restore_recovery_key_label" translatable="false">Recovery key</string>
+    <!-- Info message displayed to the user while a backup is being restored -->
+    <string name="local_data_backup_restore_do_not_close_app_info" translatable="false">Do not lock your screen or force-close the app.</string>
+    <string name="local_data_backup_restore_preparing_status" translatable="false">Preparing restore</string>
+    <string name="local_data_backup_restore_chats_status" translatable="false">Restoring your chats</string>
+    <string name="local_data_backup_restore_media_files_status" translatable="false">Restoring your media files</string>
+    <string name="local_data_backup_restore_finalizing_backup_status" translatable="false">Finalizing restore</string>
 </resources>

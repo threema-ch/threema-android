@@ -1,6 +1,8 @@
 package ch.threema.app.emojis
 
 import ch.threema.app.emojis.search.Emoji
+import ch.threema.feature.emoji.EmojiInfo
+import ch.threema.testhelpers.testDispatcherProvider
 import io.mockk.every
 import io.mockk.mockk
 import kotlin.test.Test
@@ -31,7 +33,8 @@ class EmojiServiceTest {
                     ),
                 )
             },
-            recentEmojis = mockk(),
+            recentEmojiStore = mockk(),
+            dispatcherProvider = testDispatcherProvider(),
         )
 
         val results = emojiService.search("test")
@@ -65,7 +68,8 @@ class EmojiServiceTest {
             searchIndex = mockk {
                 every { search(any(), any()) } returns emptyList()
             },
-            recentEmojis = mockk(),
+            recentEmojiStore = mockk(),
+            dispatcherProvider = testDispatcherProvider(),
         )
 
         val results = emojiService.search("\uD83E\uDD96")

@@ -34,7 +34,7 @@ private val logger = getThreemaLogger("ReflectUserProfilePictureSyncTask")
  * approach is its simplicity and the fact that this task can be scheduled and run without causing
  * any damage.
  */
-class ReflectUserProfilePictureSyncTask() : ActiveTask<Unit>, PersistableTask, KoinComponent {
+class ReflectUserProfilePictureSyncTask : ActiveTask<Unit>, PersistableTask, KoinComponent {
     private val multiDeviceManager: MultiDeviceManager by inject()
     private val nonceFactory: NonceFactory by inject()
     private val userService: UserService by inject()

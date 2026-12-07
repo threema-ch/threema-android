@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.view.Menu;
@@ -24,7 +25,6 @@ import org.koin.android.compat.ViewModelCompat;
 import org.koin.java.KoinJavaComponent;
 import org.slf4j.Logger;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -44,6 +44,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.app.ActivityOptionsCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LiveData;
@@ -55,7 +56,7 @@ import ch.threema.app.AppConstants;
 import ch.threema.app.R;
 import ch.threema.app.adapters.GroupDetailAdapter;
 import ch.threema.app.contactdetails.ContactDetailActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.GenericAlertDialog;
 import ch.threema.app.dialogs.SelectorDialog;
 import ch.threema.app.dialogs.SimpleStringAlertDialog;
@@ -107,7 +108,6 @@ import ch.threema.storage.models.group.GroupModelOld;
 import kotlin.Unit;
 import kotlinx.coroutines.Deferred;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.app.groupflows.GroupFlowResultKt.GROUP_FLOWS_LOADING_DIALOG_TIMEOUT_SECONDS;
 import static ch.threema.common.JavaCompat.areEqual;
@@ -118,6 +118,9 @@ public class GroupDetailActivity extends GroupEditActivity implements SelectorDi
     GroupDetailAdapter.OnGroupDetailsClickListener,
     BackPressHandler {
     private static final Logger logger = getThreemaLogger("GroupDetailActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     @NonNull
     public static Intent createIntent(@NonNull Context context, long groupDatabaseId) {
@@ -145,7 +148,7 @@ public class GroupDetailActivity extends GroupEditActivity implements SelectorDi
     private static final int SELECTOR_OPTION_REMOVE = 3;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
     @NonNull
     private final GlobalEventFlows globalEventFlows = KoinJavaComponent.get(GlobalEventFlows.class);
 
@@ -180,15 +183,15 @@ public class GroupDetailActivity extends GroupEditActivity implements SelectorDi
 
     private final AvatarEditView.AvatarEditListener avatarEditViewListener = new AvatarEditView.AvatarEditListener() {
         @Override
-        public void onAvatarSet(File avatarFile1) {
-            groupDetailViewModel.setAvatarFile(avatarFile1);
+        public void onAvatarSet(Uri avatarUri) {
+            groupDetailViewModel.setAvatarUri(avatarUri);
             groupDetailViewModel.setAvatarRemoved(false);
             updateFloatingActionButtonAndMenu();
         }
 
         @Override
         public void onAvatarRemoved() {
-            groupDetailViewModel.setAvatarFile(null);
+            groupDetailViewModel.setAvatarUri(null);
             groupDetailViewModel.setAvatarRemoved(true);
             avatarEditView.setDefaultGroupAvatar();
             updateFloatingActionButtonAndMenu();
@@ -215,22 +218,12 @@ public class GroupDetailActivity extends GroupEditActivity implements SelectorDi
     };
 
     @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        if (!isSessionScopeReady()) {
-            finish();
-            return;
-        }
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
+        setContentView(R.layout.activity_group_detail);
 
         this.myIdentity = dependencies.getUserService().getIdentity();
 
         final ActionBar actionBar = getSupportActionBar();
-        if (actionBar == null) {
-            finish();
-            return;
-        }
 
         final @NonNull CollapsingToolbarLayout collapsingToolbar = findViewById(R.id.collapsing_toolbar);
         this.groupNameEditText = findViewById(R.id.group_title);
@@ -314,8 +307,8 @@ public class GroupDetailActivity extends GroupEditActivity implements SelectorDi
         if (groupDetailViewModel.isAvatarRemoved()) {
             this.avatarEditView.setDefaultGroupAvatar();
         } else {
-            if (groupDetailViewModel.getAvatarFile() != null) {
-                this.avatarEditView.setAvatarFile(groupDetailViewModel.getAvatarFile());
+            if (groupDetailViewModel.getAvatarUri() != null) {
+                this.avatarEditView.setAvatarUri(groupDetailViewModel.getAvatarUri());
             } else {
                 this.avatarEditView.loadAvatarForGroupModel(groupModel);
             }
@@ -396,6 +389,7 @@ public class GroupDetailActivity extends GroupEditActivity implements SelectorDi
 
         if (toolbar.getNavigationIcon() != null) {
             toolbar.getNavigationIcon().setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+            WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(false);
         }
 
         ListenerManager.contactSettingsListeners.add(this.contactSettingsListener);
@@ -405,6 +399,7 @@ public class GroupDetailActivity extends GroupEditActivity implements SelectorDi
 
     @Override
     public void handleDeviceInsets() {
+        super.handleDeviceInsets();
         // As the CollapsingToolbarLayout will consume the window insets internally, we have to apply the window insets to every our child views
         // with one inset listener from the root layout
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main_content), (view, windowInsets) -> {
@@ -498,11 +493,6 @@ public class GroupDetailActivity extends GroupEditActivity implements SelectorDi
         }
     }
 
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_group_detail;
-    }
-
     private void setTitle() {
         this.groupNameEditText.setText(groupDetailViewModel.getGroupName());
     }
@@ -513,7 +503,7 @@ public class GroupDetailActivity extends GroupEditActivity implements SelectorDi
             intent.putExtra(AppConstants.INTENT_DATA_CONTACT, identity);
             intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
             ActivityOptionsCompat options = ActivityOptionsCompat.makeScaleUpAnimation(view, 0, 0, view.getWidth(), view.getHeight());
-            ActivityCompat.startActivityForResult(this, intent, ThreemaActivity.ACTIVITY_ID_CONTACT_DETAIL, options.toBundle());
+            ActivityCompat.startActivityForResult(this, intent, RequestCodes.ACTIVITY_ID_CONTACT_DETAIL, options.toBundle());
         }
     }
 
@@ -1000,7 +990,7 @@ public class GroupDetailActivity extends GroupEditActivity implements SelectorDi
             }
         }
         IntentDataUtil.append(contactModels, intent);
-        startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_GROUP_ADD);
+        startActivityForResult(intent, RequestCodes.ACTIVITY_ID_GROUP_ADD);
     }
 
     private void syncGroup() {
@@ -1172,7 +1162,7 @@ public class GroupDetailActivity extends GroupEditActivity implements SelectorDi
             return ProfilePictureChange.NoChange.INSTANCE;
         }
 
-        CheckedProfilePicture profilePicture = CheckedProfilePicture.getOrConvertFromFile(groupDetailViewModel.getAvatarFile());
+        CheckedProfilePicture profilePicture = CheckedProfilePicture.getOrConvertFromUri(this, groupDetailViewModel.getAvatarUri());
         byte[] newAvatarBytes = profilePicture != null ? profilePicture.getBytes() : null;
 
         byte[] oldAvatarBytes;
@@ -1213,7 +1203,7 @@ public class GroupDetailActivity extends GroupEditActivity implements SelectorDi
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (resultCode == Activity.RESULT_OK) {
-            if (requestCode == ThreemaActivity.ACTIVITY_ID_GROUP_ADD) {
+            if (requestCode == RequestCodes.ACTIVITY_ID_GROUP_ADD) {
                 // some users were added
                 var newContactIdentities = IntentDataUtil.getContactIdentities(data);
                 if (newContactIdentities != null) {
@@ -1228,7 +1218,7 @@ public class GroupDetailActivity extends GroupEditActivity implements SelectorDi
             }
         }
 
-        if (requestCode == ThreemaActivity.ACTIVITY_ID_CONTACT_DETAIL) {
+        if (requestCode == RequestCodes.ACTIVITY_ID_CONTACT_DETAIL) {
             // contacts may have been edited
             sortGroupMembers();
         }

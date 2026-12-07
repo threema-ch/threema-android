@@ -1,46 +1,65 @@
 package ch.threema.app.routines
 
+import androidx.annotation.AnyThread
+import androidx.annotation.WorkerThread
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.eventbus.events.MessageEvent
-import ch.threema.app.managers.ServiceManager
-import ch.threema.app.messagereceiver.MessageReceiver
 import ch.threema.app.services.ConversationService
 import ch.threema.app.services.MessageService
 import ch.threema.app.services.notification.NotificationService
 import ch.threema.app.utils.MessageUtil
 import ch.threema.base.ThreemaException
 import ch.threema.base.utils.getThreemaLogger
+import ch.threema.common.DispatcherProvider
 import ch.threema.data.datatypes.ConversationId
 import ch.threema.data.repositories.EmojiReactionsRepository
 import ch.threema.storage.models.MessageModel
-import ch.threema.storage.models.getConversationId
+import ch.threema.storage.models.requireConversationId
+import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("MarkAsReadRoutine")
 
-class MarkAsReadRoutine @JvmOverloads constructor(
-    private val conversationService: ConversationService? = ServiceManager.get()?.conversationService,
+/**
+ * Marks all the messages as read, as well as the corresponding conversation, by resetting its unread counter
+ * and removing the 'unread' tag. Additionally, all unread emoji reactions of the conversation are marked as read.
+ * If there are notifications for these messages, they are dismissed.
+ */
+class MarkAsReadRoutine(
+    private val conversationService: ConversationService,
     private val messageService: MessageService,
     private val notificationService: NotificationService,
 ) : KoinComponent {
     private val globalEventBuses: GlobalEventBuses by inject()
     private val emojiReactionsRepository: EmojiReactionsRepository by inject()
+    private val dispatcherProvider: DispatcherProvider by inject()
 
-    /**
-     * Marks all the [messages] as read, as well as the corresponding conversation, by resetting its unread counter
-     * and removing the 'unread' tag. Additionally, all unread emoji reactions of the conversation are marked as read.
-     * If there are notifications for these messages, they are dismissed.
-     */
-    fun run(
-        messages: List<MessageModel>?,
-        messageReceiver: MessageReceiver<*>? = null,
+    suspend fun run(message: MessageModel, conversationId: ConversationId) =
+        withContext(dispatcherProvider.io) {
+            runSynchronously(
+                message = message,
+                conversationId = conversationId,
+            )
+        }
+
+    @WorkerThread
+    fun runSynchronously(message: MessageModel, conversationId: ConversationId) =
+        runSynchronously(
+            messages = listOf(message),
+            conversationId = conversationId,
+        )
+
+    @WorkerThread
+    fun runSynchronously(
+        messages: List<MessageModel>,
+        conversationId: ConversationId,
     ): Boolean {
-        logger.debug("MarkAsReadRoutine.run()")
+        logger.debug("Running routine")
         var success = true
-        val modifiedMessageModels = mutableListOf<MessageModel>()
 
-        if (!messages.isNullOrEmpty()) {
+        val modifiedMessageModels = mutableListOf<MessageModel>()
+        if (messages.isNotEmpty()) {
             // It is possible that the list gets modified while we're iterating. In that case,
             // we repeat the operation on exception (to avoid the overhead of copying the whole
             // list before we start).
@@ -61,37 +80,21 @@ class MarkAsReadRoutine @JvmOverloads constructor(
             }
         }
 
-        if (messageReceiver != null) {
-            conversationService?.markConversationAsRead(messageReceiver)
-        } else {
-            messages?.firstOrNull()?.let { message ->
-                conversationService?.markConversationAsRead(message)
-            }
-        }
+        conversationService.markConversationAsRead(conversationId)
 
-        markConversationReactionsAsRead(messages, messageReceiver)
-
-        if (modifiedMessageModels.isNotEmpty()) {
-            globalEventBuses.messages.emit(MessageEvent.MessagesUpdated(modifiedMessageModels))
-            val conversationIds = modifiedMessageModels.map(MessageModel::getConversationId).toSet()
-            notificationService.cancelAllConversationNotifications(conversationIds)
-        }
-
-        return success
-    }
-
-    private fun markConversationReactionsAsRead(
-        messages: List<MessageModel>?,
-        messageReceiver: MessageReceiver<*>?,
-    ) {
-        val conversationId: ConversationId = messageReceiver?.conversationId
-            ?: messages?.firstOrNull()?.getConversationId()
-            ?: return
         try {
             emojiReactionsRepository.markConversationReactionsAsRead(conversationId)
         } catch (e: Exception) {
             logger.error("Failed to mark reactions of conversation {} as read", conversationId, e)
         }
+
+        if (modifiedMessageModels.isNotEmpty()) {
+            globalEventBuses.messages.emit(MessageEvent.MessagesUpdated(modifiedMessageModels))
+            val conversationIds = modifiedMessageModels.map(MessageModel::requireConversationId).toSet()
+            notificationService.cancelAllConversationNotifications(conversationIds)
+        }
+
+        return success
     }
 
     private fun repeatOnException(maxTries: Int = 10, block: () -> Unit) {
@@ -105,14 +108,16 @@ class MarkAsReadRoutine @JvmOverloads constructor(
         }
     }
 
+    @AnyThread
     @JvmOverloads
+    @Deprecated("Use suspend function")
     fun runAsync(
-        messages: List<MessageModel>?,
-        messageReceiver: MessageReceiver<*>? = null,
+        messages: List<MessageModel>,
+        conversationId: ConversationId,
         onSuccess: () -> Unit = {},
     ) {
         Thread {
-            val success = run(messages, messageReceiver)
+            val success = runSynchronously(messages, conversationId)
             if (success) {
                 onSuccess()
             }

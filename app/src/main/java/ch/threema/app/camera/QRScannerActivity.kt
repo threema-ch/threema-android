@@ -62,6 +62,9 @@ class QRScannerActivity : ThreemaActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
 
         cameraExecutor = Executors.newSingleThreadExecutor()
 

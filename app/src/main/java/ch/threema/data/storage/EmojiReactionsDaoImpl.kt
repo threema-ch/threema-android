@@ -1,9 +1,12 @@
 package ch.threema.data.storage
 
 import android.database.Cursor
-import androidx.core.database.getLongOrNull
+import ch.threema.android.buildContentValues
+import ch.threema.android.getInstant
+import ch.threema.android.getInstantOrNull
 import ch.threema.android.iterate
 import ch.threema.android.map
+import ch.threema.android.runTransaction
 import ch.threema.app.utils.ThrowingConsumer
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DatabaseHelpers.convertToSelectionArgs
@@ -12,7 +15,6 @@ import ch.threema.data.datatypes.ContactConversationId
 import ch.threema.data.datatypes.GroupConversationId
 import ch.threema.data.repositories.EmojiReactionEntryCreateException
 import ch.threema.storage.DatabaseProvider
-import ch.threema.storage.buildContentValues
 import ch.threema.storage.factories.ContactEmojiReactionModelFactory
 import ch.threema.storage.factories.GroupEmojiReactionModelFactory
 import ch.threema.storage.models.ContactMessageModel
@@ -21,7 +23,6 @@ import ch.threema.storage.models.GroupMessageModel
 import ch.threema.storage.models.MessageModel
 import ch.threema.storage.models.group.GroupModelOld
 import ch.threema.storage.runQuery
-import ch.threema.storage.runTransaction
 import ch.threema.storage.runUpdate
 import java.time.Instant
 import net.zetetic.database.sqlcipher.SQLiteDatabase
@@ -295,35 +296,20 @@ class EmojiReactionsDaoImpl(
 
     private fun convert(cursor: Cursor): DbEmojiReaction {
         val messageId = cursor.getInt(
-            getColumnIndexOrThrow(
-                cursor,
-                DbEmojiReaction.COLUMN_MESSAGE_ID,
-            ),
+            cursor.getColumnIndexOrThrow(DbEmojiReaction.COLUMN_MESSAGE_ID),
         )
         val senderIdentity = cursor.getString(
-            getColumnIndexOrThrow(
-                cursor,
-                DbEmojiReaction.COLUMN_SENDER_IDENTITY,
-            ),
+            cursor.getColumnIndexOrThrow(DbEmojiReaction.COLUMN_SENDER_IDENTITY),
         )
         val emojiSequence = cursor.getString(
-            getColumnIndexOrThrow(
-                cursor,
-                DbEmojiReaction.COLUMN_EMOJI_SEQUENCE,
-            ),
+            cursor.getColumnIndexOrThrow(DbEmojiReaction.COLUMN_EMOJI_SEQUENCE),
         )
         val reactedAt = cursor.getInstant(
-            getColumnIndexOrThrow(
-                cursor,
-                DbEmojiReaction.COLUMN_REACTED_AT,
-            ),
+            cursor.getColumnIndexOrThrow(DbEmojiReaction.COLUMN_REACTED_AT),
         )
-        val readAt = cursor.getLongOrNull(
-            getColumnIndexOrThrow(
-                cursor,
-                DbEmojiReaction.COLUMN_READ_AT,
-            ),
-        )?.let(Instant::ofEpochMilli)
+        val readAt = cursor.getInstantOrNull(
+            cursor.getColumnIndexOrThrow(DbEmojiReaction.COLUMN_READ_AT),
+        )
 
         return DbEmojiReaction(
             messageId = messageId,

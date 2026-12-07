@@ -28,11 +28,10 @@ import ch.threema.app.webclient.manager.WebClientServiceManager;
 import ch.threema.app.webclient.services.instance.DisconnectContext;
 import ch.threema.app.webclient.services.instance.SessionInstanceService;
 import ch.threema.base.ThreemaException;
+import ch.threema.localcrypto.MasterKeyManager;
 
 import static ch.threema.android.ToastKt.showToast;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
-
-import static ch.threema.app.di.DIJavaCompat.getMasterKeyManager;
 
 @WorkerThread
 public class SessionWakeUpServiceImpl implements SessionWakeUpService {
@@ -86,11 +85,11 @@ public class SessionWakeUpServiceImpl implements SessionWakeUpService {
      * Otherwise, it raises ThreemaException.
      */
     @NonNull
-    private SessionService getSessionService() throws ThreemaException {
+    private WebClientSessionService getWebClientSessionService() throws ThreemaException {
         if (!isAvailable()) {
             throw new ThreemaException("Service manager unavailable");
         }
-        return ServiceManager.require().getWebClientServiceManager().getSessionService();
+        return ServiceManager.require().getWebClientServiceManager().getWebClientSessionService();
     }
 
     @Override
@@ -123,7 +122,8 @@ public class SessionWakeUpServiceImpl implements SessionWakeUpService {
         final WebClientServiceManager manager = serviceManager.getWebClientServiceManager();
 
         // Handle locked master key
-        if (getMasterKeyManager().isLocked()) {
+        MasterKeyManager masterKeyManager = KoinJavaComponent.get(MasterKeyManager.class);
+        if (masterKeyManager.isLocked()) {
             logger.warn("Master key is locked, scheduling wakeup");
             manager.getHandler().post(new Runnable() {
                 @Override
@@ -211,9 +211,9 @@ public class SessionWakeUpServiceImpl implements SessionWakeUpService {
 
     private StartResult start(@NonNull final String publicKeySha256String, @Nullable final String affiliationId) {
         // Get session service
-        final SessionService service;
+        final WebClientSessionService service;
         try {
-            service = this.getSessionService();
+            service = this.getWebClientSessionService();
         } catch (ThreemaException error) {
             logger.debug("Service unavailable: {}", error.getMessage());
             return StartResult.SERVICE_NOT_AVAILABLE;
@@ -315,15 +315,16 @@ public class SessionWakeUpServiceImpl implements SessionWakeUpService {
             }
 
             // Try a wakeup
-            if (getMasterKeyManager().isLocked()) {
+            MasterKeyManager masterKeyManager = KoinJavaComponent.get(MasterKeyManager.class);
+            if (masterKeyManager.isLocked()) {
                 logger.error("Cannot wake up {}, master key is locked", pending.publicKeySha256String);
                 failed.add(pending);
                 continue;
             }
             try {
                 // Get session service
-                final SessionService sessionService = this.getSessionService();
-                if (!sessionService.isEnabled()) {
+                final WebClientSessionService webClientSessionService = this.getWebClientSessionService();
+                if (!webClientSessionService.isEnabled()) {
                     logger.error("Cannot wake up {}, session service is disabled", pending.publicKeySha256String);
                     failed.add(pending);
                     continue;
@@ -331,7 +332,7 @@ public class SessionWakeUpServiceImpl implements SessionWakeUpService {
 
                 // Get session instance
                 final SessionInstanceService webClientInstanceService =
-                    sessionService.getInstanceService(pending.publicKeySha256String.trim(), true);
+                    webClientSessionService.getInstanceService(pending.publicKeySha256String.trim(), true);
                 if (webClientInstanceService == null) {
                     logger.error("Cannot wake up {}, session instance not found, remove from pending list", pending.publicKeySha256String);
                     continue;

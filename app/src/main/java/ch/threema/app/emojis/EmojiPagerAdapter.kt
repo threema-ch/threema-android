@@ -17,6 +17,7 @@ import ch.threema.app.R
 import ch.threema.app.emojireactions.EmojiReactionsGridAdapter
 import ch.threema.common.DispatcherProvider
 import ch.threema.data.models.EmojiReactionData
+import ch.threema.feature.emoji.EmojiInfo
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
@@ -93,7 +94,6 @@ class EmojiPagerAdapter(
             recentsTitle.isVisible = false
             reactionsGridView.isVisible = false
         } else {
-            emojiService.syncRecentEmojis()
             recentsTitle.isVisible = !emojiService.hasNoRecentEmojis()
 
             activity.lifecycleScope.launch {

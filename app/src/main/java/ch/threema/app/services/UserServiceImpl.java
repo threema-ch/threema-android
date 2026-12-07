@@ -7,11 +7,10 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.provider.ContactsContract;
 
-import ch.threema.app.BuildConfig;
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.app.eventbus.GlobalEventBuses;
 import ch.threema.app.eventbus.events.ProfileEvent;
 import ch.threema.app.preference.service.SynchronizedSettingsService;
-import ch.threema.app.profilepicture.CheckedProfilePicture;
 import ch.threema.app.profilepicture.ProfilePicture;
 import ch.threema.app.profilepicture.RawProfilePicture;
 import ch.threema.app.stores.ReadonlyInMemoryIdentityStore;
@@ -71,7 +70,7 @@ import static ch.threema.common.SecureRandomExtensionsKt.secureRandom;
 /**
  * This service class handle all user actions (db/identity....)
  */
-public class UserServiceImpl implements UserService, CreateIdentityRequestDataInterface {
+public class UserServiceImpl implements UserService, JavaCompatSessionAware, CreateIdentityRequestDataInterface {
     private static final Logger logger = getThreemaLogger("UserServiceImpl");
 
     @NonNull
@@ -104,10 +103,14 @@ public class UserServiceImpl implements UserService, CreateIdentityRequestDataIn
     private final GlobalEventBuses globalEventBuses;
     @NonNull
     private final LegacyWorkPropertiesUpdater legacyWorkPropertiesUpdater;
+    @Nullable
     private String policyResponseData;
+    @Nullable
     private String policySignature;
     private int policyErrorCode;
+    @Nullable
     private LicenseCredentials credentials;
+    @Nullable
     private Account account;
 
     // TODO(ANDR-2519): Remove when md allows fs
@@ -226,15 +229,14 @@ public class UserServiceImpl implements UserService, CreateIdentityRequestDataIn
     }
 
     @Override
-    public boolean enableAccountAutoSync(boolean enable) {
-        Account account = this.getAccount();
-        if (account != null) {
-            if (enable != ContentResolver.getSyncAutomatically(account, ContactsContract.AUTHORITY)) {
-                ContentResolver.setSyncAutomatically(account, ContactsContract.AUTHORITY, enable);
-            }
-            return true;
+    public void enableAccountAutoSync(boolean enable) {
+        Account account = getAccount();
+        if (account == null) {
+            return;
         }
-        return false;
+        if (enable != ContentResolver.getSyncAutomatically(account, ContactsContract.AUTHORITY)) {
+            ContentResolver.setSyncAutomatically(account, ContactsContract.AUTHORITY, enable);
+        }
     }
 
     @Override
@@ -570,11 +572,11 @@ public class UserServiceImpl implements UserService, CreateIdentityRequestDataIn
             return null;
         }
 
-        try (var stream = fileService.getUserDefinedProfilePictureStream(getIdentity())) {
+        try (var stream = fileService.getUserDefinedProfilePicture(getIdentity())) {
             if (stream == null) {
                 return null;
             }
-            return new RawProfilePicture(readBytes(stream));
+            return RawProfilePicture.getFromInputStream(stream);
         } catch (Exception e) {
             logger.error("Could not get user profile picture", e);
             return null;
@@ -583,7 +585,7 @@ public class UserServiceImpl implements UserService, CreateIdentityRequestDataIn
 
     @Override
     @WorkerThread
-    public boolean setUserProfilePicture(@NonNull CheckedProfilePicture userProfilePicture, @NonNull TriggerSource triggerSource) {
+    public boolean setUserProfilePicture(@NonNull ProfilePicture userProfilePicture, @NonNull TriggerSource triggerSource) {
         String identity = getIdentity();
         if (identity == null) {
             logger.error("Cannot set user profile picture if there is no identity");
@@ -591,7 +593,7 @@ public class UserServiceImpl implements UserService, CreateIdentityRequestDataIn
         }
 
         try {
-            fileService.writeUserDefinedProfilePicture(identity, userProfilePicture.getBytes());
+            fileService.writeUserDefinedProfilePicture(identity, userProfilePicture);
             onUserProfilePictureChanged(triggerSource);
             if (multiDeviceManager.isMultiDeviceActive() && triggerSource != TriggerSource.SYNC) {
                 taskCreator.scheduleReflectUserProfilePictureTask();
@@ -618,36 +620,21 @@ public class UserServiceImpl implements UserService, CreateIdentityRequestDataIn
             return;
         }
 
-        if (!uploadData.profilePicture.isValid()) {
+        ProfilePicture profilePicture = uploadData.profilePicture;
+        if (profilePicture == null) {
             logger.warn("Received invalid user profile picture from sync");
         }
 
         // Persist the profile picture itself
-        fileService.writeUserDefinedProfilePicture(identity, uploadData.profilePicture.getBytes());
+        if (profilePicture != null) {
+            fileService.writeUserDefinedProfilePicture(identity, profilePicture);
+        }
 
         // Persist the changes regarding blob id and upload date
         this.preferenceService.setProfilePicUploadData(uploadData);
 
         // Notify event bus
         globalEventBuses.getProfiles().emit(new ProfileEvent.ProfilePictureUpdated(triggerSource));
-    }
-
-    @Override
-    public void persistUserProfilePicture(@Nullable byte[] profilePictureBytes) throws IOException {
-        String identity = getIdentity();
-        if (identity == null) {
-            logger.error("Cannot persist user profile picture when there is no identity");
-            return;
-        }
-
-        if (profilePictureBytes != null) {
-            fileService.writeUserDefinedProfilePicture(identity, profilePictureBytes);
-        } else {
-            fileService.removeUserDefinedProfilePicture(identity);
-        }
-
-        // Note that we do not notify the event bus on purpose. We do not want to create side
-        // effects with this method.
     }
 
     @Override
@@ -978,5 +965,14 @@ public class UserServiceImpl implements UserService, CreateIdentityRequestDataIn
         if (triggerSource != TriggerSource.SYNC && multiDeviceManager.isMultiDeviceActive()) {
             taskCreator.scheduleReflectUserProfileIdentityLinksTask();
         }
+    }
+
+    @Override
+    public void onSessionEndedJavaCompat() {
+        policyResponseData = null;
+        policySignature = null;
+        policyErrorCode = 0;
+        credentials = null;
+        account = null;
     }
 }

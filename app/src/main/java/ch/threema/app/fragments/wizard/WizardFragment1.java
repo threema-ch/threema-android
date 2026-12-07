@@ -23,8 +23,7 @@ import java.util.Objects;
 import androidx.annotation.NonNull;
 import ch.threema.app.R;
 import ch.threema.app.activities.wizard.WizardBaseActivity;
-import ch.threema.app.ui.interop.ButtonPrimaryXml;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.threemasafe.ThreemaSafeAdvancedDialog;
 import ch.threema.app.threemasafe.ThreemaSafeServerInfo;
 import ch.threema.android.textwatchers.SimpleTextWatcher;
@@ -45,7 +44,7 @@ public class WizardFragment1 extends WizardFragment implements ThreemaSafeAdvanc
     private TextInputLayout password1layout, password2layout;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     @Override
     public void onCreate(Bundle savedInstanceState) {

@@ -66,14 +66,19 @@ class DatabaseOpenHelper(
         private set
 
     override fun onConfigure(db: SQLiteDatabase) {
-        oldVersion = db.version.takeUnless { it == 0 }
+        val oldVersion = db.version
+        this.oldVersion = oldVersion.takeUnless { it == 0 }
         if (enforceForeignKeyConstraints) {
             db.execSQL("PRAGMA foreign_keys = ON;")
         }
-        _databaseState.value = if (oldVersion == DatabaseUpdater.VERSION) {
-            DatabaseState.READY
-        } else {
-            DatabaseState.PREPARING
+        _databaseState.value = when {
+            oldVersion == DatabaseUpdater.VERSION -> DatabaseState.READY
+            oldVersion > DatabaseUpdater.VERSION -> {
+                // Database downgrades are not supported, so we must keep the database in the INIT state
+                // to prevent the app from proceeding with the startup to avoid a crash.
+                DatabaseState.INIT
+            }
+            else -> DatabaseState.PREPARING
         }
         super.onConfigure(db)
     }

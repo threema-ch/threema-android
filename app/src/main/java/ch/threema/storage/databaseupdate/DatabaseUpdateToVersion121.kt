@@ -1,6 +1,6 @@
 package ch.threema.storage.databaseupdate
 
-import ch.threema.storage.buildContentValues
+import ch.threema.android.buildContentValues
 import ch.threema.storage.runUpdate
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 

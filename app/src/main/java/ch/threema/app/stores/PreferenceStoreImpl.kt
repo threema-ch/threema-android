@@ -16,11 +16,13 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import org.jetbrains.annotations.TestOnly
 
 private val logger = getThreemaLogger("PreferenceStoreImpl")
 
 class PreferenceStoreImpl(
     private val sharedPreferences: SharedPreferences,
+    @TestOnly
     private val commit: Boolean = false,
 ) : BasePreferenceStore(), PreferenceStore {
 

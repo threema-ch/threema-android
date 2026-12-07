@@ -9,6 +9,7 @@ import android.view.ViewGroup;
 
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
 
+import org.jetbrains.annotations.Nullable;
 import org.koin.java.KoinJavaComponent;
 
 import java.util.Iterator;
@@ -36,9 +37,7 @@ import ch.threema.app.ui.SpacingValues;
 import ch.threema.app.ui.ViewExtensionsKt;
 import ch.threema.domain.types.Identity;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
-
-abstract public class IdentityListActivity extends ThreemaToolbarActivity implements TextEntryDialog.TextEntryDialogClickListener {
+abstract public class IdentityListActivity extends ThreemaLegacyActivity implements TextEntryDialog.TextEntryDialogClickListener {
     private static final String BUNDLE_RECYCLER_LAYOUT = "recycler";
     private static final String BUNDLE_SELECTED_ITEM = "item";
 
@@ -70,13 +69,8 @@ abstract public class IdentityListActivity extends ThreemaToolbarActivity implem
     abstract protected IdentityList getIdentityListHandle();
 
     @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-
-        if (!isSessionScopeReady()) {
-            finish();
-            return;
-        }
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
+        setContentView(R.layout.activity_recycler_toolbar);
 
         this.savedInstanceState = savedInstanceState;
 
@@ -142,11 +136,6 @@ abstract public class IdentityListActivity extends ThreemaToolbarActivity implem
             InsetSides.all(),
             SpacingValues.all(R.dimen.grid_unit_x2)
         );
-    }
-
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_recycler_toolbar;
     }
 
     protected abstract String getBlankListText();

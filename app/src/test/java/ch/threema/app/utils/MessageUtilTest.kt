@@ -434,7 +434,6 @@ class MessageUtilTest {
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
         )
@@ -455,7 +454,6 @@ class MessageUtilTest {
             },
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
@@ -480,7 +478,6 @@ class MessageUtilTest {
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
         )
@@ -489,7 +486,6 @@ class MessageUtilTest {
             identitiesWithPublicKey = emptyList(),
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
@@ -513,7 +509,6 @@ class MessageUtilTest {
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
         )
@@ -523,7 +518,6 @@ class MessageUtilTest {
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
         )
@@ -533,7 +527,6 @@ class MessageUtilTest {
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
         )
@@ -542,7 +535,6 @@ class MessageUtilTest {
             identitiesWithPublicKey = emptyList(),
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
@@ -555,7 +547,6 @@ class MessageUtilTest {
             ),
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
@@ -588,7 +579,6 @@ class MessageUtilTest {
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
         )
@@ -597,7 +587,6 @@ class MessageUtilTest {
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
         )
@@ -606,7 +595,6 @@ class MessageUtilTest {
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
         )
@@ -616,7 +604,6 @@ class MessageUtilTest {
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
         )
@@ -626,7 +613,6 @@ class MessageUtilTest {
             identitiesWithPublicKey = emptyList(),
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
@@ -641,7 +627,6 @@ class MessageUtilTest {
             ),
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
@@ -677,7 +662,6 @@ class MessageUtilTest {
             contactModelRepositoryMock = contactModelRepositoryMock,
             databaseBackendMock = databaseBackendMock,
             blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
-            serviceManagerMock = serviceManagerMock,
             multiDeviceManager = multiDeviceManagerMock,
             taskManager = taskManagerMock,
         )
@@ -709,9 +693,8 @@ class MessageUtilTest {
             otherMembers = emptySet(),
             databaseBackendMock = databaseBackendMock,
             contactModelRepositoryMock = contactModelRepositoryMock,
-            serviceManagerMock = serviceManagerMock,
-            multiDeviceManager = multiDeviceManagerMock,
-            taskManager = taskManagerMock,
+            multiDeviceManagerMock = multiDeviceManagerMock,
+            taskManagerMock = taskManagerMock,
         )
         val messageCreatedAtTooOld: Instant = Instant.now() -
             DeleteMessage.DELETE_MESSAGES_MAX_AGE.milliseconds -
@@ -741,9 +724,8 @@ class MessageUtilTest {
             otherMembers = emptySet(),
             databaseBackendMock = databaseBackendMock,
             contactModelRepositoryMock = contactModelRepositoryMock,
-            serviceManagerMock = serviceManagerMock,
-            multiDeviceManager = multiDeviceManagerMock,
-            taskManager = taskManagerMock,
+            multiDeviceManagerMock = multiDeviceManagerMock,
+            taskManagerMock = taskManagerMock,
         )
         val messageCreatedAtYoungEnough = Instant.now() - (DeleteMessage.DELETE_MESSAGES_MAX_AGE / 2).milliseconds
         val message: MessageModel = createMessageModel(
@@ -770,9 +752,8 @@ class MessageUtilTest {
             otherMembers = emptySet(),
             databaseBackendMock = databaseBackendMock,
             contactModelRepositoryMock = contactModelRepositoryMock,
-            serviceManagerMock = serviceManagerMock,
-            multiDeviceManager = multiDeviceManagerMock,
-            taskManager = taskManagerMock,
+            multiDeviceManagerMock = multiDeviceManagerMock,
+            taskManagerMock = taskManagerMock,
         )
         val messageCreatedAtTooOld = Instant.now() -
             DeleteMessage.DELETE_MESSAGES_MAX_AGE.milliseconds -

@@ -14,6 +14,7 @@ import static ch.threema.architecture.ArchitectureDefinitions.PACKAGE_BASE;
 import static ch.threema.architecture.ArchitectureDefinitions.PACKAGE_COMMON;
 import static ch.threema.architecture.ArchitectureDefinitions.PACKAGE_DATA;
 import static ch.threema.architecture.ArchitectureDefinitions.PACKAGE_DOMAIN;
+import static ch.threema.architecture.ArchitectureDefinitions.PACKAGE_FEATURE;
 import static ch.threema.architecture.ArchitectureDefinitions.PACKAGE_LOCALCRYPTO;
 import static ch.threema.architecture.ArchitectureDefinitions.PACKAGE_LOGGING;
 import static ch.threema.architecture.ArchitectureDefinitions.PACKAGE_STORAGE;
@@ -35,6 +36,7 @@ public class LayerTest {
         PACKAGE_DOMAIN + "..",
         PACKAGE_ANDROID + "..",
         PACKAGE_COMMON + "..",
+        PACKAGE_FEATURE + "..",
         PACKAGE_LOCALCRYPTO + "..",
         PACKAGE_LOGGING + "..",
         PACKAGE_STORAGE + ".."

@@ -3,10 +3,18 @@ use std::collections::HashSet;
 
 use libthreema_macros::Name;
 
+#[cfg(test)]
+use crate::{
+    common::{ConversationId, MessageId},
+    model::message::{
+        MessageDirection, MessageStarMarker, MessageState, MessageStateBody, MessageText,
+        OutgoingMessageDirection, TextMessageState,
+    },
+};
 use crate::{
     common::{DistributionListId, ThreemaId},
     protobuf,
-    provider::ProviderError,
+    provider::{BatchIterator, ProviderError},
 };
 
 /// All protocol relevant data associated to a distribution list with the following exclusions:
@@ -38,6 +46,42 @@ pub struct DistributionList {
 
     /// Conversation visibility of the distribution list.
     pub conversation_visibility: protobuf::d2d_sync::ConversationVisibility,
+}
+#[cfg(test)]
+impl DistributionList {
+    pub(crate) fn test_default() -> Self {
+        Self {
+            identity: DistributionListId(0),
+            name: String::new(),
+            created_at: 0,
+            last_update_at: 0,
+            members: HashSet::from([ThreemaId::try_from("STATICOP").unwrap()]),
+            conversation_category: protobuf::d2d_sync::ConversationCategory::Default,
+            conversation_visibility: protobuf::d2d_sync::ConversationVisibility::Normal,
+        }
+    }
+
+    pub(crate) fn create_test_message(&self, user_identity: ThreemaId) -> MessageState {
+        MessageState {
+            conversation_id: ConversationId::DistributionList(self.identity),
+            creator_identity: user_identity,
+            message_id: MessageId::random(),
+            created_at: 0,
+            direction: MessageDirection::Outgoing(OutgoingMessageDirection {
+                sent_at: Some(0),
+                delivered_at: Some(0),
+            }),
+            read_at: None,
+            star_marker: MessageStarMarker::None,
+            reactions: vec![],
+            body: MessageStateBody::Text(TextMessageState {
+                original: MessageText {
+                    text: "Foo".to_owned(),
+                },
+                revisions: vec![],
+            }),
+        }
+    }
 }
 
 /// Distribution list storage provider.
@@ -72,4 +116,14 @@ pub trait DistributionListProvider {
     ///
     /// This function is considered infallible and should not return an error.
     fn get_ids(&self) -> Result<HashSet<DistributionListId>, ProviderError>;
+
+    /// Return [`BatchIterator`] over all [`DistributionList`].
+    ///
+    /// See [`BatchIterator`] for the requirements the iterator must fulfill. Since a distribution list with a
+    /// 256 byte name and 25 members should have around 482 bytes, a batch size of 2048 is recommended.
+    ///
+    /// # Errors
+    ///
+    /// This function is considered infallible and should not return an error.
+    fn get_iterator(&self) -> Result<Box<dyn BatchIterator<DistributionList> + Send + Sync>, ProviderError>;
 }

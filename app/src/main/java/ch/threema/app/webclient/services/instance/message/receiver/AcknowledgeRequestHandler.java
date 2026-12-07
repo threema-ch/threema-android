@@ -15,9 +15,9 @@ import ch.threema.app.webclient.Protocol;
 import ch.threema.app.webclient.exceptions.ConversionException;
 import ch.threema.app.webclient.services.instance.MessageReceiver;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
-import static ch.threema.storage.models.ModelExtensionsKt.getConversationId;
 
 import ch.threema.storage.models.MessageModel;
+import ch.threema.storage.models.ModelExtensionsKt;
 
 @WorkerThread
 public class AcknowledgeRequestHandler extends MessageReceiver {
@@ -91,7 +91,7 @@ public class AcknowledgeRequestHandler extends MessageReceiver {
             logger.error("Unable to send emoji reaction", e);
         }
 
-        var conversationId = getConversationId(messageModel);
+        var conversationId = ModelExtensionsKt.requireConversationId(messageModel);
         notificationService.cancelAllConversationNotifications(conversationId);
     }
 

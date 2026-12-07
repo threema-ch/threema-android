@@ -14,7 +14,7 @@ import ch.threema.data.repositories.ContactModelRepository
 import ch.threema.domain.protocol.api.APIConnector
 import ch.threema.domain.stores.ContactStore
 import ch.threema.domain.taskmanager.TaskManager
-import ch.threema.storage.DatabaseService
+import ch.threema.storage.factories.IncomingGroupSyncRequestLogModelFactory
 import kotlinx.coroutines.runBlocking
 
 private val logger = getThreemaLogger("GroupResyncFlow")
@@ -29,7 +29,7 @@ class GroupResyncFlow(
     private val groupProfilePictureUploader: GroupProfilePictureUploader,
     private val fileService: FileService,
     private val groupCallManager: GroupCallManager,
-    private val databaseService: DatabaseService,
+    private val incomingGroupSyncRequestLogModelFactory: IncomingGroupSyncRequestLogModelFactory,
     private val outgoingCspMessageServices: OutgoingCspMessageServices,
     private val identityBlockedSteps: IdentityBlockedSteps,
 ) : BackgroundTask<GroupFlowResult> {
@@ -55,7 +55,7 @@ class GroupResyncFlow(
                     groupProfilePictureUploader,
                     fileService,
                     groupCallManager,
-                    databaseService,
+                    incomingGroupSyncRequestLogModelFactory,
                     outgoingCspMessageServices,
                     identityBlockedSteps,
                 ),

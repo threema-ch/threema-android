@@ -1,6 +1,10 @@
 package ch.threema.common
 
 object Http {
+    object Method {
+        const val POST = "POST"
+    }
+
     object Header {
         // Request headers
         const val ACCEPT = "Accept"

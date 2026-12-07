@@ -20,13 +20,17 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private val logger = getThreemaLogger("WhatsNewActivity")
 
-class WhatsNewActivity : ThreemaAppCompatActivity() {
+class WhatsNewActivity : ThreemaActivity() {
     init {
         logScreenVisibility(logger)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
+
         setContentView(R.layout.activity_whatsnew)
         findViewById<View?>(R.id.content_container).applyDeviceInsetsAsPadding(all())
 

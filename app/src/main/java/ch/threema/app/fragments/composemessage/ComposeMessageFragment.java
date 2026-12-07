@@ -137,9 +137,8 @@ import ch.threema.app.activities.DistributionListAddActivity;
 import ch.threema.app.activities.GroupDetailActivity;
 import ch.threema.app.activities.ImagePaintActivity;
 import ch.threema.app.activities.RecipientListBaseActivity;
+import ch.threema.app.activities.RequestCodes;
 import ch.threema.app.activities.SendMediaActivity;
-import ch.threema.app.activities.ThreemaActivity;
-import ch.threema.app.activities.ThreemaToolbarActivity;
 import ch.threema.app.activities.poll.PollOverviewActivity;
 import ch.threema.app.activities.notificationpolicy.ContactNotificationsActivity;
 import ch.threema.app.activities.notificationpolicy.GroupNotificationsActivity;
@@ -158,7 +157,7 @@ import ch.threema.app.availabilitystatus.ViewFullAvailabilityStatusBottomSheetDi
 import ch.threema.app.cache.ThumbnailCache;
 import ch.threema.app.compose.common.interop.ComposeJavaBridge;
 import ch.threema.app.contactdetails.ContactDetailActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.BottomSheetDialog;
 import ch.threema.app.dialogs.BottomSheetGridDialog;
 import ch.threema.app.dialogs.ExpandableTextEntryDialog;
@@ -218,6 +217,7 @@ import ch.threema.app.services.MessageService;
 import ch.threema.app.services.RingtoneService;
 import ch.threema.app.services.UserService;
 import ch.threema.app.services.VoiceMessagePlayerService;
+import ch.threema.app.ui.SoftKeyboardUtil;
 import ch.threema.app.wallpapers.SelectWallpaperContract;
 import ch.threema.app.wallpapers.WallpaperService;
 import ch.threema.app.services.poll.PollService;
@@ -305,7 +305,6 @@ import ch.threema.domain.models.VerificationLevel;
 import ch.threema.domain.protocol.ThreemaFeature;
 import ch.threema.domain.protocol.csp.ProtocolDefines;
 import ch.threema.domain.taskmanager.TriggerSource;
-import ch.threema.storage.DatabaseService;
 import ch.threema.storage.factories.RejectedGroupMessageFactory;
 import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.ContactModel;
@@ -368,7 +367,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
     SelectorDialog.SelectorDialogClickListener,
     EmojiPicker.EmojiPickerListener,
     ReportSpamContactView.OnReportButtonClickListener,
-    ThreemaToolbarActivity.OnSoftKeyboardChangedListener,
+    SoftKeyboardUtil.OnSoftKeyboardChangedListener,
     ExpandableTextEntryDialog.ExpandableTextEntryDialogClickListener,
     VoipStatusDataChatAdapterDecorator.VoipStatusDataChatListener,
     PollChatAdapterDecorator.PollChatListener,
@@ -379,6 +378,9 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
     AudioChatAdapterDecorator.UserInteractionListener {
 
     private static final Logger logger = getThreemaLogger("ComposeMessageFragment");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String CONFIRM_TAG_DELETE_DISTRIBUTION_LIST = "deleteDistributionList";
     public static final String DIALOG_TAG_CONFIRM_CALL = "dtcc";
@@ -422,7 +424,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
     private static final String REQUEST_DATA_KEY_SPAM_GROUP_IDENTITY = "spam-group-identity";
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private ComposeMessageViewModel viewModel;
 
@@ -533,7 +535,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
     private final ActivityResultLauncher<Unit> recordAudioPermissionLauncher = registerForActivityResult(new RecordAudioPermissionContract(), isGranted -> {
         if (isGranted) {
             logger.info("Permissions granted for recording voice messages");
-            attachVoiceMessage();
+            startVoiceMessageRecorder();
         } else if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
             // TODO(ANDR-5211): Use rationale as intended
             showPermissionRationale(R.string.permission_record_audio_required);
@@ -580,9 +582,9 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
     private View fragmentView;
     private FrameLayout coordinatorLayout;
     private PollService pollService;
-    private DatabaseService databaseService;
     private LayoutInflater layoutInflater;
     private ListViewTouchSwipeListener listViewTouchSwipeListener;
+    private SoftKeyboardUtil softKeyboardUtil;
 
     private GroupService groupService;
     private GroupModelRepository groupModelRepository;
@@ -602,6 +604,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
     private TextView searchCounter;
     private CircularProgressIndicator searchProgress;
     private ImageView searchNextButton, searchPreviousButton;
+    private View searchCloseButton;
     private ViewGroup editMessageBubbleContainer;
     private View dimBackground;
     private ComposeView editMessageBubbleComposeView;
@@ -620,8 +623,6 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
 
     @Override
     public void onCreate(@NonNull LifecycleOwner owner) {
-        logScreenVisibility(this, logger);
-
         setFragmentResultListener(
             this,
             DIALOG_REQUEST_KEY_REPORT_SPAM_GROUP,
@@ -733,7 +734,9 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
         if (isAdded() && !isDetached() && !isRemoving()) {
             if (newMessage.isOutbox()) {
                 if (addMessageToList(newMessage)) {
-                    if (!newMessage.isStatusMessage()) {
+                    // Call status messages are written locally when a call ends. They are not status
+                    // messages, so they need to be excluded explicitly to avoid a message sound.
+                    if (!newMessage.isStatusMessage() && newMessage.getType() != MessageType.VOIP_STATUS) {
                         playSentSound();
 
                         if (reportSpamContactView != null && reportSpamContactView.getVisibility() == View.VISIBLE) {
@@ -743,7 +746,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
                 }
             } else {
                 if (addMessageToList(newMessage) && !isPaused) {
-                    if (!newMessage.isStatusMessage()) {
+                    if (!newMessage.isStatusMessage() && newMessage.getType() != MessageType.VOIP_STATUS) {
                         playReceivedSound();
                     }
 
@@ -1647,23 +1650,23 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
     private void showEmojiPicker() {
         logger.debug("Emoji button clicked");
 
-        if (activity.isSoftKeyboardOpen() && !isEmojiPickerShown()) {
+        if (softKeyboardUtil != null && softKeyboardUtil.isSoftKeyboardOpen() && !isEmojiPickerShown()) {
             if (rootInsetsDeferringCallback != null && keyboardAnimationInsetsCallback != null) {
                 rootInsetsDeferringCallback.openingEmojiPicker = true;
                 keyboardAnimationInsetsCallback.skipNextAnimation = true;
             }
 
             logger.debug("Show emoji picker after keyboard close");
-            activity.runOnSoftKeyboardClose(() -> {
+            softKeyboardUtil.runOnSoftKeyboardClose(() -> {
                 if (emojiPicker != null) {
-                    emojiPicker.show(activity.loadStoredSoftKeyboardHeight());
+                    emojiPicker.show(softKeyboardUtil.loadStoredSoftKeyboardHeight());
                     removeVerticalInsetsFromInsetPaddingContainer();
                 }
             });
 
             messageText.post(() -> EditTextUtil.hideSoftKeyboard(messageText));
         } else {
-            if (emojiPicker != null) {
+            if (emojiPicker != null && softKeyboardUtil != null) {
                 if (emojiPicker.isShown()) {
                     logger.debug("Emoji picker currently shown. Closing.");
                     if (ConfigUtils.isLandscape(activity) && !ConfigUtils.isTabletLayout()) {
@@ -1674,11 +1677,11 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
                             rootInsetsDeferringCallback.openingEmojiPicker = true;
                             keyboardAnimationInsetsCallback.skipNextAnimation = true;
                         }
-                        activity.openSoftKeyboard(messageText);
+                        EditTextUtil.focusWindowAndShowSoftKeyboard(messageText);
                     }
                 } else {
                     logger.debug("Show emoji picker immediately");
-                    emojiPicker.show(activity.loadStoredSoftKeyboardHeight());
+                    emojiPicker.show(softKeyboardUtil.loadStoredSoftKeyboardHeight());
                     removeVerticalInsetsFromInsetPaddingContainer();
                 }
             }
@@ -1728,11 +1731,13 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
 
         final String tag = "compose-message-fragment";
 
+        softKeyboardUtil = SoftKeyboardUtil.createAndRegister(requireActivity());
+
         // Set inset listener that will effectively apply the final view paddings
         rootInsetsDeferringCallback = new RootViewDeferringInsetsCallback(
             tag,
             emojiPicker,
-            activity,
+            softKeyboardUtil,
             WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
         );
         final FrameLayout insetPaddingContainer = getView().findViewById(R.id.inset_padding_container);
@@ -1750,7 +1755,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
         );
         ViewCompat.setWindowInsetsAnimationCallback(conversationParent, keyboardAnimationInsetsCallback);
 
-        activity.addOnSoftKeyboardChangedListener(this);
+        softKeyboardUtil.addOnSoftKeyboardChangedListener(this);
     }
 
     @Override
@@ -1769,7 +1774,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
             new MarkAsReadRoutine(conversationService, messageService, notificationService)
                 .runAsync(
                     unreadMessages,
-                    messageReceiver,
+                    messageReceiver.getConversationId(),
                     /* onSuccess */ () -> {
                         unreadMessages.clear();
                         return Unit.INSTANCE;
@@ -2181,7 +2186,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
                         if (ComposeMessageFragment.this.lastMediaFilter != null) {
                             intent = IntentDataUtil.addLastMediaFilterToIntent(intent, ComposeMessageFragment.this.lastMediaFilter);
                         }
-                        startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_ATTACH_MEDIA);
+                        startActivityForResult(intent, RequestCodes.ACTIVITY_ID_ATTACH_MEDIA);
                         activity.overridePendingTransition(R.anim.fast_fade_in, R.anim.fast_fade_out);
                     }
                 }
@@ -2262,7 +2267,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
                         }
                     }
                 }
-                activity.openSoftKeyboard(messageText);
+                EditTextUtil.focusWindowAndShowSoftKeyboard(messageText);
             });
         } else {
             this.messageText.setOnClickListener(null);
@@ -3196,7 +3201,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
         if (!this.isPaused) {
             this.recentlyAddedCount++;
             new MarkAsReadRoutine(conversationService, messageService, notificationService)
-                .runAsync(Collections.singletonList(message), messageReceiver);
+                .runAsync(Collections.singletonList(message), messageReceiver.getConversationId());
         } else {
             this.unreadMessages.add(message);
         }
@@ -3540,7 +3545,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
                             // recipients
                             MessageId messageId = messageModel.getMessageId();
 
-                            RejectedGroupMessageFactory rejectedGroupMessageFactory = databaseService.getRejectedGroupMessageFactory();
+                            RejectedGroupMessageFactory rejectedGroupMessageFactory = KoinJavaComponent.get(RejectedGroupMessageFactory.class);
                             finalRecipientIdentities.addAll(rejectedGroupMessageFactory.getMessageRejects(messageId, groupModel));
 
                             if (finalRecipientIdentities.isEmpty()) {
@@ -3619,7 +3624,11 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
                     RuntimeUtil.runOnUiThread(() -> {
                         if (searchCounter != null) {
                             try {
-                                if (queryLength < MIN_CONSTRAINT_LENGTH && searchResultsSize == 0) {
+                                if (queryLength == 0) {
+                                    searchCounter.setVisibility(View.INVISIBLE);
+                                    searchPreviousButton.setVisibility(View.INVISIBLE);
+                                    searchNextButton.setVisibility(View.INVISIBLE);
+                                } else if (queryLength < MIN_CONSTRAINT_LENGTH && searchResultsSize == 0) {
                                     searchCounter.setText(getString(R.string.min_n_chars, MIN_CONSTRAINT_LENGTH));
                                     searchCounter.setVisibility(View.VISIBLE);
                                     searchPreviousButton.setVisibility(View.INVISIBLE);
@@ -4190,7 +4199,14 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
             })).start();
     }
 
-    private void attachVoiceMessage() {
+    private void startVoiceMessageRecorder() {
+        // this can be triggered by the permission result, which may arrive after the conversation
+        // has been reset or while it has not been initialized (yet)
+        if (messageReceiver == null) {
+            logger.error("Cannot start voice recorder without a message receiver");
+            return;
+        }
+
         dismissQuotePopup();
 
         // stop all message players
@@ -4470,7 +4486,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
             // with a short delay. This prevents that the quote popup is shown before the edit text
             // is lay out with its new size.
             messageText.postDelayed(showPopup, 150);
-        } else if (activity.isSoftKeyboardOpen() || isEmojiPickerShown()) {
+        } else if ((softKeyboardUtil != null && softKeyboardUtil.isSoftKeyboardOpen()) || isEmojiPickerShown()) {
             // In case the keyboard or the emoji picker is already shown, we can show the quote
             // popup immediately.
             messageText.requestFocus();
@@ -4865,7 +4881,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
             previewIntent.putExtra(AppConstants.INTENT_DATA_TEXT, this.actionBarTitleTextView.getText().toString());
         }
         previewIntent.putExtra(AppConstants.INTENT_DATA_PICK_FROM_CAMERA, true);
-        activity.startActivityForResult(previewIntent, ThreemaActivity.ACTIVITY_ID_SEND_MEDIA);
+        activity.startActivityForResult(previewIntent, RequestCodes.ACTIVITY_ID_SEND_MEDIA);
     }
 
     private void showPermissionRationale(int stringResource) {
@@ -4886,6 +4902,12 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
         } else if (id == R.id.menu_search_messages) {
             logger.info("Search button clicked");
             searchActionMode = activity.startSupportActionMode(new SearchActionMode());
+            if (searchActionMode != null) {
+                ImageView closeButton = activity.findViewById(androidx.appcompat.R.id.action_mode_close_button);
+                if (closeButton != null) {
+                    closeButton.setImageResource(R.drawable.ic_arrow_left);
+                }
+            }
         } else if (id == R.id.menu_gallery) {
             logger.info("Gallery button clicked");
             final @NonNull Intent mediaGalleryIntent = new Intent(activity, MediaGalleryActivity.class);
@@ -4968,6 +4990,10 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
             toggleOpenPollNoticeViewVisibility();
         } else if (id == R.id.menu_poll_show_all) {
             logger.info("Show poll overview button clicked");
+            if (messageReceiver == null) {
+                logger.error("Cannot show poll overview without a message receiver");
+                return false;
+            }
             Intent intent = new Intent(getContext(), PollOverviewActivity.class);
             IntentDataUtil.addMessageReceiverToIntent(intent, messageReceiver);
             startActivity(intent);
@@ -5051,7 +5077,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
                 this.messagePlayerService.resumeAll(getActivity(), messageReceiver, SOURCE_AUDIO_RECORDER);
             }
         }
-        if (requestCode == ThreemaActivity.ACTIVITY_ID_ATTACH_MEDIA) {
+        if (requestCode == RequestCodes.ACTIVITY_ID_ATTACH_MEDIA) {
             restoreMessageDraft(true);
             if (resultCode == Activity.RESULT_OK) {
                 logger.info("Media file(s) received for attaching");
@@ -5065,6 +5091,9 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
         @Override
         public boolean onQueryTextChange(String newText) {
             composeMessageAdapter.getFilter().filter(newText);
+            if (searchCloseButton != null) {
+                searchCloseButton.setVisibility(newText == null || newText.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+            }
             return true;
         }
 
@@ -5275,7 +5304,8 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
         private boolean isForwardable(@NonNull MessageModel message) {
             return message.isAvailable()
                 && !message.isStatusMessage()
-                && message.getType() != MessageType.POLL;
+                && message.getType() != MessageType.POLL
+                && message.getType() != MessageType.VOIP_STATUS;
         }
 
         private boolean isSaveable(@NonNull MessageModel message) {
@@ -5728,13 +5758,18 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
                         return;
                     }
 
+                    if (messageReceiver == null) {
+                        logger.error("Message receiver is null");
+                        return;
+                    }
+
                     MediaItem mediaItem = MediaItem.getFromUri(uri, getContext(), false);
 
                     File outputFile;
                     try {
                         outputFile = fileService.createTempFile(".imageReply", ".png");
                     } catch (IOException e) {
-                        logger.error("Couldn't create temporary file", e);
+                        logger.error("Failed to send image reply. Could not create temporary file", e);
                         return;
                     }
 
@@ -5837,12 +5872,11 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
             searchView.setOnQueryTextListener(queryTextListener);
             searchView.setQueryHint(getString(R.string.hint_search_keyword));
             searchView.setIconified(false);
-            searchView.setOnCloseListener(() -> {
-                if (searchActionMode != null) {
-                    searchActionMode.finish();
-                }
-                return false;
-            });
+            searchCloseButton = searchView.findViewById(R.id.search_close_btn);
+            if (searchCloseButton != null) {
+                searchCloseButton.setVisibility(View.INVISIBLE);
+            }
+            searchView.setOnCloseListener(() -> true);
 
             LinearLayout linearLayoutOfSearchView = (LinearLayout) searchView.getChildAt(0);
             if (linearLayoutOfSearchView != null) {
@@ -5927,6 +5961,7 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
         @Override
         public void onDestroyActionMode(ActionMode mode) {
             searchCounter = null;
+            searchCloseButton = null;
             searchActionMode = null;
             if (composeMessageAdapter != null) {
                 composeMessageAdapter.clearFilter();
@@ -6016,7 +6051,6 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
                 this.messagePlayerService = serviceManager.getMessagePlayerService();
                 this.blockedIdentitiesService = serviceManager.getBlockedIdentitiesService();
                 this.pollService = serviceManager.getPollService();
-                this.databaseService = serviceManager.getDatabaseService();
                 this.conversationService = serviceManager.getConversationService();
                 this.deviceService = serviceManager.getDeviceService();
                 this.wallpaperService = serviceManager.getWallpaperService();
@@ -6123,8 +6157,8 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
             try {
                 @NonNull List<MessageModel> unreadMessages = messageReceiver.getUnreadMessages();
                 new MarkAsReadRoutine(conversationService, messageService, notificationService)
-                    .runAsync(unreadMessages, messageReceiver);
-                notificationService.cancelAllConversationNotifications(conversationId);
+                    .runAsync(unreadMessages, messageReceiver.getConversationId());
+                notificationService.cancelAllConversationNotifications(messageReceiver.getConversationId());
             } catch (SQLException e) {
                 logger.error("Exception", e);
             }
@@ -6215,10 +6249,6 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
             dismissMentionPopup();
             dismissTooltipPopup(workTooltipPopup, false);
             workTooltipPopup = null;
-
-            if (emojiPicker != null) {
-                emojiPicker.onKeyboardHidden();
-            }
         }
     }
 
@@ -6247,9 +6277,9 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
         logger.info("Report spam clicked");
         contactService.reportSpam(
             spammerContactModel.getIdentity(),
-            unused -> {
+            () -> {
                 if (isAdded()) {
-                    LongToast.makeText(getContext(), R.string.spam_successfully_reported, Toast.LENGTH_LONG).show();
+                    showToast(getContext(), R.string.spam_successfully_reported, ToastDuration.LONG);
                 }
 
                 final String spammerIdentity = spammerContactModel.getIdentity();
@@ -6265,9 +6295,9 @@ public class ComposeMessageFragment extends ComposeMessageFragmentKotlin impleme
                     globalEventBuses.getContacts().emit(ContactEvent.ContactUpdated.javaCreate(spammerIdentity));
                 }
             },
-            message -> {
+            () -> {
                 if (isAdded()) {
-                    LongToast.makeText(getContext(), requireContext().getString(R.string.spam_error_reporting, message), Toast.LENGTH_LONG).show();
+                    showToast(getContext(), R.string.spam_error_reporting, ToastDuration.LONG);
                 }
             }
         );

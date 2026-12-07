@@ -1,6 +1,7 @@
 package ch.threema.app.voip.activities
 
 import android.content.Intent
+import androidx.activity.result.launch
 import ch.threema.app.activities.ThreemaActivity
 import ch.threema.app.applock.CheckAppLockContract
 
@@ -19,7 +20,7 @@ abstract class CallActivityKotlin : ThreemaActivity() {
         if (intent.getBooleanExtra(CallActivity.EXTRA_ACCEPT_INCOMING_CALL, false)) {
             initializeCall(intent)
         } else {
-            checkLockLauncher.launch(Unit)
+            checkLockLauncher.launch()
         }
     }
 

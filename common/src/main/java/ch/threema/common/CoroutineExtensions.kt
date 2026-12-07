@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -25,6 +26,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 suspend fun <T : Any> Flow<T>.await(item: T) {
     first { it == item }
 }
+
+/**
+ * Returns a [Flow] that emits [Unit] every time this flow emits [value].
+ *
+ * Note: If this is a [StateFlow] that currently holds [value], the first emission happens immediately upon collection.
+ */
+fun <T> Flow<T>.whenever(value: T): Flow<Unit> =
+    filter { it == value }
+        .map { }
 
 suspend fun <T : Any> Flow<T?>.awaitNonNull(): T =
     filterNotNull().first()
@@ -210,12 +220,15 @@ fun <T1, T2, T3, T4, T5, T6, T7, T8, R> combine(
 /**
  * Runs [action] and returns its result. If [action] fails, [onException] is invoked, where the exception can be handled, or rethrown to stop
  * the overall execution.
- * If no exception is thrown from [onException], [action] will be rerun again. In between retry attempts, a delay is inserted. Its duration
+ * If no exception is thrown from [onException], [action] will be rerun again, unless the number of attempts has reached [maxAttempts], in
+ * which case the most recent exception is thrown.
+ * In between retry attempts, a delay is inserted. Its duration
  * is determined by calling [getRetryDelay]. All 3 lambdas get passed the current attempt number, which starts at 1 and is incremented on
  * every failure.
  */
 suspend fun <T> runWithRetry(
     action: suspend (attempt: Int) -> T,
+    maxAttempts: Int? = null,
     onException: (Exception, attempt: Int) -> Unit,
     getRetryDelay: (attempt: Int) -> Duration,
 ): T {
@@ -227,6 +240,9 @@ suspend fun <T> runWithRetry(
             throw e
         } catch (e: Exception) {
             onException(e, attempt)
+            if (maxAttempts != null && attempt >= maxAttempts) {
+                throw e
+            }
             delay(getRetryDelay(attempt))
             attempt++
         }

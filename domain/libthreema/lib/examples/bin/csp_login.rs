@@ -1,6 +1,5 @@
 //! Example for usage of the Chat Server Protocol state machine, doing a real handshake with the
 //! chat server, exiting immediately after successful login.
-#![expect(unused_crate_dependencies, reason = "Example triggered false positive")]
 
 use std::io;
 

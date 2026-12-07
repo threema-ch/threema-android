@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -62,6 +63,12 @@ class PreferenceServiceImpl(
     private val dispatcherProvider: DispatcherProvider,
     private val timeProvider: TimeProvider,
 ) : PreferenceService {
+    override fun setOnboardingWizardRunning(running: Boolean) =
+        preferenceStore.save(getKeyName(R.string.preferences__wizard_running), running)
+
+    override fun isOnboardingWizardRunning(): Boolean =
+        preferenceStore.getBoolean(getKeyName(R.string.preferences__wizard_running))
+
     override fun getTheme(): PreferenceService.Theme =
         preferenceStore.getString(getKeyName(R.string.preferences__theme))
             ?.let(PreferenceService.Theme::deserialize)
@@ -874,24 +881,25 @@ class PreferenceServiceImpl(
         preferenceStore.save(getKeyName(R.string.preferences__last_data_backup_date), timestamp)
     }
 
-    override fun getLocalDataBackupPassword(): LocalDataBackupPassword? =
+    override suspend fun getLocalDataBackupPassword(): LocalDataBackupPassword? = withContext(dispatcherProvider.io) {
         encryptedPreferenceStore.getString(getKeyName(R.string.preferences__local_backup_password))
             ?.let(::LocalDataBackupPassword)
+    }
 
-    override fun setLocalDataBackupPassword(localDataBackupPassword: LocalDataBackupPassword?) {
+    override suspend fun setLocalDataBackupPassword(localDataBackupPassword: LocalDataBackupPassword?) = withContext(dispatcherProvider.io) {
         encryptedPreferenceStore.save(getKeyName(R.string.preferences__local_backup_password), localDataBackupPassword?.passwordString)
     }
 
     override fun getLastLocalDataBackupInfo(): LastLocalDataBackupInfo? =
-        preferenceStore.getString(getKeyName(R.string.preferences__last_local_backup_info))
+        encryptedPreferenceStore.getString(getKeyName(R.string.preferences__last_local_backup_info))
             ?.let(Json::decodeFromStringOrNull)
 
     override fun setLastLocalDataBackupInfo(info: LastLocalDataBackupInfo?) {
-        preferenceStore.save(getKeyName(R.string.preferences__last_local_backup_info), info?.let(Json::encodeToString))
+        encryptedPreferenceStore.save(getKeyName(R.string.preferences__last_local_backup_info), info?.let(Json::encodeToString))
     }
 
     override fun watchLastLocalDataBackupInfo(): Flow<LastLocalDataBackupInfo?> =
-        preferenceStore.watchString(getKeyName(R.string.preferences__last_local_backup_info))
+        encryptedPreferenceStore.watchString(getKeyName(R.string.preferences__last_local_backup_info))
             .map { jsonString ->
                 jsonString?.let {
                     Json.decodeFromStringOrNull<LastLocalDataBackupInfo>(jsonString)

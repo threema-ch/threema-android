@@ -4,7 +4,6 @@ import com.google.i18n.phonenumbers.NumberParseException;
 import com.google.i18n.phonenumbers.PhoneNumberUtil;
 import com.google.i18n.phonenumbers.Phonenumber;
 
-import ch.threema.base.SessionScoped;
 import ch.threema.base.crypto.KeyPair;
 import ch.threema.base.crypto.NaCl;
 
@@ -41,7 +40,6 @@ import static ch.threema.common.HashKt.sha256;
 import static org.json.JSONObject.NULL;
 
 import ch.threema.common.Base64;
-import ch.threema.domain.models.GroupId;
 import ch.threema.domain.protocol.ChallengeResponseHelper;
 import ch.threema.domain.protocol.ServerAddressProvider;
 import ch.threema.domain.protocol.Version;
@@ -55,7 +53,7 @@ import ch.threema.domain.protocol.api.work.WorkDirectorySettings;
 import ch.threema.domain.protocol.api.work.WorkMDMSettings;
 import ch.threema.domain.protocol.api.work.WorkOrganization;
 import ch.threema.domain.stores.IdentityStore;
-import ch.threema.domain.stores.TokenStoreInterface;
+import ch.threema.domain.stores.OnPremApiAuthTokenStore;
 import okhttp3.OkHttpClient;
 
 /**
@@ -64,7 +62,6 @@ import okhttp3.OkHttpClient;
  * <p>
  * All calls run synchronously; if necessary the caller should dispatch a separate thread.
  */
-@SessionScoped
 public class APIConnector {
 
     private static final Logger logger = getThreemaLogger("APIConnector");
@@ -76,13 +73,6 @@ public class APIConnector {
 
     private static final String JSON_KEY_SUCCESS = "success";
     private static final String JSON_KEY_ERROR = "error";
-
-    private static final String JSON_KEY_REPORTER_IDENTITY = "reporter_identity";
-    private static final String JSON_KEY_GROUP_ID = "group_id";
-    private static final String JSON_KEY_GROUP_CREATOR_IDENTITY = "group_creator_identity";
-    private static final String JSON_KEY_GROUP_CREATOR_NICKNAME = "group_creator_nickname";
-    private static final String JSON_KEY_GROUP_MEMBER_COUNT = "group_member_count";
-    private static final String JSON_KEY_GROUP_NAME = "group_name";
 
     // HMAC-SHA256 keys for contact matching
     private static final byte[] EMAIL_HMAC_KEY = new byte[]{(byte) 0x30, (byte) 0xa5, (byte) 0x50
@@ -98,11 +88,7 @@ public class APIConnector {
         (byte) 0xaa, (byte) 0x5e, (byte) 0xc4, (byte) 0xf9, (byte) 0xfc, (byte) 0xd8,
         (byte) 0x69, (byte) 0xe2, (byte) 0x58, (byte) 0x37, (byte) 0x07, (byte) 0x23};
 
-    private static final int DEFAULT_MATCH_CHECK_INTERVAL = 86400;
-
     private final boolean isWork;
-
-    private int matchCheckInterval = DEFAULT_MATCH_CHECK_INTERVAL;
 
     @NonNull
     private final Version version;
@@ -132,7 +118,7 @@ public class APIConnector {
     }
 
     protected APIConnector(
-        ServerAddressProvider serverAddressProvider,
+        @NonNull ServerAddressProvider serverAddressProvider,
         @NonNull ChallengeResponseHelper challengeResponseHelper,
         boolean isWork,
         @NonNull HttpRequester httpRequester,
@@ -232,6 +218,9 @@ public class APIConnector {
             FetchIdentityResult result = new FetchIdentityResult();
             result.publicKey = Base64.decode(jsonResponse.getString("publicKey"));
             result.featureLevel = jsonResponse.optInt("featureLevel");
+            if (!jsonResponse.has("featureMask")) {
+                logger.warn("Identity fetch response for {} did not contain a feature mask", identity);
+            }
             result.featureMask = jsonResponse.optInt("featureMask");
             result.identity = jsonResponse.getString("identity");
             result.state = jsonResponse.optInt("state");
@@ -274,6 +263,10 @@ public class APIConnector {
                 fetchIdentityResult.identity = jsonResponse.getString("identity");
                 fetchIdentityResult.state = jsonResponse.optInt("state");
                 fetchIdentityResult.type = jsonResponse.optInt("type");
+                if (!jsonResponse.has("featureMask")) {
+                    logger.warn("Identity fetch response did not contain a feature mask for identity {}", fetchIdentityResult.identity);
+                }
+
 
                 fetchIdentityResults.add(fetchIdentityResult);
             }
@@ -565,7 +558,7 @@ public class APIConnector {
         @Nullable String userCountry,
         boolean includeInactive,
         @NonNull IdentityStore identityStore,
-        @Nullable TokenStoreInterface matchTokenStore
+        @Nullable IdentityMatchTokenStore matchTokenStore
     ) throws Exception {
         // Normalize and hash e-mail addresses
         Map<String, String> emailHashes = new HashMap<>();
@@ -624,8 +617,7 @@ public class APIConnector {
             }
         }
 
-        return matchIdentitiesHashed(emailHashes, mobileNoHashes, includeInactive, identityStore,
-            matchTokenStore);
+        return matchIdentitiesHashed(emailHashes, mobileNoHashes, includeInactive, identityStore, matchTokenStore);
     }
 
     public Map<String, MatchIdentityResult> matchIdentitiesHashed(
@@ -633,7 +625,7 @@ public class APIConnector {
         @NonNull Map<String, String> mobileNoHashes,
         boolean includeInactive,
         @Nullable IdentityStore identityStore,
-        TokenStoreInterface matchTokenStore
+        @Nullable IdentityMatchTokenStore matchTokenStore
     ) throws Exception {
         String matchToken = obtainMatchToken(identityStore, matchTokenStore, false);
         try {
@@ -675,7 +667,7 @@ public class APIConnector {
         JSONObject result = new JSONObject(postJson(url, request));
         logger.debug("Match identities: response from server: {}", result);
 
-        matchCheckInterval = result.getInt("checkInterval");
+        int matchCheckInterval = result.getInt("checkInterval");
         logger.debug("Server requested check interval of {} seconds", matchCheckInterval);
 
         JSONArray identities = result.getJSONArray("identities");
@@ -710,7 +702,7 @@ public class APIConnector {
      */
     private String obtainMatchToken(
         @Nullable IdentityStore identityStore,
-        @Nullable TokenStoreInterface matchTokenStore,
+        @Nullable IdentityMatchTokenStore matchTokenStore,
         boolean forceRefresh
     ) throws Exception {
         if (identityStore == null || identityStore.getIdentityString() == null || identityStore.getIdentityString().isEmpty()) {
@@ -747,7 +739,7 @@ public class APIConnector {
 
         // Store token in token store
         if (matchTokenStore != null) {
-            matchTokenStore.storeToken(token);
+            matchTokenStore.setToken(token);
         }
 
         return token;
@@ -762,7 +754,7 @@ public class APIConnector {
      * @return The authentication token
      */
     public String obtainAuthToken(
-        @Nullable TokenStoreInterface authTokenStore,
+        @Nullable OnPremApiAuthTokenStore authTokenStore,
         boolean forceRefresh
     ) throws JSONException, IOException, ThreemaException {
         String token = null;
@@ -777,7 +769,7 @@ public class APIConnector {
         JSONObject result = new JSONObject(doGet(url));
         token = result.getString("authToken");
         if (authTokenStore != null) {
-            authTokenStore.storeToken(token);
+            authTokenStore.setToken(token);
         }
 
         return token;
@@ -1052,99 +1044,6 @@ public class APIConnector {
 
         return new TurnServerInfo(turnUrls, turnUrlsDualStack, turnUsername, turnPassword,
             expirationDate);
-    }
-
-    /**
-     * Report a spam message received by the user.
-     *
-     * @param identityStore  The identity store to use for authentication
-     * @param senderIdentity Identity of sender of spam message
-     * @param senderNickname Nickname of sender, if known
-     * @throws Exception If the spam report could not be sent
-     */
-    public void reportSpamContact(
-        IdentityStore identityStore,
-        @NonNull String senderIdentity,
-        @Nullable String senderNickname
-    ) throws Exception {
-        if (identityStore == null || identityStore.getIdentityString() == null || identityStore.getIdentityString().isEmpty()) {
-            return;
-        }
-
-        String url = getServerUrl("identity/report_junk");
-
-        // Phase 1: send identity and type
-        JSONObject request = new JSONObject();
-        request.put("identity", identityStore.getIdentityString());
-        request.put("senderIdentity", senderIdentity);
-        if (senderNickname != null) {
-            request.put("senderNickname", senderNickname);
-        }
-
-        logger.debug("Report spam phase 1: sending to server: {}", request);
-        JSONObject p1Result = new JSONObject(this.postJson(url, request));
-        logger.debug("Report spam phase 1: response from server: {}", p1Result);
-
-        makeTokenResponse(p1Result, request, identityStore);
-
-        // Phase 2: send token response
-        logger.debug("Report spam phase 2: sending to server: {}", request);
-        JSONObject p2Result = new JSONObject(this.postJson(url, request));
-        logger.debug("Report spam phase 2: response from server: {}", p2Result);
-
-        if (!p2Result.getBoolean(JSON_KEY_SUCCESS)) {
-            throw new ThreemaException(p2Result.getString(JSON_KEY_ERROR));
-        }
-    }
-
-    /**
-     * Report a spam group.
-     *
-     * @param groupMemberCount A count of all group members including the group creator and the user (if still a member).
-     * @throws Exception On any network error or unsuccessful response from the API
-     */
-    public void reportSpamGroup(
-        @NonNull IdentityStore identityStore,
-        @NonNull GroupId groupId,
-        @NonNull String groupCreatorIdentity,
-        @Nullable String groupCreatorNickname,
-        int groupMemberCount
-    ) throws Exception {
-        final @Nullable String userIdentity = identityStore.getIdentityString();
-        if (userIdentity == null) {
-            throw new IllegalStateException("Missing user identity");
-        }
-
-        final String url = getServerUrl("identity/report_group");
-
-        // Turn an empty or a blank nickname to null
-        final @Nullable String effectiveGroupCreatorNickname =
-            (groupCreatorNickname != null && groupCreatorNickname.isBlank())
-                ? null
-                : groupCreatorNickname;
-
-        // Phase 1
-        final JSONObject requestBody = new JSONObject();
-        requestBody.put(JSON_KEY_REPORTER_IDENTITY, userIdentity);
-        requestBody.put(JSON_KEY_GROUP_ID, groupId.toUnsignedNumberString());
-        requestBody.put(JSON_KEY_GROUP_CREATOR_IDENTITY, groupCreatorIdentity);
-        requestBody.put(
-            JSON_KEY_GROUP_CREATOR_NICKNAME,
-            effectiveGroupCreatorNickname != null ? effectiveGroupCreatorNickname : NULL
-        );
-        requestBody.put(JSON_KEY_GROUP_MEMBER_COUNT, groupMemberCount);
-        requestBody.put(JSON_KEY_GROUP_NAME, NULL);
-        logger.debug("Report spam group phase 1: sending to server: {}", requestBody);
-        final JSONObject p1Result = new JSONObject(postJson(url, requestBody));
-        logger.debug("Report spam group phase 1: response from server: {}", p1Result);
-
-        // Updates requestBody json
-        makeTokenResponse(p1Result, requestBody, identityStore);
-
-        // Phase 2: send token response
-        logger.debug("Report spam group phase 2: sending to server: {}", requestBody);
-        final @NonNull String p2Result = postJson(url, requestBody);
-        logger.debug("Report spam group phase 2: response from server: {}", p2Result);
     }
 
     @NonNull
@@ -1681,13 +1580,15 @@ public class APIConnector {
      * @param urlStr The target URL
      * @param body   The request body
      * @return The response body, UTF-8 decoded
-     * @throws IOException If the response code is not in 200..299
+     * @throws HttpPostFailedException If the response code is not in 200..299
+     * @throws IOException In case of a network error or if the response body could not be read in full
      */
     @NonNull
     protected String postJson(@NonNull String urlStr, @NonNull JSONObject body) throws IOException {
         HttpRequesterResult httpRequesterResult = httpRequester.post(urlStr, body);
         if (httpRequesterResult instanceof HttpRequesterResult.Error) {
-            throw new IOException("HTTP POST failed. Server response code: " + ((HttpRequesterResult.Error) httpRequesterResult).responseCode);
+            HttpRequesterResult.Error httpRequesterResultError = (HttpRequesterResult.Error) httpRequesterResult;
+            throw new HttpPostFailedException(httpRequesterResultError.responseCode, httpRequesterResultError.responseBody);
         }
         return ((HttpRequesterResult.Success) httpRequesterResult).responseBody;
     }

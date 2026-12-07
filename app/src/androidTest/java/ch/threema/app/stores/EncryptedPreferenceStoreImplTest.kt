@@ -1,11 +1,14 @@
 package ch.threema.app.stores
 
+import app.cash.turbine.test
 import ch.threema.common.stateFlowOf
 import ch.threema.localcrypto.MasterKey
 import ch.threema.localcrypto.MasterKeyImpl
 import ch.threema.localcrypto.MasterKeyProvider
 import ch.threema.localcrypto.exceptions.MasterKeyLockedException
 import ch.threema.testhelpers.createTempDirectory
+import ch.threema.testhelpers.expectItem
+import ch.threema.testhelpers.testDispatcherProvider
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -16,32 +19,48 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class EncryptedPreferenceStoreImplTest {
 
     private lateinit var directory: File
-    private lateinit var store: EncryptedPreferenceStore
+    private var _store: EncryptedPreferenceStore? = null
 
     @BeforeTest
     fun setUp() {
         directory = createTempDirectory()
-        store = EncryptedPreferenceStoreImpl(
-            directory = directory,
-            masterKeyProvider = MasterKeyProvider(
-                masterKeyFlow = stateFlowOf(MasterKeyImpl(MASTER_KEY_DATA)),
-            ),
-        )
-        store.clear()
     }
 
     @AfterTest
     fun tearDown() {
         directory.deleteRecursively()
+        _store = null
     }
 
+    private val TestScope.store: EncryptedPreferenceStore
+        get() {
+            _store?.let {
+                return it
+            }
+            val store = EncryptedPreferenceStoreImpl(
+                directory = directory,
+                masterKeyProvider = MasterKeyProvider(
+                    masterKeyFlow = stateFlowOf(MasterKeyImpl(MASTER_KEY_DATA)),
+                ),
+                dispatcherProvider = testDispatcherProvider(),
+            )
+            _store = store
+            return store
+        }
+
     @Test
-    fun checkingForAndRemovingKeys() {
+    fun checkingForAndRemovingKeys() = runTest {
         assertFalse(store.containsKey("foo"))
 
         store.save("foo", "Hello Wörld")
@@ -54,7 +73,7 @@ class EncryptedPreferenceStoreImplTest {
     }
 
     @Test
-    fun clearDeletesEverything() {
+    fun clearDeletesEverything() = runTest {
         assertFalse(store.containsKey("foo"))
 
         store.save("foo", "Hello Wörld")
@@ -67,7 +86,7 @@ class EncryptedPreferenceStoreImplTest {
     }
 
     @Test
-    fun saveAndGetString() {
+    fun saveAndGetString() = runTest {
         assertNull(store.getString("foo"))
 
         store.save("foo", "Hello Wörld")
@@ -76,7 +95,7 @@ class EncryptedPreferenceStoreImplTest {
     }
 
     @Test
-    fun saveAndGetNullString() {
+    fun saveAndGetNullString() = runTest {
         store.save("foo", "Hello Wörld")
 
         store.save("foo", null as String?)
@@ -85,7 +104,7 @@ class EncryptedPreferenceStoreImplTest {
     }
 
     @Test
-    fun saveAndGetByteArray() {
+    fun saveAndGetByteArray() = runTest {
         val bytes = byteArrayOf(1, 2, 3)
 
         store.save("foo", bytes)
@@ -94,7 +113,7 @@ class EncryptedPreferenceStoreImplTest {
     }
 
     @Test
-    fun saveAndGetStringArray() {
+    fun saveAndGetStringArray() = runTest {
         val strings = arrayOf("Hello", "World")
 
         store.save("foo", strings)
@@ -103,7 +122,7 @@ class EncryptedPreferenceStoreImplTest {
     }
 
     @Test
-    fun saveAndGetEmptyStringArray() {
+    fun saveAndGetEmptyStringArray() = runTest {
         val strings = arrayOf<String>()
 
         store.save("foo", strings)
@@ -112,7 +131,7 @@ class EncryptedPreferenceStoreImplTest {
     }
 
     @Test
-    fun saveAndGetMap() {
+    fun saveAndGetMap() = runTest {
         val map = mapOf("a" to "Hello", "b" to "World", "c" to null)
 
         store.save("foo", map)
@@ -121,14 +140,14 @@ class EncryptedPreferenceStoreImplTest {
     }
 
     @Test
-    fun saveAndGetInvalidMap() {
+    fun saveAndGetInvalidMap() = runTest {
         store.save("foo", "not a map")
 
         assertNull(store.getMap("foo"))
     }
 
     @Test
-    fun defaultValues() {
+    fun defaultValues() = runTest {
         assertNull(store.getString("foo"))
         assertNull(store.getStringArray("foo"))
         assertNull(store.getMap("foo"))
@@ -136,7 +155,7 @@ class EncryptedPreferenceStoreImplTest {
     }
 
     @Test
-    fun getStringFromPreviouslyEncryptedFile() {
+    fun getStringFromPreviouslyEncryptedFile() = runTest {
         File(directory, ".crs-test")
             .writeBytes(
                 byteArrayOf(
@@ -150,7 +169,7 @@ class EncryptedPreferenceStoreImplTest {
     }
 
     @Test
-    fun storingNewValueReplacesThePrevious() {
+    fun storingNewValueReplacesThePrevious() = runTest {
         store.save("foo", "Hello Wörld! This is a long string, much longer than the second one.")
         store.save("foo", "Hi")
 
@@ -158,20 +177,21 @@ class EncryptedPreferenceStoreImplTest {
     }
 
     @Test
-    fun stringArrayValuesCannotContainSemicolon() {
+    fun stringArrayValuesCannotContainSemicolon() = runTest {
         assertFailsWith<IllegalArgumentException> {
             store.save("foo", arrayOf("Hi", "Hello;World"))
         }
     }
 
     @Test
-    fun readFailsWhenMasterKeyIsLocked() {
+    fun readFailsWhenMasterKeyIsLocked() = runTest {
         val masterKeyFlow = MutableStateFlow<MasterKey?>(MasterKeyImpl(MASTER_KEY_DATA))
-        store = EncryptedPreferenceStoreImpl(
+        val store = EncryptedPreferenceStoreImpl(
             directory = directory,
             masterKeyProvider = MasterKeyProvider(
                 masterKeyFlow = masterKeyFlow,
             ),
+            dispatcherProvider = testDispatcherProvider(),
         )
         store.clear()
         store.save("foo", "Test")
@@ -184,17 +204,75 @@ class EncryptedPreferenceStoreImplTest {
     }
 
     @Test
-    fun saveFailsWhenMasterKeyIsLocked() {
-        store = EncryptedPreferenceStoreImpl(
+    fun saveFailsWhenMasterKeyIsLocked() = runTest {
+        val store = EncryptedPreferenceStoreImpl(
             directory = directory,
             masterKeyProvider = MasterKeyProvider(
                 masterKeyFlow = stateFlowOf(null),
             ),
+            dispatcherProvider = testDispatcherProvider(),
         )
         store.clear()
 
         assertFailsWith<MasterKeyLockedException> {
             store.save("foo", "Hello")
+        }
+    }
+
+    @Test
+    fun watchString() = runTest {
+        val masterKeyFlow = MutableStateFlow<MasterKey?>(MasterKeyImpl(MASTER_KEY_DATA))
+        val store = EncryptedPreferenceStoreImpl(
+            directory = directory,
+            masterKeyProvider = MasterKeyProvider(
+                masterKeyFlow = masterKeyFlow,
+            ),
+            dispatcherProvider = testDispatcherProvider(),
+        )
+
+        backgroundScope.launch {
+            advanceUntilIdle()
+
+            store.save("foo", "Test1")
+            advanceUntilIdle()
+
+            store.save("foo", "Test2")
+            advanceUntilIdle()
+
+            store.remove("foo")
+            advanceUntilIdle()
+
+            // Making an unrelated change should not emit anything
+            store.save("bar", "Test3")
+            advanceUntilIdle()
+
+            store.save("foo", "Test4")
+            advanceUntilIdle()
+
+            store.clear()
+            advanceUntilIdle()
+
+            store.save("foo", "Test5")
+            advanceUntilIdle()
+
+            // Locking the master key should not emit anything
+            masterKeyFlow.value = null
+            advanceUntilIdle()
+
+            // Values are emitted normally again once the master key is unlocked again
+            masterKeyFlow.value = MasterKeyImpl(MASTER_KEY_DATA)
+            store.save("foo", "Test6")
+        }
+
+        store.watchString("foo").test {
+            expectItem(null)
+            expectItem("Test1")
+            expectItem("Test2")
+            expectItem(null)
+            expectItem("Test4")
+            expectItem(null)
+            expectItem("Test5")
+            expectItem("Test6")
         }
     }
 

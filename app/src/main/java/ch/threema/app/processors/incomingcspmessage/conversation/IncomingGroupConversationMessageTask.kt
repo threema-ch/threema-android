@@ -7,16 +7,20 @@ import ch.threema.app.processors.incomingcspmessage.groupcontrol.runCommonGroupR
 import ch.threema.domain.protocol.csp.messages.AbstractGroupMessage
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.TriggerSource
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 class IncomingGroupConversationMessageTask(
     message: AbstractGroupMessage,
     triggerSource: TriggerSource,
     serviceManager: ServiceManager,
-) : IncomingCspMessageSubTask<AbstractGroupMessage>(message, triggerSource, serviceManager) {
+) : IncomingCspMessageSubTask<AbstractGroupMessage>(message, triggerSource, serviceManager), KoinComponent {
+    private val outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory by inject()
     private val messageService = serviceManager.messageService
 
     override suspend fun executeMessageStepsFromRemote(handle: ActiveTaskCodec): ReceiveStepsResult {
-        if (runCommonGroupReceiveSteps(message, handle, serviceManager) == null) {
+        if (runCommonGroupReceiveSteps(message, handle, outgoingGroupSyncRequestLogModelFactory, serviceManager) == null) {
             return ReceiveStepsResult.DISCARD
         }
 

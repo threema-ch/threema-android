@@ -13,7 +13,8 @@ import ch.threema.app.servermessage.ServerMessageMonitor
 import ch.threema.app.shortcuts.ShortcutsUpdaterMonitor
 import ch.threema.app.startup.MasterKeyEventMonitor
 import ch.threema.app.startup.RemoteSecretProtectionStateMonitor
-import ch.threema.app.voip.VoipCallStatusMonitor
+import ch.threema.app.voip.CallExpiryMonitor
+import ch.threema.app.voip.CallRecordPruneMonitor
 import ch.threema.app.widget.WidgetUpdaterMonitor
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
@@ -35,6 +36,7 @@ class MonitorProvider : KoinComponent {
             get<GroupStatusMessageMonitor>(),
             get<PollGroupStatusMonitor>(),
             get<ProfilePictureUpdateMonitor>(),
-            get<VoipCallStatusMonitor>(),
+            get<CallExpiryMonitor>(),
+            get<CallRecordPruneMonitor>(),
         )
 }

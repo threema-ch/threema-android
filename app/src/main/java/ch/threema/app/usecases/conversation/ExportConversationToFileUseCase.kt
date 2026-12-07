@@ -135,7 +135,7 @@ class ExportConversationToFileUseCase(
                 messageLine += extra
             }
 
-        if (!messageLine.isEmpty()) {
+        if (messageLine.isNotEmpty()) {
             append("[")
             append(message.getFormattedDate())
             append("] ")

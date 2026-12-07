@@ -16,19 +16,15 @@ class GetOrGenerateBackupPasswordUseCase(
         val newlyGenerated: Boolean,
     )
 
-    suspend fun call(forceNew: Boolean = false): PasswordWrapper = withContext(dispatcherProvider.io) {
-        if (!forceNew) {
-            preferenceService.getLocalDataBackupPassword()
-                ?.let { existingPassword ->
-                    return@withContext PasswordWrapper(
-                        password = existingPassword,
-                        newlyGenerated = false,
-                    )
-                }
-        }
+    suspend fun call(): PasswordWrapper = withContext(dispatcherProvider.io) {
+        preferenceService.getLocalDataBackupPassword()
+            ?.let { existingPassword ->
+                return@withContext PasswordWrapper(
+                    password = existingPassword,
+                    newlyGenerated = false,
+                )
+            }
 
-        // Whenever a new password is generated, we must forget the old one.
-        // The new one must not yet be saved. It will be saved once a backup was successfully created with it.
         preferenceService.setLocalDataBackupPassword(null)
         return@withContext PasswordWrapper(
             password = LocalDataBackupPassword.generate(secureRandom),

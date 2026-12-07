@@ -30,8 +30,11 @@ pub struct DataBackupProviders {
     /// See [`GroupProvider`].
     pub groups: Arc<Mutex<dyn GroupProvider + Send + Sync>>,
 
-    /// See [`NonceProvider`].
+    /// The provider for CSP nonces, see [`NonceProvider`].
     pub csp_nonces: Arc<Mutex<dyn NonceProvider + Send + Sync>>,
+
+    /// See provider for D2D nonces, see [`NonceProvider`].
+    pub d2d_nonces: Arc<Mutex<dyn NonceProvider + Send + Sync>>,
 
     /// See [`PollProvider`].
     pub polls: Arc<Mutex<dyn PollProvider + Send + Sync>>,
@@ -39,7 +42,3 @@ pub struct DataBackupProviders {
     /// See [`ConversationProvider`].
     pub conversations: Arc<Mutex<dyn ConversationProvider + Send + Sync>>,
 }
-
-#[cfg(feature = "slow_tests")]
-#[cfg(test)]
-mod tests;

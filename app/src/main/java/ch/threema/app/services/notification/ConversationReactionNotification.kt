@@ -3,7 +3,6 @@ package ch.threema.app.services.notification
 import android.content.Context
 import androidx.core.app.Person
 import ch.threema.app.R
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.emojis.EmojiMarkupUtil
 import ch.threema.app.services.notification.NotificationService.FetchCacheUri
 import ch.threema.app.services.poll.PollService
@@ -22,6 +21,7 @@ import ch.threema.storage.models.data.MessageContentsType
 import ch.threema.storage.models.getDuration
 import java.time.Instant
 import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("ConversationReactionNotification")
 
@@ -49,7 +49,7 @@ abstract class ConversationReactionNotification(
 ),
     KoinComponent {
 
-    private val pollService: PollService? by injectNullableNonBinding<PollService>()
+    private val pollService: PollService by inject<PollService>()
 
     val anyEmojiReactionExists: Boolean = emojiSequences.isNotEmpty()
 
@@ -144,7 +144,7 @@ abstract class ConversationReactionNotification(
             }
             MessageContentsType.POLL -> {
                 val pollName = targetMessage.pollData
-                    .let { pollDataModel -> pollService?.get(pollDataModel.pollId) }
+                    .let { pollDataModel -> pollService.get(pollDataModel.pollId) }
                     ?.name
                     ?.takeUnlessBlank()
                     ?: return context.getString(R.string.emoji_reaction_notification_preview_poll)

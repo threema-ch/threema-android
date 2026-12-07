@@ -13,6 +13,7 @@ import ch.threema.app.protocolsteps.ValidContactsLookupSteps
 import ch.threema.app.restrictions.AppRestrictions
 import ch.threema.app.utils.executor.BackgroundTask
 import ch.threema.base.utils.getThreemaLogger
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.models.ContactModel
 import ch.threema.data.models.ContactModelData
 import ch.threema.data.repositories.ContactCreateException
@@ -53,6 +54,7 @@ abstract class AddOrUpdateContactBackgroundTask<T>(
     private val contactModelRepository: ContactModelRepository,
     private val addContactRestrictionPolicy: AddContactRestrictionPolicy,
     private val appRestrictions: AppRestrictions,
+    private val reason: ContactCreateReason,
     private val expectedPublicKey: ByteArray? = null,
 ) : BackgroundTask<T> {
     /**
@@ -152,6 +154,7 @@ abstract class AddOrUpdateContactBackgroundTask<T>(
                         verificationLevel = verificationLevel,
                         acquaintanceLevel = acquaintanceLevel,
                     ),
+                    reason = reason,
                 )
                 ContactCreated(contactModel)
             } catch (e: ContactCreateException) {
@@ -220,6 +223,7 @@ open class BasicAddOrUpdateContactBackgroundTask(
     contactModelRepository: ContactModelRepository,
     addContactRestrictionPolicy: AddContactRestrictionPolicy,
     appRestrictions: AppRestrictions,
+    reason: ContactCreateReason,
     expectedPublicKey: ByteArray? = null,
 ) : AddOrUpdateContactBackgroundTask<ContactResult>(
     identity = identity,
@@ -228,6 +232,7 @@ open class BasicAddOrUpdateContactBackgroundTask(
     contactModelRepository = contactModelRepository,
     addContactRestrictionPolicy = addContactRestrictionPolicy,
     appRestrictions = appRestrictions,
+    reason = reason,
     expectedPublicKey = expectedPublicKey,
 ) {
     final override fun onContactResult(result: ContactResult): ContactResult = result

@@ -20,6 +20,9 @@ class ContactSupportActivity : ThreemaActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
         if (BuildFlavor.IS_ON_PREM) {
             finish()
             return

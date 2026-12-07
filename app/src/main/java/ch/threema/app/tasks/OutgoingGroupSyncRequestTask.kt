@@ -15,9 +15,12 @@ import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.Task
 import ch.threema.domain.taskmanager.TaskCodec
 import ch.threema.domain.types.IdentityString
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory
 import java.time.Instant
 import kotlin.time.Duration.Companion.hours
 import kotlinx.serialization.Serializable
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("OutgoingGroupSyncRequestTask")
 
@@ -33,7 +36,8 @@ class OutgoingGroupSyncRequestTask(
     private val groupId: GroupId,
     private val creatorIdentity: IdentityString,
     messageId: MessageId?,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>(), KoinComponent {
+    private val outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory by inject()
     private val messageId = messageId ?: MessageId.random()
 
     override val type: String = "OutgoingGroupSyncRequestTask"
@@ -50,7 +54,7 @@ class OutgoingGroupSyncRequestTask(
         )
 
         // Only send a group sync request once in an hour for a specific group
-        val groupSyncRequestLogModel = databaseService.outgoingGroupSyncRequestLogModelFactory[groupIdentity]
+        val groupSyncRequestLogModel = outgoingGroupSyncRequestLogModelFactory[groupIdentity]
         val oneHourAgo = Instant.now() - 1.hours
         val lastSyncRequest = groupSyncRequestLogModel?.lastRequest ?: Instant.EPOCH
         if (lastSyncRequest.isAfter(oneHourAgo)) {
@@ -102,7 +106,7 @@ class OutgoingGroupSyncRequestTask(
         )
 
         // Update sync request sent date
-        databaseService.outgoingGroupSyncRequestLogModelFactory.createOrUpdate(groupIdentity, createdAt)
+        outgoingGroupSyncRequestLogModelFactory.createOrUpdate(groupIdentity, createdAt)
     }
 
     override fun serialize(): SerializableTaskData = OutgoingGroupSyncRequestData(

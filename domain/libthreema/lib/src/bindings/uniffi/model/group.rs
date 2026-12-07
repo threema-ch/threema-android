@@ -1,7 +1,7 @@
 //! Binding version of [`group`].
 use std::{collections::HashSet, sync::Arc};
 
-use libthreema_macros::uniffi_define_delta;
+use libthreema_macros::{uniffi_define_delta, uniffi_define_iterator};
 
 use crate::{
     bindings::uniffi::{
@@ -14,7 +14,7 @@ use crate::{
         profile::ProfilePicture,
     },
     protobuf,
-    provider::ProviderError,
+    provider::{self, ProviderError},
 };
 
 uniffi_define_delta!(
@@ -127,6 +127,12 @@ impl From<group::GroupWithProfilePicture> for GroupWithProfilePicture {
     }
 }
 
+uniffi_define_iterator!(
+    group::GroupWithProfilePicture,
+    GroupWithProfilePicture,
+    GroupIterator
+);
+
 /// Binding version of [`group::GroupProvider`].
 #[expect(missing_docs, clippy::missing_errors_doc, reason = "Binding version")]
 #[uniffi::export(with_foreign)]
@@ -144,6 +150,8 @@ pub trait GroupProvider: Send + Sync {
     fn get(&self, identity: GroupIdentity) -> Result<Option<Group>, ProviderError>;
 
     fn get_identities(&self) -> Result<HashSet<GroupIdentity>, ProviderError>;
+
+    fn get_iterator(&self) -> Result<Arc<dyn GroupIterator>, ProviderError>;
 
     fn get_with_profile_picture(
         &self,
@@ -195,6 +203,13 @@ impl<T: GroupProvider + ?Sized> group::GroupProvider for Arc<T> {
             .into_iter()
             .map(common::GroupIdentity::try_from)
             .collect::<Result<_, _>>()?)
+    }
+
+    fn get_iterator(
+        &self,
+    ) -> Result<Box<dyn provider::BatchIterator<group::GroupWithProfilePicture> + Send + Sync>, ProviderError>
+    {
+        Ok(Box::new(GroupProvider::get_iterator(self.as_ref())?))
     }
 
     fn get_with_profile_picture(

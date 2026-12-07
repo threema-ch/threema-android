@@ -18,6 +18,7 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.view.ViewCompat;
@@ -29,9 +30,9 @@ import androidx.fragment.app.FragmentStatePagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 import ch.threema.app.ExecutorServices;
 import ch.threema.app.R;
-import ch.threema.app.activities.BackPressHandler;
+import ch.threema.app.activities.RequestCodes;
 import ch.threema.app.activities.ThreemaActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.exceptions.NotAllowedException;
 import ch.threema.app.messagereceiver.MessageReceiver;
 import ch.threema.app.ui.InsetSides;
@@ -48,17 +49,20 @@ import ch.threema.domain.taskmanager.TriggerSource;
 import ch.threema.storage.models.poll.PollChoiceModel;
 import ch.threema.storage.models.poll.PollModel;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
+import static ch.threema.app.startup.AppStartupUtilKt.isAppReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
-public class PollWizardActivity extends ThreemaActivity implements BackPressHandler {
+public class PollWizardActivity extends ThreemaActivity {
     private static final Logger logger = getThreemaLogger("PollWizardActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final int NUM_PAGES = 2;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private ViewPager pager;
     private ScreenSlidePagerAdapter pagerAdapter;
@@ -98,9 +102,10 @@ public class PollWizardActivity extends ThreemaActivity implements BackPressHand
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        if (!isSessionScopeReady()) {
+        if (isFinishing()) {
+            return;
+        }
+        if (!isAppReady()) {
             finish();
             return;
         }
@@ -162,6 +167,18 @@ public class PollWizardActivity extends ThreemaActivity implements BackPressHand
         handleIntent();
 
         handleDeviceInsetsAndImeAnimation();
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                int currentItem = pager.getCurrentItem();
+                if (currentItem == 0) {
+                    finish();
+                } else {
+                    pager.setCurrentItem(currentItem - 1);
+                }
+            }
+        });
     }
 
     private void handleDeviceInsetsAndImeAnimation() {
@@ -228,16 +245,6 @@ public class PollWizardActivity extends ThreemaActivity implements BackPressHand
         if (this.receiver == null) {
             logger.info("No message receiver");
             finish();
-        }
-    }
-
-    @Override
-    public void handleOnBackPressed() {
-        int currentItem = pager.getCurrentItem();
-        if (currentItem == 0) {
-            finish();
-        } else {
-            pager.setCurrentItem(currentItem - 1);
         }
     }
 
@@ -331,13 +338,13 @@ public class PollWizardActivity extends ThreemaActivity implements BackPressHand
 
     public void startCopy() {
         Intent copyIntent = new Intent(this, PollChooserActivity.class);
-        startActivityForResult(copyIntent, ThreemaActivity.ACTIVITY_ID_COPY_POLL);
+        startActivityForResult(copyIntent, RequestCodes.ACTIVITY_ID_COPY_POLL);
     }
 
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (resultCode == Activity.RESULT_OK) {
-            if (requestCode == ThreemaActivity.ACTIVITY_ID_COPY_POLL) {
+            if (requestCode == RequestCodes.ACTIVITY_ID_COPY_POLL) {
                 //get the poll to copy
                 int pollToCopyId = IntentDataUtil.getPollId(data);
                 if (pollToCopyId > 0) {

@@ -2,6 +2,7 @@ package ch.threema.app.webclient.services
 
 import android.content.Context
 import androidx.annotation.AnyThread
+import androidx.annotation.WorkerThread
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.restrictions.AppRestrictions
 import ch.threema.app.services.BlockedIdentitiesService
@@ -14,7 +15,6 @@ import ch.threema.app.services.GroupFlowDispatcher
 import ch.threema.app.services.GroupService
 import ch.threema.app.services.LifetimeService
 import ch.threema.app.services.MessageService
-import ch.threema.app.services.SynchronizeContactsService
 import ch.threema.app.services.UserService
 import ch.threema.app.services.license.LicenseService
 import ch.threema.app.services.messageplayer.MessageFileDecryptionHelper
@@ -45,7 +45,6 @@ class ServicesContainer(
     @JvmField val user: UserService,
     @JvmField val file: FileService,
     @JvmField val messageFileDecryptionHelper: MessageFileDecryptionHelper,
-    @JvmField val synchronizeContacts: SynchronizeContactsService,
     @JvmField val license: LicenseService<*>,
     @JvmField val sessionWakeUp: SessionWakeUpService,
     @JvmField val contactModelRepository: ContactModelRepository,
@@ -56,6 +55,14 @@ class ServicesContainer(
     @JvmField
     val wakeLock: WakeLockService = WakeLockServiceImpl(appContext, lifetime)
 
+    private val _batteryStatus = BatteryStatusServiceImpl(appContext)
+
     @JvmField
-    val batteryStatus: BatteryStatusService = BatteryStatusServiceImpl(appContext)
+    val batteryStatus: BatteryStatusService = _batteryStatus
+
+    @WorkerThread
+    fun reset() {
+        wakeLock.releaseAll()
+        _batteryStatus.reset()
+    }
 }

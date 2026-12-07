@@ -38,7 +38,7 @@ import ch.threema.app.license.SerialParameter;
 import ch.threema.app.license.ServerUrlParameter;
 import ch.threema.app.license.UsernameParameter;
 import ch.threema.app.ui.interop.ButtonPrimaryXml;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.GenericProgressDialog;
 import ch.threema.app.restrictions.AppRestrictionService;
 import ch.threema.app.services.license.LicenseService;
@@ -53,18 +53,21 @@ import ch.threema.app.utils.DialogUtil;
 import ch.threema.app.utils.EditTextUtil;
 import ch.threema.app.utils.executor.BackgroundExecutor;
 import ch.threema.app.utils.executor.BackgroundTask;
+
+import static ch.threema.app.startup.AppStartupUtilKt.isAppReady;
 import static ch.threema.app.ui.EditTextExtensionsKt.getTextOrEmpty;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import kotlin.Lazy;
 
-import static ch.threema.app.startup.AppStartupUtilKt.finishAndRestartLaterIfNotReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.common.JavaCompat.isNullOrBlank;
 import static ch.threema.common.LazyKt.lazy;
 
-// this should NOT extend ThreemaToolbarActivity
-public class EnterSerialActivity extends ThreemaActivity {
+public class EnterSerialActivity extends ThreemaActivity implements SerialLicenseCheckExempt {
     private static final Logger logger = getThreemaLogger("EnterSerialActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String BUNDLE_PASSWORD = "bupw";
     private static final String BUNDLE_LICENSE_KEY = "bulk";
@@ -75,8 +78,11 @@ public class EnterSerialActivity extends ThreemaActivity {
     private MaterialButton unlockButton;
     private ButtonPrimaryXml loginButtonCompose;
 
+    private boolean uiReady = false;
+    private Intent pendingIntent = null;
+
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private final Lazy<BackgroundExecutor> backgroundExecutor = lazy(BackgroundExecutor::new);
 
@@ -85,12 +91,19 @@ public class EnterSerialActivity extends ThreemaActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-        if (finishAndRestartLaterIfNotReady(this)) {
+        if (isFinishing()) {
+            return;
+        }
+        if (!ConfigUtils.isSerialLicensed()) {
+            finish();
             return;
         }
 
-        if (!ConfigUtils.isSerialLicensed()) {
+        // We assume that this activity can only be reached from other activities that
+        // already performed a readiness check. In the rare case where we end up here without the
+        // app being ready, we just close the screen, potentially requiring the user to open the
+        // app again.
+        if (!isAppReady()) {
             finish();
             return;
         }
@@ -131,7 +144,10 @@ public class EnterSerialActivity extends ThreemaActivity {
             setupForWorkBuild();
         }
 
-        handleUrlIntent(getIntent());
+        Intent intentToHandle = pendingIntent;
+        pendingIntent = null;
+        handleUrlIntent(intentToHandle != null ? intentToHandle : getIntent());
+        uiReady = true;
     }
 
     private void checkForValidCredentialsInBackground() {
@@ -329,7 +345,7 @@ public class EnterSerialActivity extends ThreemaActivity {
 
             // Check that the intent server url matches the configured server url
             if (intentServerUrl != null) {
-                if (!configuredServerUrl.equals(intentServerUrl)) {
+                if (!configuredServerUrl.getValue().equals(intentServerUrl.getValue())) {
                     onIntentServerUrlMismatch();
                     return;
                 }
@@ -339,7 +355,7 @@ public class EnterSerialActivity extends ThreemaActivity {
             effectiveServerUrl = configuredServerUrl;
         } else if (BuildFlavor.IS_ON_PREM) {
             // Check that both server urls equal if they are both defined
-            if (configuredServerUrl != null && intentServerUrl != null && !configuredServerUrl.equals(intentServerUrl)) {
+            if (configuredServerUrl != null && intentServerUrl != null && !configuredServerUrl.getValue().equals(intentServerUrl.getValue())) {
                 onIntentServerUrlMismatch();
                 return;
             }
@@ -583,7 +599,11 @@ public class EnterSerialActivity extends ThreemaActivity {
     @Override
     protected void onNewIntent(@NonNull Intent intent) {
         super.onNewIntent(intent);
-        handleUrlIntent(intent);
+        if (uiReady) {
+            handleUrlIntent(intent);
+        } else {
+            pendingIntent = intent;
+        }
     }
 
     @Nullable

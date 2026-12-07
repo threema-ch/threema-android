@@ -1,12 +1,12 @@
 package ch.threema.app.usecases.conversation
 
+import ch.threema.app.routines.MarkAsReadRoutine
 import ch.threema.app.services.ConversationService
 import ch.threema.app.services.MessageService
 import ch.threema.app.services.notification.NotificationService
 import ch.threema.data.datatypes.ContactConversationId
 import ch.threema.data.datatypes.ConversationId
 import ch.threema.domain.types.Identity
-import ch.threema.storage.DatabaseService
 import ch.threema.storage.factories.ContactMessageModelFactory
 import ch.threema.storage.models.ContactMessageModel
 import ch.threema.testhelpers.testDispatcherProvider
@@ -31,10 +31,11 @@ class MarkConversationAsReadUseCaseTest {
         }
         val messageServiceMock = mockk<MessageService>()
         val notificationServiceMock = mockk<NotificationService>()
+        val markAsReadRoutineMock = mockk<MarkAsReadRoutine>()
         val useCase = MarkConversationAsReadUseCase(
             conversationService = conversationServiceMock,
-            messageService = messageServiceMock,
             notificationService = notificationServiceMock,
+            markAsReadRoutine = markAsReadRoutineMock,
             dispatcherProvider = testDispatcherProvider(),
         )
 
@@ -57,23 +58,24 @@ class MarkConversationAsReadUseCaseTest {
         val contactMessageModelFactoryMock = mockk<ContactMessageModelFactory> {
             every { getUnreadMessages(conversationId.identity) } returns emptyList<ContactMessageModel>()
         }
-        val databaseServiceMock = mockk<DatabaseService>(relaxed = true) {
-            every { contactMessageModelFactory } returns contactMessageModelFactoryMock
-        }
         val conversationModel = TestData.createContactConversationModel(
             identity = Identity(conversationId.identity),
-            databaseServiceMock = databaseServiceMock,
+            contactMessageModelFactoryMock = contactMessageModelFactoryMock,
         )
         val conversationServiceMock = mockk<ConversationService> {
             every { this@mockk.get(conversationId) } returns conversationModel
-            every { markConversationAsRead(conversationModel.messageReceiver) } just runs
+            every { markConversationAsRead(conversationId) } just runs
         }
-        val messageServiceMock = mockk<MessageService>(relaxed = true)
         val notificationServiceMock = mockk<NotificationService>(relaxed = true)
+        val markAsReadRoutine = MarkAsReadRoutine(
+            conversationService = conversationServiceMock,
+            messageService = mockk(),
+            notificationService = notificationServiceMock,
+        )
         val useCase = MarkConversationAsReadUseCase(
             conversationService = conversationServiceMock,
-            messageService = messageServiceMock,
             notificationService = notificationServiceMock,
+            markAsReadRoutine = markAsReadRoutine,
             dispatcherProvider = testDispatcherProvider(),
         )
 
@@ -83,7 +85,7 @@ class MarkConversationAsReadUseCaseTest {
         // assert
         verify(exactly = 1) {
             conversationServiceMock.get(conversationId)
-            conversationServiceMock.markConversationAsRead(conversationModel.messageReceiver)
+            conversationServiceMock.markConversationAsRead(conversationId)
         }
         verify(exactly = 1) {
             notificationServiceMock.cancelAllConversationNotifications(conversationId)

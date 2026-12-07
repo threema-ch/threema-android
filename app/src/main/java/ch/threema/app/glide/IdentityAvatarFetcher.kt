@@ -3,6 +3,7 @@ package ch.threema.app.glide
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat
+import ch.threema.android.decodeToBitmap
 import ch.threema.android.transform
 import ch.threema.app.R
 import ch.threema.app.preference.service.PreferenceService
@@ -28,6 +29,7 @@ private val logger = getThreemaLogger("IdentityAvatarFetcher")
  */
 class IdentityAvatarFetcher(
     private val context: Context,
+    private val androidContactUtil: AndroidContactUtil,
     private val userService: UserService,
     private val contactService: ContactService,
     private val contactModelRepository: ContactModelRepository,
@@ -146,6 +148,8 @@ class IdentityAvatarFetcher(
     ): Bitmap? {
         try {
             val result = fileService.getContactDefinedProfilePicture(identity)
+                ?.enforceJpegIfNotGateway(identity)
+                ?.decodeToBitmap()
             if (result != null && !highRes) {
                 return result.transform { bitmap ->
                     AvatarConverterUtil.convert(context.resources, bitmap)
@@ -164,6 +168,8 @@ class IdentityAvatarFetcher(
     ): Bitmap? {
         return try {
             var result = fileService.getUserDefinedProfilePicture(identity)
+                ?.enforceJpegIfNotGateway(identity)
+                ?.decodeToBitmap()
             if (result != null && !highRes) {
                 result = result.transform { bitmap ->
                     AvatarConverterUtil.convert(context.resources, bitmap)
@@ -182,13 +188,16 @@ class IdentityAvatarFetcher(
     ): Bitmap? {
         if (
             ContactUtil.isGatewayContact(contactModel.identity) ||
-            AndroidContactUtil.getInstance().getAndroidContactUri(contactModel, context) == null
+            androidContactUtil.getAndroidContactUri(contactModel, context) == null
         ) {
             return null
         }
         // regular contacts
         return try {
+            // Note that we do not restrict android-defined profile pictures to be jpegs as we import them without conversion. Therefore, it is
+            // possible that they are not jpegs.
             var result = fileService.getAndroidDefinedProfilePicture(contactModel)
+                ?.decodeToBitmap()
             if (result != null && !highRes) {
                 result = result.transform { bitmap ->
                     AvatarConverterUtil.convert(context.resources, bitmap)

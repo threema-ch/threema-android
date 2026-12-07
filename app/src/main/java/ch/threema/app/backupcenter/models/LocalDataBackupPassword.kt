@@ -36,7 +36,7 @@ data class LocalDataBackupPassword(val passwordString: String) {
             },
         )
 
-        private const val LENGTH = 64
+        const val LENGTH = 64
 
         fun isValidPasswordCharacter(character: Char) =
             character.isDigit() || character in 'A'..'Z'

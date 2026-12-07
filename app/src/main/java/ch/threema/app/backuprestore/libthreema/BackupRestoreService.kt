@@ -10,41 +10,31 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
-import ch.threema.android.ResourceIdString
 import ch.threema.android.buildNotification
 import ch.threema.android.buildServiceIntent
 import ch.threema.android.getPendingIntentForActivity
 import ch.threema.android.getPendingIntentForForegroundService
 import ch.threema.android.getPendingIntentForService
 import ch.threema.android.getSerializableExtraCompat
-import ch.threema.app.BuildFlavor
 import ch.threema.app.GlobalAppState
 import ch.threema.app.R
-import ch.threema.app.apptaskexecutor.AppTaskExecutor
-import ch.threema.app.apptaskexecutor.tasks.RunApplicationSetupStepsAppTask
+import ch.threema.app.backupcenter.models.LocalDataBackupPassword
 import ch.threema.app.notifications.NotificationChannels
 import ch.threema.app.notifications.NotificationIDs
 import ch.threema.app.notifications.NotificationRequestCodes
 import ch.threema.app.reset.ResetAppTask
 import ch.threema.app.services.LifetimeService
 import ch.threema.app.services.awaitDisconnected
-import ch.threema.app.startup.RemoteSecretProtectionUpdater
-import ch.threema.app.usecases.OverrideOneTimeHintsUseCase
-import ch.threema.app.work.WorkSync
+import ch.threema.app.setupwizard.RestoreLocalDataBackupActivity
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
 import ch.threema.common.takeUnlessEmpty
-import ch.threema.localcrypto.MasterKeyManager
-import ch.threema.localcrypto.models.RemoteSecretCheckType
 import java.io.File
 import kotlin.system.exitProcess
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 
 private val logger = getThreemaLogger("BackupRestoreService")
@@ -62,12 +52,8 @@ class BackupRestoreService : LifecycleService() {
     private val backupRestoreStateManager: BackupRestoreStateManager by inject()
     private val resetAppTask: ResetAppTask by inject()
     private val globalAppState: GlobalAppState by inject()
-    private val overrideOneTimeHintsUseCase: OverrideOneTimeHintsUseCase by inject()
-    private val masterKeyManager: MasterKeyManager by inject()
-    private val remoteSecretProtectionUpdater: RemoteSecretProtectionUpdater by inject()
+    private val backupRestoreFinalSteps: BackupRestoreFinalSteps by inject()
     private val dispatcherProvider: DispatcherProvider by inject()
-    private val workSync: WorkSync by inject()
-    private val appTaskExecutor: AppTaskExecutor by inject()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         logger.debug("onStartCommand")
@@ -110,7 +96,7 @@ class BackupRestoreService : LifecycleService() {
             FG_SERVICE_TYPE,
         )
 
-        lifecycleScope.launch {
+        lifecycleScope.launch(dispatcherProvider.worker) {
             try {
                 globalAppState.startSpecialMode(GlobalAppState.SpecialMode.CROSS_PLATFORM_BACKUP_RESTORE)
                 // It is not mandatory to wait for the connection to be disconnected, as establishing a connection
@@ -119,7 +105,6 @@ class BackupRestoreService : LifecycleService() {
                 lifetimeService.awaitDisconnected()
                 restoreBackup(backupRestoreParameters)
             } finally {
-                globalAppState.endSpecialMode(GlobalAppState.SpecialMode.CROSS_PLATFORM_BACKUP_RESTORE)
                 // Restoring has finished, stop the restore service
                 stopSelf()
             }
@@ -134,15 +119,15 @@ class BackupRestoreService : LifecycleService() {
     private fun Intent.getBackupPassword(): String? = getStringExtra(EXTRA_ID_RESTORE_BACKUP_PASSWORD)
         ?.takeUnlessEmpty()
 
-    private fun createPersistentNotification(): Notification {
-        return buildNotification(
+    private fun createPersistentNotification(): Notification =
+        buildNotification(
             context = this,
             channelId = NotificationChannels.NOTIFICATION_CHANNEL_BACKUP_RESTORE_IN_PROGRESS,
         ) {
             val contentIntent = getPendingIntentForActivity(
                 context = this@BackupRestoreService,
                 requestCode = NotificationRequestCodes.CROSS_PLATFORM_BACKUP_RESTORE_IN_PROGRESS,
-                intent = BackupRestoreProgressActivity.createIntent(this@BackupRestoreService),
+                intent = RestoreLocalDataBackupActivity.createIntent(this@BackupRestoreService),
                 flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             setContentIntent(contentIntent)
@@ -154,12 +139,9 @@ class BackupRestoreService : LifecycleService() {
             setLocalOnly(true)
             addAction(R.drawable.ic_close_white_24dp, getString(R.string.cancel), getCancelPendingIntent())
         }
-    }
 
     private fun getCancelPendingIntent(): PendingIntent {
-        val cancelIntent = buildServiceIntent<BackupRestoreService>(this) {
-            putExtra(EXTRA_ID_CANCEL, true)
-        }
+        val cancelIntent = createCancelIntent(this)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getPendingIntentForForegroundService(
                 context = this,
@@ -178,6 +160,11 @@ class BackupRestoreService : LifecycleService() {
     }
 
     private suspend fun restoreBackup(backupRestoreParameters: BackupRestoreParameters) {
+        backupRestoreStateManager.updateState(
+            state = BackupRestoreState.InProgress(
+                backupFile = backupRestoreParameters.backupFile,
+            ),
+        )
         val backupRestoreResult = runCatching {
             // TODO(ADNR-5060): Make sure the app is properly prepared for restoring a backup
 
@@ -189,36 +176,38 @@ class BackupRestoreService : LifecycleService() {
         val result: BackupRestoreResult = backupRestoreResult.fold(
             onSuccess = { result -> result },
             onFailure = { throwable ->
-                logger.error("Restoring backup failed exceptionally", throwable)
-
-                val message = when (throwable) {
-                    is CancellationException -> ResourceIdString(resId = R.string.local_data_backup_restore_canceled)
-                    else -> ResourceIdString(resId = R.string.local_data_backup_restore_unexpected_exception)
+                if (throwable is CancellationException) {
+                    backupRestoreStateManager.updateState(
+                        state = BackupRestoreState.Initial,
+                    )
+                    throw throwable
                 }
 
-                backupRestoreStateManager.emitRestoreState(
+                logger.error("Restoring backup failed exceptionally", throwable)
+
+                backupRestoreStateManager.updateState(
                     state = BackupRestoreState.Done.Failure(
-                        errorMessage = message,
+                        backupFile = backupRestoreParameters.backupFile,
+                        shouldResetApp = true,
                     ),
                 )
 
-                BackupRestoreResult.Failure
+                BackupRestoreResult.Failure(
+                    shouldResetApp = true,
+                )
             },
         )
 
         when (result) {
             is BackupRestoreResult.Failure -> {
                 logger.error("Backup restoration failed")
-                launchAppReset()
+                if (result.shouldResetApp) {
+                    launchAppReset()
+                }
             }
             is BackupRestoreResult.Success -> {
                 logger.info("Backup restoration completed successfully")
-                overrideOneTimeHintsUseCase.call()
-                if (BuildFlavor.IS_WORK) {
-                    performWorkSync()
-                }
-                scheduleApplicationSetupSteps()
-                persistMasterKey()
+                backupRestoreFinalSteps.runOnSuccess(backupRestoreParameters.backupPassword)
             }
         }
     }
@@ -246,60 +235,33 @@ class BackupRestoreService : LifecycleService() {
             .join()
     }
 
-    private suspend fun performWorkSync() {
-        // We try to perform the work sync five times until we abort
-        repeat(5) { attempt ->
-            val workSyncResult = workSync.run(forceAppLogoFetch = true)
-            when (workSyncResult) {
-                WorkSync.WorkSyncResult.Success -> return
-                WorkSync.WorkSyncResult.MissingCredentials -> error("Credentials are missing")
-                WorkSync.WorkSyncResult.Fetch2Failed -> delay((1 shl attempt).seconds)
-                WorkSync.WorkSyncResult.Fetch2Unauthorized -> error("Fetch2 unauthorized")
-                WorkSync.WorkSyncResult.ContactUpdateFailed -> delay((1 shl attempt).seconds)
-            }
-        }
-        error("Work sync wasn't successful")
-    }
-
-    private suspend fun persistMasterKey() {
-        if (masterKeyManager.shouldUpdateRemoteSecretProtectionState(RemoteSecretCheckType.APP_STARTUP)) {
-            // Note that in case this does not succeed, the HomeActivity will perform the check as well and redirect the user to the
-            // RemoteSecretProtectionUpdateActivity. This activity will then display more information/progress to the user. If this happens,
-            // there is only a higher risk of losing the restored data in case the app gets killed before the master key has been persisted.
-            remoteSecretProtectionUpdater.runRemoteSecretProtectionUpdate()
-        } else {
-            try {
-                withContext(dispatcherProvider.io) {
-                    masterKeyManager.persistKeyDataIfNeeded()
-                }
-            } catch (e: Exception) {
-                logger.error("Failed to persist master key", e)
-            }
-        }
-    }
-
-    private suspend fun scheduleApplicationSetupSteps() {
-        appTaskExecutor.persistAndScheduleTask(
-            RunApplicationSetupStepsAppTask(),
-        )
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        super.onTimeout(startId, fgsType)
+        logger.error("Timeout reached")
+        stopSelf()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        globalAppState.endSpecialMode(GlobalAppState.SpecialMode.CROSS_PLATFORM_BACKUP_RESTORE)
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
     class Scheduler(
         private val appContext: Context,
     ) {
-        fun start(file: File, password: String) {
-            val serviceIntent = buildServiceIntent<BackupRestoreService>(
-                context = appContext,
-            ) {
-                putExtra(EXTRA_ID_RESTORE_BACKUP_FILE, file)
-                putExtra(EXTRA_ID_RESTORE_BACKUP_PASSWORD, password)
-            }
-            ContextCompat.startForegroundService(appContext, serviceIntent)
+        fun start(file: File, password: LocalDataBackupPassword) {
+            ContextCompat.startForegroundService(
+                appContext,
+                createStartIntent(appContext, file, password),
+            )
+        }
+
+        fun stop() {
+            ContextCompat.startForegroundService(
+                appContext,
+                createCancelIntent(appContext),
+            )
         }
     }
 
@@ -311,8 +273,20 @@ class BackupRestoreService : LifecycleService() {
         }
 
         private const val EXTRA_ID_CANCEL = "EXTRA_ID_CANCEL"
-
         private const val EXTRA_ID_RESTORE_BACKUP_FILE = "EXTRA_ID_RESTORE_BACKUP_FILE"
         private const val EXTRA_ID_RESTORE_BACKUP_PASSWORD = "EXTRA_ID_RESTORE_BACKUP_PASSWORD"
+
+        private fun createStartIntent(
+            context: Context,
+            file: File,
+            password: LocalDataBackupPassword,
+        ) = buildServiceIntent<BackupRestoreService>(context) {
+            putExtra(EXTRA_ID_RESTORE_BACKUP_FILE, file)
+            putExtra(EXTRA_ID_RESTORE_BACKUP_PASSWORD, password.passwordString)
+        }
+
+        private fun createCancelIntent(context: Context) = buildServiceIntent<BackupRestoreService>(context) {
+            putExtra(EXTRA_ID_CANCEL, true)
+        }
     }
 }

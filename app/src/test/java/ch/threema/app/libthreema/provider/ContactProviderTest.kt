@@ -1,8 +1,11 @@
 package ch.threema.app.libthreema.provider
 
 import ch.threema.app.libthreema.conversion.toContactModelData
+import ch.threema.app.profilepicture.ProfilePicture
+import ch.threema.app.profilepicture.RawProfilePicture
 import ch.threema.app.services.BlockedIdentitiesService
 import ch.threema.app.services.FileService
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.repositories.ContactModelRepository
 import ch.threema.domain.types.Identity
 import ch.threema.domain.types.IdentityString
@@ -20,6 +23,8 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import io.mockk.verify
 import java.time.Instant
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -38,6 +43,16 @@ class ContactProviderTest {
             identity = Identity(myIdentity),
         ),
     )
+
+    @BeforeTest
+    fun setUp() {
+        mockkStatic(LibthreemaContact::toContactModelData)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        unmockkStatic(LibthreemaContact::toContactModelData)
+    }
 
     @Test
     fun `is explicitly blocked works`() {
@@ -230,9 +245,8 @@ class ContactProviderTest {
         val newContactModelData2 = TestData.createContactModelData(identity = Identity(newIdentity2))
         val contactModelRepositoryMock = mockk<ContactModelRepository> {
             every { countExisting(setOf(newIdentity1, newIdentity2)) } returns 0u
-            every { persistNewContacts(setOf(newContactModelData1, newContactModelData2)) } just Runs
+            every { persistNewContacts(setOf(newContactModelData1, newContactModelData2), ContactCreateReason.LIBTHREEMA) } just Runs
         }
-        mockkStatic("ch.threema.app.libthreema.conversion.ContactConversionKt")
         every { newLibthreemaContactMock1.toContactModelData() } returns newContactModelData1
         every { newLibthreemaContactMock2.toContactModelData() } returns newContactModelData2
         val contactProvider = createContactProvider(
@@ -243,9 +257,9 @@ class ContactProviderTest {
         contactProvider.add(listOf(newLibthreemaContactMock1, newLibthreemaContactMock2))
 
         // Assert
-        verify(exactly = 1) { contactModelRepositoryMock.persistNewContacts(setOf(newContactModelData1, newContactModelData2)) }
-
-        unmockkStatic("ch.threema.app.libthreema.conversion.ContactConversionKt")
+        verify(exactly = 1) {
+            contactModelRepositoryMock.persistNewContacts(setOf(newContactModelData1, newContactModelData2), ContactCreateReason.LIBTHREEMA)
+        }
     }
 
     @Test
@@ -301,10 +315,12 @@ class ContactProviderTest {
         val contactDefinedProfilePictureData = byteArrayOf(42)
         val libthreemaContactDefinedProfilePictureMock1 = mockk<LibthreemaProfilePicture> {
             every { data } returns contactDefinedProfilePictureData
+            every { mediaType } returns LibthreemaProfilePictureMediaType.JPEG
         }
         val userDefinedProfilePictureData = byteArrayOf(43)
         val libthreemaUserDefinedProfilePictureMock1 = mockk<LibthreemaProfilePicture> {
             every { data } returns userDefinedProfilePictureData
+            every { mediaType } returns LibthreemaProfilePictureMediaType.JPEG
         }
         val newLibthreemaContactWithProfilePictureMock1 = mockk<LibthreemaContactWithProfilePictures> {
             every { contact } returns newLibthreemaContactMock1
@@ -329,14 +345,13 @@ class ContactProviderTest {
         val newContactModelData2 = TestData.createContactModelData(identity = Identity(newIdentity2))
         val contactModelRepositoryMock = mockk<ContactModelRepository> {
             every { countExisting(setOf(newIdentity1, newIdentity2)) } returns 0u
-            every { persistNewContacts(setOf(newContactModelData1, newContactModelData2)) } just Runs
+            every { persistNewContacts(setOf(newContactModelData1, newContactModelData2), ContactCreateReason.LIBTHREEMA) } just Runs
         }
-        mockkStatic("ch.threema.app.libthreema.conversion.ContactConversionKt")
         every { newLibthreemaContactMock1.toContactModelData() } returns newContactModelData1
         every { newLibthreemaContactMock2.toContactModelData() } returns newContactModelData2
         val fileServiceMock = mockk<FileService> {
-            every { writeContactDefinedProfilePicture(newIdentity1, contactDefinedProfilePictureData) } just Runs
-            every { writeUserDefinedProfilePicture(newIdentity1, userDefinedProfilePictureData) } just Runs
+            every { writeContactDefinedProfilePicture(newIdentity1, RawProfilePicture.getFromBytes(contactDefinedProfilePictureData)) } just Runs
+            every { writeUserDefinedProfilePicture(newIdentity1, RawProfilePicture.getFromBytes(userDefinedProfilePictureData)) } just Runs
         }
         val contactProvider = createContactProvider(
             contactModelRepository = contactModelRepositoryMock,
@@ -349,20 +364,21 @@ class ContactProviderTest {
         )
 
         // Assert
-        verify(exactly = 1) { contactModelRepositoryMock.persistNewContacts(setOf(newContactModelData1, newContactModelData2)) }
+        verify(exactly = 1) {
+            contactModelRepositoryMock.persistNewContacts(setOf(newContactModelData1, newContactModelData2), ContactCreateReason.LIBTHREEMA)
+        }
         verify(exactly = 1) {
             fileServiceMock.writeContactDefinedProfilePicture(
                 newIdentity1,
-                contactDefinedProfilePictureData,
+                RawProfilePicture.getFromBytes(contactDefinedProfilePictureData),
             )
         }
         verify(exactly = 1) {
             fileServiceMock.writeUserDefinedProfilePicture(
                 newIdentity1,
-                userDefinedProfilePictureData,
+                RawProfilePicture.getFromBytes(userDefinedProfilePictureData),
             )
         }
-        unmockkStatic("ch.threema.app.libthreema.conversion.ContactConversionKt")
     }
 
     @Test
@@ -436,8 +452,8 @@ class ContactProviderTest {
         var actualProfilePictureBytes: ByteArray? = null
 
         val fileServiceMock = mockk<FileService> {
-            every { writeContactDefinedProfilePicture(any(), any<ByteArray>()) } answers {
-                actualProfilePictureBytes = secondArg()
+            every { writeContactDefinedProfilePicture(any(), any<ProfilePicture>()) } answers {
+                actualProfilePictureBytes = secondArg<ProfilePicture>().bytes
             }
         }
 
@@ -516,8 +532,8 @@ class ContactProviderTest {
         var actualProfilePictureBytes: ByteArray? = null
 
         val fileServiceMock = mockk<FileService> {
-            every { writeUserDefinedProfilePicture(any(), any<ByteArray>()) } answers {
-                actualProfilePictureBytes = secondArg()
+            every { writeUserDefinedProfilePicture(any(), any()) } answers {
+                actualProfilePictureBytes = secondArg<ProfilePicture>().bytes
             }
         }
 

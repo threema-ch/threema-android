@@ -1,0 +1,15 @@
+### This file contains Threema-specific rules which apply to all release builds (including sandbox)
+
+
+# Keep useful information for stacktraces
+-keepattributes EnclosingMethod,InnerClasses,Exceptions,*Annotation*,SourceFile,LineNumberTable,Signature
+-keeppackagenames ch.threema.**
+-keeppackagenames org.saltyrtc.**
+
+# Remove Android logcat logging for everything lower than 'error' level
+-assumenosideeffects class android.util.Log {
+    public static *** v(...);
+    public static *** d(...);
+    public static *** i(...);
+    public static *** w(...);
+}

@@ -13,7 +13,7 @@ public class DistributionListContactMessageReceiver extends ContactMessageReceiv
     private byte[] thumbnailBlobId;
     private byte[] fileBlobId;
 
-    public DistributionListContactMessageReceiver(ContactMessageReceiver contactMessageReceiver) {
+    public DistributionListContactMessageReceiver(@NonNull ContactMessageReceiver contactMessageReceiver) {
         super(contactMessageReceiver);
     }
 

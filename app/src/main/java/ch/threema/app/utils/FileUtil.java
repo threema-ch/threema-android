@@ -359,8 +359,10 @@ public class FileUtil {
         if (DocumentsContract.isDocumentUri(context, uri)) {
             // ExternalStorageProvider
             if (isExternalStorageDocument(uri)) {
-                final String docId = DocumentsContract.getDocumentId(uri);
-                final String[] split = docId.split(":");
+                final @Nullable String[] split = splitDocumentId(uri);
+                if (split == null) {
+                    return null;
+                }
                 final String type = split[0];
 
                 if ("primary".equalsIgnoreCase(type)) {
@@ -389,17 +391,22 @@ public class FileUtil {
             }
             // MediaProvider
             else if (isMediaDocument(uri)) {
-                final String docId = DocumentsContract.getDocumentId(uri);
-                final String[] split = docId.split(":");
+                final @Nullable String[] split = splitDocumentId(uri);
+                if (split == null) {
+                    return null;
+                }
                 final String type = split[0];
 
-                Uri contentUri = null;
+                final Uri contentUri;
                 if ("image".equals(type)) {
                     contentUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
                 } else if ("video".equals(type)) {
                     contentUri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
                 } else if ("audio".equals(type)) {
                     contentUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+                } else {
+                    logger.info("Unexpected media document type {}. Giving up.", type);
+                    return null;
                 }
 
                 final String selection = "_id=?";
@@ -424,6 +431,31 @@ public class FileUtil {
         return null;
     }
 
+    /**
+     * Split the document ID of the given document {@code uri} into its type and its ID part.
+     * <p>
+     * Note that document providers are not required to use the {@code type:id} format, so this may
+     * return {@code null} even for a valid document uri.
+     *
+     * @return an array of exactly two elements, or {@code null} if the document ID is missing or
+     * not in the expected {@code type:id} format
+     */
+    @Nullable
+    private static String[] splitDocumentId(@NonNull final Uri uri) {
+        final @Nullable String documentId = DocumentsContract.getDocumentId(uri);
+        if (documentId == null) {
+            logger.info("No document ID. Giving up.");
+            return null;
+        }
+        // Limit the split, as the ID part itself may contain a colon
+        final @NonNull String[] split = documentId.split(":", 2);
+        if (split.length != 2) {
+            logger.info("Unexpected document ID format. Giving up.");
+            return null;
+        }
+        return split;
+    }
+
     private static boolean isExternalStorageDocument(Uri uri) {
         return "com.android.externalstorage.documents".equals(uri.getAuthority());
     }
@@ -441,8 +473,7 @@ public class FileUtil {
     }
 
     @Nullable
-    private static String getDataColumn(Context context, Uri uri, String selection,
-                                        String[] selectionArgs) {
+    private static String getDataColumn(@NonNull Context context, @NonNull Uri uri, @Nullable String selection, @Nullable String[] selectionArgs) {
 
         String data = null;
         Cursor cursor = null;
@@ -452,8 +483,7 @@ public class FileUtil {
         };
 
         try {
-            cursor = context.getContentResolver().query(uri, projection, selection, selectionArgs,
-                null);
+            cursor = context.getContentResolver().query(uri, projection, selection, selectionArgs, null);
             if (cursor != null && cursor.moveToFirst()) {
                 final int column_index = cursor.getColumnIndexOrThrow(column);
                 data = cursor.getString(column_index);

@@ -20,7 +20,7 @@ class OutgoingPollSetupMessageTask(
     private val recipientIdentities: Set<IdentityString>,
     private val pollId: PollId,
     private val pollData: PollData,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     override val type: String = "OutgoingPollSetupMessageTask"
 
     override suspend fun runSendingSteps(handle: ActiveTaskCodec) {

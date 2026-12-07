@@ -1,5 +1,6 @@
 package ch.threema.app.services
 
+import android.content.Context
 import ch.threema.app.apptaskexecutor.AppTaskExecutor
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.groupflows.CreateGroupFlow
@@ -24,7 +25,6 @@ import ch.threema.app.restrictions.AppRestrictions
 import ch.threema.app.utils.OutgoingCspMessageServices
 import ch.threema.app.utils.executor.BackgroundExecutor
 import ch.threema.app.voip.groupcall.GroupCallManager
-import ch.threema.base.SessionScoped
 import ch.threema.base.crypto.NonceFactory
 import ch.threema.data.IdentityProvider
 import ch.threema.data.models.GroupModel
@@ -36,7 +36,7 @@ import ch.threema.domain.protocol.csp.fs.ForwardSecurityMessageProcessor
 import ch.threema.domain.stores.ContactStore
 import ch.threema.domain.stores.IdentityStore
 import ch.threema.domain.taskmanager.TaskManager
-import ch.threema.storage.DatabaseService
+import ch.threema.storage.factories.IncomingGroupSyncRequestLogModelFactory
 import kotlinx.coroutines.Deferred
 
 /**
@@ -46,8 +46,8 @@ import kotlinx.coroutines.Deferred
  * these actions require reflection and sending csp messages, the flows are executed on a background
  * thread and a deferred is returned.
  */
-@SessionScoped
 class GroupFlowDispatcher(
+    private val appContext: Context,
     private val contactModelRepository: ContactModelRepository,
     private val groupModelRepository: GroupModelRepository,
     private val contactService: ContactService,
@@ -65,7 +65,7 @@ class GroupFlowDispatcher(
     private val groupProfilePictureUploader: GroupProfilePictureUploader,
     private val apiConnector: APIConnector,
     private val fileService: FileService,
-    private val databaseService: DatabaseService,
+    private val incomingGroupSyncRequestLogModelFactory: IncomingGroupSyncRequestLogModelFactory,
     private val taskManager: TaskManager,
     private val appTaskExecutor: AppTaskExecutor,
     private val connection: ServerConnection,
@@ -138,6 +138,7 @@ class GroupFlowDispatcher(
         intent: ReportGroupIntent,
     ) = backgroundExecutor.executeDeferred(
         ReportGroupFlow(
+            appContext = appContext,
             groupModel = groupModel,
             reportGroupIntent = intent,
             groupModelRepository = groupModelRepository,
@@ -223,7 +224,7 @@ class GroupFlowDispatcher(
             groupProfilePictureUploader,
             fileService,
             groupCallManager,
-            databaseService,
+            incomingGroupSyncRequestLogModelFactory,
             outgoingCspMessageServices,
             identityBlockedSteps,
         ),

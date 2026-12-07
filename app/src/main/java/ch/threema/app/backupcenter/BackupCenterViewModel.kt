@@ -54,7 +54,8 @@ class BackupCenterViewModel(
     }
 
     fun onClickLocalBackup() = runAction {
-        if (currentViewState.lastBackupTime == null) {
+        val password = preferenceService.getLocalDataBackupPassword()
+        if (currentViewState.lastBackupTime == null && password == null) {
             emitEvent(BackupCenterViewModelEvent.ProceedToBackupCreation)
         } else {
             emitEvent(BackupCenterViewModelEvent.ProceedToDataBackup)

@@ -46,7 +46,7 @@ class GroupEditMessage(payloadData: EditMessageData) :
          *  When the message bytes come from sync (reflected), they do not contain the one extra byte at the beginning.
          *  So we set the offset in [fromByteArray] to zero.
          *
-         *  In addition the common message model properties ([fromIdentity], [messageId] and [date]) get set.
+         *  In addition, the common message model properties ([fromIdentity], [messageId] and [timestamp]) get set.
          *
          *  @param message the MdD2D message representing the group edit message
          *  @return Instance of [GroupEditMessage]
@@ -76,7 +76,7 @@ class GroupEditMessage(payloadData: EditMessageData) :
 
         /**
          * Build an instance of [GroupEditMessage] from the given [data] bytes. Note that
-         * the common message model properties ([fromIdentity], [messageId] and [date]) will **not** be set.
+         * the common message model properties ([fromIdentity], [messageId] and [timestamp]) will **not** be set.
          *
          * The [data] byte array consists of:
          *  - header field: group-creator (identity, length 8)

@@ -30,13 +30,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import ch.threema.app.R
 import ch.threema.app.compose.common.colorReferenceResource
 import ch.threema.app.compose.theme.ThreemaThemePreview
 import ch.threema.app.compose.theme.dimens.GridUnit
+import ch.threema.app.utils.compose.isComposePreview
 
 private const val DOT_COUNT = 3
 
@@ -64,7 +64,7 @@ private const val DURATION_OVERLAP_MS = 200
 fun TypingIndicator(
     modifier: Modifier = Modifier,
 ) {
-    val isPreview: Boolean = LocalInspectionMode.current
+    val isPreview: Boolean = isComposePreview
     var isVisible: Boolean by remember {
         // To make the previews work, we just directly set it to visible for previews
         mutableStateOf(isPreview)

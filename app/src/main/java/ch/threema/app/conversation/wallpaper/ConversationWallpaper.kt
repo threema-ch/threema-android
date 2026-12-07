@@ -11,10 +11,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.imageResource
 import ch.threema.app.R
 import ch.threema.app.compose.common.immutables.ImmutableBitmap
+import ch.threema.app.utils.compose.isComposePreview
 import ch.threema.data.datatypes.ConversationId
 import org.koin.androidx.compose.koinViewModel
 
@@ -23,7 +23,7 @@ fun ConversationWallpaper(
     modifier: Modifier = Modifier,
     conversationId: ConversationId,
 ) {
-    if (!LocalInspectionMode.current) {
+    if (!isComposePreview) {
         ConversationWallpaperContent(
             modifier = modifier,
             conversationId = conversationId,
@@ -44,7 +44,7 @@ private fun ConversationWallpaperContent(
 ) {
     val isDarkTheme = isSystemInDarkTheme()
     val wallpaperBitmapKeys = arrayOf(conversationId, isDarkTheme)
-    var wallpaperBitmap: ImmutableBitmap? by remember(*wallpaperBitmapKeys) {
+    var wallpaperBitmap: ImmutableBitmap? by remember {
         mutableStateOf(null)
     }
     LaunchedEffect(*wallpaperBitmapKeys) {

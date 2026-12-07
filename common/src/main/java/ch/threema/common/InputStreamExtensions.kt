@@ -6,18 +6,18 @@ import java.io.InputStream
 
 /**
  * Compares the content of the input stream with the provided [byteArray]. Note that the input stream is read until the first byte that does not match
- * the byte array.
+ * the byte array, and that it is always closed.
  *
  * @return true if both the input stream and the byte array are null or both contain the exact same bytes
  */
 fun InputStream?.contentEquals(byteArray: ByteArray?): Boolean {
-    if (this == null && byteArray == null) {
-        return true
-    }
-    if (this == null || byteArray == null) {
-        return false
+    if (this == null) {
+        return byteArray == null
     }
     use { input ->
+        if (byteArray == null) {
+            return false
+        }
         var index = 0
         var next: Int
         while (input.read().also { next = it } != -1) {

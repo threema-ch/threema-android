@@ -10,11 +10,12 @@ import ch.threema.android.disableExitTransition
 import ch.threema.android.getSerializableExtraCompat
 import ch.threema.android.showToast
 import ch.threema.app.R
+import ch.threema.app.activities.AppLockExempt
 import ch.threema.app.activities.CloseAppActivity
-import ch.threema.app.activities.ThreemaAppCompatActivity
-import ch.threema.app.di.isSessionScopeReady
+import ch.threema.app.activities.ThreemaActivity
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.LockAppService
+import ch.threema.app.startup.isAppReady
 import ch.threema.app.utils.logScreenVisibility
 import ch.threema.base.utils.getThreemaLogger
 import kotlinx.coroutines.launch
@@ -22,7 +23,7 @@ import org.koin.android.ext.android.inject
 
 private val logger = getThreemaLogger("AppLockActivity")
 
-class AppLockActivity : ThreemaAppCompatActivity() {
+class AppLockActivity : ThreemaActivity(), AppLockExempt {
     init {
         logScreenVisibility(logger)
     }
@@ -41,7 +42,10 @@ class AppLockActivity : ThreemaAppCompatActivity() {
 
     public override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!isSessionScopeReady()) {
+        if (isFinishing) {
+            return
+        }
+        if (!isAppReady()) {
             finish()
             return
         }
@@ -66,12 +70,16 @@ class AppLockActivity : ThreemaAppCompatActivity() {
         when (val result = tryAuthenticate(authType = AppLockUtil.AuthType.BIOMETRIC)) {
             AppLockUtil.AuthenticationResult.Success -> finishWithSuccess()
             AppLockUtil.AuthenticationResult.CancelledByUser -> finishWithoutSuccess()
-            is AppLockUtil.AuthenticationResult.Error.MissingDeviceLock -> {
-                // TODO(ANDR-4317): Consider this case for the fallback behaviour
-                onError(result)
+            is AppLockUtil.AuthenticationResult.Error.MissingDeviceLock,
+            is AppLockUtil.AuthenticationResult.Error.BiometricsFailed,
+            -> onError(result)
+            is AppLockUtil.AuthenticationResult.Error.MissingBiometrics -> {
+                // TODO(ANDR-4317): Consider this case for the fallback behavior
+                logger.warn("Failed to authenticate with biometrics, falling back to system lock")
+                tryAuthenticateWithSystemLock()
             }
             is AppLockUtil.AuthenticationResult.Error.Other -> {
-                // TODO(ANDR-4317): Consider this case for the fallback behaviour
+                // TODO(ANDR-4317): Consider this case for the fallback behavior
                 logger.warn(
                     "Failed to authenticate with biometrics (code={}, message={}), falling back to system lock",
                     result.code,
@@ -93,22 +101,40 @@ class AppLockActivity : ThreemaAppCompatActivity() {
     private fun onError(error: AppLockUtil.AuthenticationResult.Error) {
         when (error) {
             AppLockUtil.AuthenticationResult.Error.MissingDeviceLock -> {
-                showToast(
-                    message = R.string.no_lockscreen_set,
-                    duration = ToastDuration.LONG,
-                )
+                showToast(R.string.no_lockscreen_set, ToastDuration.LONG)
                 if (isCheckOnly) {
                     finishWithoutSuccess()
                 } else {
-                    logger.warn("Disabling lock because the device is missing a system lock")
+                    logger.warn("Disabling system lock because the device is missing a system lock")
                     lockAppService.unlock()
                     preferenceService.setLockMechanism(PreferenceService.LockMechanism.NONE)
                     preferenceService.setArePrivateChatsHidden(false)
                     finishWithSuccess()
                 }
             }
+            AppLockUtil.AuthenticationResult.Error.MissingBiometrics -> {
+                showToast(R.string.error_biometrics_unavailable, ToastDuration.LONG)
+                if (isCheckOnly) {
+                    finishWithoutSuccess()
+                } else {
+                    if (appLockUtil.hasDeviceLock()) {
+                        logger.warn("Falling back to system lock because no biometrics are available")
+                        preferenceService.setLockMechanism(PreferenceService.LockMechanism.SYSTEM)
+                    } else {
+                        logger.warn("Disabling biometric lock because the device is missing a system lock")
+                        lockAppService.unlock()
+                        preferenceService.setLockMechanism(PreferenceService.LockMechanism.NONE)
+                        preferenceService.setArePrivateChatsHidden(false)
+                    }
+                    finishWithSuccess()
+                }
+            }
+            is AppLockUtil.AuthenticationResult.Error.BiometricsFailed -> {
+                showToast(R.string.an_error_occurred)
+                finishWithoutSuccess()
+            }
             is AppLockUtil.AuthenticationResult.Error.Other -> {
-                showToast("${error.message} (${error.message})")
+                showToast("${error.message} (${error.code})")
                 finishWithoutSuccess()
             }
         }

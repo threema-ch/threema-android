@@ -26,7 +26,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.content.res.AppCompatResources;
-import androidx.core.app.NavUtils;
 import androidx.lifecycle.LifecycleOwner;
 
 import com.google.android.material.appbar.MaterialToolbar;
@@ -39,7 +38,7 @@ import java.util.Objects;
 
 import ch.threema.app.AppConstants;
 import ch.threema.app.R;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.GenericAlertDialog;
 import ch.threema.app.home.HomeActivity;
 import ch.threema.app.ui.InsetSides;
@@ -49,21 +48,24 @@ import ch.threema.app.ui.ViewExtensionsKt;
 import ch.threema.app.utils.ConfigUtils;
 
 import static ch.threema.android.StyleAttributeExtensionsKt.getColorFromAttribute;
+import static ch.threema.android.ToastKt.showToast;
 import static ch.threema.android.ViewExtensionsKt.invertColors;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
-public class ExportIDResultActivity extends ThreemaToolbarActivity implements GenericAlertDialog.DialogClickListener, LifecycleOwner, BackPressHandler {
+public class ExportIDResultActivity extends ThreemaLegacyActivity implements GenericAlertDialog.DialogClickListener, LifecycleOwner, BackPressHandler {
     private static final Logger logger = getThreemaLogger("ExportIDResultActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String DIALOG_TAG_QUIT_CONFIRM = "qconf";
     private static final int QRCODE_SMALL_DIMENSION_PIXEL = 200;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private @Nullable Bitmap originalQrCode;
     private @Nullable Bitmap scaledQrCode;
@@ -75,30 +77,19 @@ public class ExportIDResultActivity extends ThreemaToolbarActivity implements Ge
 
     private String identity, backupData;
 
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
+    @Override
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
+        setContentView(R.layout.activity_export_id);
 
-        if (!isSessionScopeReady()) {
-            finish();
-            return;
-        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-
-        MaterialToolbar toolbar = findViewById(R.id.toolbar);
-        setSupportActionBar(toolbar);
-        ActionBar actionBar = getSupportActionBar();
-
-        if (actionBar == null) {
-            finish();
-            return;
-        }
 
         Drawable checkDrawable = AppCompatResources.getDrawable(this, R.drawable.ic_check);
         Objects.requireNonNull(checkDrawable).setColorFilter(
             getColorFromAttribute(this, R.attr.colorOnSurface),
             PorterDuff.Mode.SRC_IN
         );
+
+        ActionBar actionBar = getSupportActionBar();
         actionBar.setDisplayHomeAsUpEnabled(true);
         actionBar.setHomeAsUpIndicator(checkDrawable);
         actionBar.setTitle("");
@@ -174,11 +165,6 @@ public class ExportIDResultActivity extends ThreemaToolbarActivity implements Ge
     }
 
     @Override
-    public int getLayoutResource() {
-        return R.layout.activity_export_id;
-    }
-
-    @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.activity_export_id, menu);
 
@@ -214,7 +200,16 @@ public class ExportIDResultActivity extends ThreemaToolbarActivity implements Ge
             backupData +
             "</font></center></body></html>";
 
-        WebView webView = new WebView(this);
+        final WebView webView;
+        try {
+            webView = new WebView(this);
+        } catch (Exception e) {
+            // thrown when there is no web view implementation installed for the current user
+            logger.error("Failed to create web view for printing", e);
+            showToast(this, R.string.an_error_occurred);
+            return;
+        }
+
         webView.setWebViewClient(new WebViewClient() {
 
             public boolean shouldOverrideUrlLoading(WebView view, String url) {

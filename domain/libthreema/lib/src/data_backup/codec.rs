@@ -911,7 +911,7 @@ mod poll {
 
             Ok(Self {
                 id: PollId(poll_id),
-                conversation: ConversationId::decode(Self::expect_field(conversation, "conversation")?)?,
+                conversation_id: ConversationId::decode(Self::expect_field(conversation, "conversation")?)?,
                 creator_identity: ThreemaId::try_from(creator_identity.as_str())?,
                 created_at,
                 state: Self::parse_enum_variant(state)?,
@@ -931,7 +931,7 @@ mod poll {
         fn encode(self) -> protobuf::data_backup::Poll {
             protobuf::data_backup::Poll {
                 poll_id: self.id.0,
-                conversation: Some(self.conversation.encode()),
+                conversation: Some(self.conversation_id.encode()),
                 creator_identity: self.creator_identity.to_string(),
                 created_at: self.created_at,
                 state: self.state.into(),
@@ -967,15 +967,19 @@ mod message {
             poll::PollId,
         },
         protobuf::{
-            self, data_backup::incoming_message_direction::message_overrides as protobuf_message_overrides,
+            self,
+            data_backup::{
+                deleted_message_state as protobuf_deleted_message_state,
+                message_state::incoming_message_direction::message_overrides as protobuf_message_overrides,
+            },
         },
     };
 
-    impl InternalBackupDecoder<protobuf::data_backup::MessageReaction> for MessageReaction {
+    impl InternalBackupDecoder<protobuf::data_backup::message_state::MessageReaction> for MessageReaction {
         fn decode(
-            raw_message: protobuf::data_backup::MessageReaction,
+            raw_message: protobuf::data_backup::message_state::MessageReaction,
         ) -> Result<Self, DataBackupDecodeErrorSource> {
-            let protobuf::data_backup::MessageReaction {
+            let protobuf::data_backup::message_state::MessageReaction {
                 created_at,
                 creator_identity,
                 emoji,
@@ -987,9 +991,9 @@ mod message {
             })
         }
     }
-    impl InternalBackupEncoder<protobuf::data_backup::MessageReaction> for MessageReaction {
-        fn encode(self) -> protobuf::data_backup::MessageReaction {
-            protobuf::data_backup::MessageReaction {
+    impl InternalBackupEncoder<protobuf::data_backup::message_state::MessageReaction> for MessageReaction {
+        fn encode(self) -> protobuf::data_backup::message_state::MessageReaction {
+            protobuf::data_backup::message_state::MessageReaction {
                 created_at: self.created_at,
                 creator_identity: self.creator_identity.to_string(),
                 emoji: self.emoji.codepoint,
@@ -1118,11 +1122,16 @@ mod message {
 
             Ok(Self {
                 previous_message_type: match Self::parse_enum_variant(previous_type)? {
-                    protobuf::data_backup::MessageStateBodyType::Text => MessageStateBodyType::Text,
-                    protobuf::data_backup::MessageStateBodyType::Location => MessageStateBodyType::Location,
-                    protobuf::data_backup::MessageStateBodyType::Pollopen => MessageStateBodyType::PollOpen,
-                    protobuf::data_backup::MessageStateBodyType::Pollclose => MessageStateBodyType::PollClose,
-                    protobuf::data_backup::MessageStateBodyType::Deleted => MessageStateBodyType::Deleted,
+                    protobuf_deleted_message_state::MessageStateBodyType::Text => MessageStateBodyType::Text,
+                    protobuf_deleted_message_state::MessageStateBodyType::Location => {
+                        MessageStateBodyType::Location
+                    },
+                    protobuf_deleted_message_state::MessageStateBodyType::PollOpen => {
+                        MessageStateBodyType::PollOpen
+                    },
+                    protobuf_deleted_message_state::MessageStateBodyType::PollClose => {
+                        MessageStateBodyType::PollClose
+                    },
                 },
                 deleted_at,
             })
@@ -1131,19 +1140,37 @@ mod message {
     impl InternalBackupEncoder<protobuf::data_backup::DeletedMessageState> for DeletedMessageState {
         fn encode(self) -> protobuf::data_backup::DeletedMessageState {
             protobuf::data_backup::DeletedMessageState {
-                previous_type: self.previous_message_type as i32,
+                previous_type: match self.previous_message_type {
+                    // Note: A message cannot be deleted twice, so the protocol does not allow a _deleted_
+                    // previous type. Fall back to _text_ in that case.
+                    MessageStateBodyType::Text | MessageStateBodyType::Deleted => {
+                        protobuf_deleted_message_state::MessageStateBodyType::Text
+                    },
+                    MessageStateBodyType::Location => {
+                        protobuf_deleted_message_state::MessageStateBodyType::Location
+                    },
+                    MessageStateBodyType::PollOpen => {
+                        protobuf_deleted_message_state::MessageStateBodyType::PollOpen
+                    },
+                    MessageStateBodyType::PollClose => {
+                        protobuf_deleted_message_state::MessageStateBodyType::PollClose
+                    },
+                }
+                .into(),
                 deleted_at: self.deleted_at,
             }
         }
     }
 
-    impl InternalBackupDecoder<protobuf::data_backup::incoming_message_direction::MessageOverrides>
-        for MessageOverrides
+    impl
+        InternalBackupDecoder<
+            protobuf::data_backup::message_state::incoming_message_direction::MessageOverrides,
+        > for MessageOverrides
     {
         fn decode(
-            raw_message: protobuf::data_backup::incoming_message_direction::MessageOverrides,
+            raw_message: protobuf::data_backup::message_state::incoming_message_direction::MessageOverrides,
         ) -> Result<Self, DataBackupDecodeErrorSource> {
-            let protobuf::data_backup::incoming_message_direction::MessageOverrides {
+            let protobuf::data_backup::message_state::incoming_message_direction::MessageOverrides {
                 delivery_receipt_policy,
             } = raw_message;
 
@@ -1159,11 +1186,15 @@ mod message {
             })
         }
     }
-    impl InternalBackupEncoder<protobuf::data_backup::incoming_message_direction::MessageOverrides>
-        for MessageOverrides
+    impl
+        InternalBackupEncoder<
+            protobuf::data_backup::message_state::incoming_message_direction::MessageOverrides,
+        > for MessageOverrides
     {
-        fn encode(self) -> protobuf::data_backup::incoming_message_direction::MessageOverrides {
-            protobuf::data_backup::incoming_message_direction::MessageOverrides {
+        fn encode(
+            self,
+        ) -> protobuf::data_backup::message_state::incoming_message_direction::MessageOverrides {
+            protobuf::data_backup::message_state::incoming_message_direction::MessageOverrides {
                 delivery_receipt_policy: match self.delivery_receipt_policy {
                     MessageOverridesDeliveryReceiptPolicy::Default => {
                         protobuf_message_overrides::DeliveryReceiptPolicy::DefaultDeliveryReceiptPolicy
@@ -1177,11 +1208,13 @@ mod message {
         }
     }
 
-    impl InternalBackupDecoder<protobuf::data_backup::IncomingMessageDirection> for IncomingMessageDirection {
+    impl InternalBackupDecoder<protobuf::data_backup::message_state::IncomingMessageDirection>
+        for IncomingMessageDirection
+    {
         fn decode(
-            raw_message: protobuf::data_backup::IncomingMessageDirection,
+            raw_message: protobuf::data_backup::message_state::IncomingMessageDirection,
         ) -> Result<Self, DataBackupDecodeErrorSource> {
-            let protobuf::data_backup::IncomingMessageDirection {
+            let protobuf::data_backup::message_state::IncomingMessageDirection {
                 received_at,
                 overrides,
             } = raw_message;
@@ -1192,20 +1225,24 @@ mod message {
             })
         }
     }
-    impl InternalBackupEncoder<protobuf::data_backup::IncomingMessageDirection> for IncomingMessageDirection {
-        fn encode(self) -> protobuf::data_backup::IncomingMessageDirection {
-            protobuf::data_backup::IncomingMessageDirection {
+    impl InternalBackupEncoder<protobuf::data_backup::message_state::IncomingMessageDirection>
+        for IncomingMessageDirection
+    {
+        fn encode(self) -> protobuf::data_backup::message_state::IncomingMessageDirection {
+            protobuf::data_backup::message_state::IncomingMessageDirection {
                 received_at: self.received_at,
                 overrides: Some(self.overrides.encode()),
             }
         }
     }
 
-    impl InternalBackupDecoder<protobuf::data_backup::OutgoingMessageDirection> for OutgoingMessageDirection {
+    impl InternalBackupDecoder<protobuf::data_backup::message_state::OutgoingMessageDirection>
+        for OutgoingMessageDirection
+    {
         fn decode(
-            raw_message: protobuf::data_backup::OutgoingMessageDirection,
+            raw_message: protobuf::data_backup::message_state::OutgoingMessageDirection,
         ) -> Result<Self, DataBackupDecodeErrorSource> {
-            let protobuf::data_backup::OutgoingMessageDirection {
+            let protobuf::data_backup::message_state::OutgoingMessageDirection {
                 sent_at,
                 delivered_at,
             } = raw_message;
@@ -1216,45 +1253,43 @@ mod message {
             })
         }
     }
-    impl InternalBackupEncoder<protobuf::data_backup::OutgoingMessageDirection> for OutgoingMessageDirection {
-        fn encode(self) -> protobuf::data_backup::OutgoingMessageDirection {
-            protobuf::data_backup::OutgoingMessageDirection {
+    impl InternalBackupEncoder<protobuf::data_backup::message_state::OutgoingMessageDirection>
+        for OutgoingMessageDirection
+    {
+        fn encode(self) -> protobuf::data_backup::message_state::OutgoingMessageDirection {
+            protobuf::data_backup::message_state::OutgoingMessageDirection {
                 sent_at: self.sent_at,
                 delivered_at: self.delivered_at,
             }
         }
     }
 
-    impl InternalBackupDecoder<protobuf::data_backup::MessageDirection> for MessageDirection {
+    impl InternalBackupDecoder<protobuf::data_backup::message_state::Direction> for MessageDirection {
         fn decode(
-            raw_message: protobuf::data_backup::MessageDirection,
+            raw_message: protobuf::data_backup::message_state::Direction,
         ) -> Result<Self, DataBackupDecodeErrorSource> {
-            let protobuf::data_backup::MessageDirection { direction } = raw_message;
-
-            Ok(match Self::expect_field(direction, "direction")? {
-                protobuf::data_backup::message_direction::Direction::Incoming(incoming_message_direction) => {
+            Ok(match raw_message {
+                protobuf::data_backup::message_state::Direction::Incoming(incoming_message_direction) => {
                     Self::Incoming(IncomingMessageDirection::decode(incoming_message_direction)?)
                 },
-                protobuf::data_backup::message_direction::Direction::Outgoing(outgoing_message_direction) => {
+                protobuf::data_backup::message_state::Direction::Outgoing(outgoing_message_direction) => {
                     Self::Outgoing(OutgoingMessageDirection::decode(outgoing_message_direction)?)
                 },
             })
         }
     }
-    impl InternalBackupEncoder<protobuf::data_backup::MessageDirection> for MessageDirection {
-        fn encode(self) -> protobuf::data_backup::MessageDirection {
-            protobuf::data_backup::MessageDirection {
-                direction: match self {
-                    Self::Incoming(incoming_message_direction) => {
-                        Some(protobuf::data_backup::message_direction::Direction::Incoming(
-                            incoming_message_direction.encode(),
-                        ))
-                    },
-                    Self::Outgoing(outgoing_message_direction) => {
-                        Some(protobuf::data_backup::message_direction::Direction::Outgoing(
-                            outgoing_message_direction.encode(),
-                        ))
-                    },
+    impl InternalBackupEncoder<protobuf::data_backup::message_state::Direction> for MessageDirection {
+        fn encode(self) -> protobuf::data_backup::message_state::Direction {
+            match self {
+                Self::Incoming(incoming_message_direction) => {
+                    protobuf::data_backup::message_state::Direction::Incoming(
+                        incoming_message_direction.encode(),
+                    )
+                },
+                Self::Outgoing(outgoing_message_direction) => {
+                    protobuf::data_backup::message_state::Direction::Outgoing(
+                        outgoing_message_direction.encode(),
+                    )
                 },
             }
         }
@@ -1319,7 +1354,7 @@ mod message {
             raw_message: protobuf::data_backup::MessageState,
         ) -> Result<Self, DataBackupDecodeErrorSource> {
             let protobuf::data_backup::MessageState {
-                conversation_id,
+                conversation,
                 creator_identity,
                 message_id,
                 created_at,
@@ -1331,18 +1366,17 @@ mod message {
             } = raw_message;
 
             Ok(Self {
-                conversation_id: ConversationId::decode(Self::expect_field(
-                    conversation_id,
-                    "conversation_id",
-                )?)?,
+                conversation_id: ConversationId::decode(Self::expect_field(conversation, "conversation")?)?,
                 creator_identity: ThreemaId::try_from(creator_identity.as_str())?,
                 message_id: MessageId(message_id),
                 created_at,
                 direction: MessageDirection::decode(Self::expect_field(direction, "direction")?)?,
                 read_at,
                 star_marker: match Self::parse_enum_variant(star_marker)? {
-                    protobuf::data_backup::MessageStarMarker::NoMarker => MessageStarMarker::None,
-                    protobuf::data_backup::MessageStarMarker::Star => MessageStarMarker::Star,
+                    protobuf::data_backup::message_state::MessageStarMarker::NoMarker => {
+                        MessageStarMarker::None
+                    },
+                    protobuf::data_backup::message_state::MessageStarMarker::Star => MessageStarMarker::Star,
                 },
                 reactions: reactions
                     .into_iter()
@@ -1355,15 +1389,17 @@ mod message {
     impl InternalBackupEncoder<protobuf::data_backup::MessageState> for MessageState {
         fn encode(self) -> protobuf::data_backup::MessageState {
             protobuf::data_backup::MessageState {
-                conversation_id: Some(ConversationId::encode(self.conversation_id)),
+                conversation: Some(ConversationId::encode(self.conversation_id)),
                 creator_identity: self.creator_identity.to_string(),
                 message_id: self.message_id.0,
                 created_at: self.created_at,
                 direction: Some(MessageDirection::encode(self.direction)),
                 read_at: self.read_at,
                 star_marker: match self.star_marker {
-                    MessageStarMarker::None => protobuf::data_backup::MessageStarMarker::NoMarker,
-                    MessageStarMarker::Star => protobuf::data_backup::MessageStarMarker::Star,
+                    MessageStarMarker::None => {
+                        protobuf::data_backup::message_state::MessageStarMarker::NoMarker
+                    },
+                    MessageStarMarker::Star => protobuf::data_backup::message_state::MessageStarMarker::Star,
                 }
                 .into(),
                 reactions: self.reactions.into_iter().map(MessageReaction::encode).collect(),
@@ -1379,7 +1415,7 @@ mod user {
     use tracing::warn;
 
     use crate::{
-        common::{ChatServerGroup, ThreemaId, keys::ClientKey},
+        common::{ChatServerGroup, ThreemaId, config::FlavorType, keys::ClientKey},
         data_backup::{
             codec::{DataBackupDecodeErrorSource, InternalBackupDecoder, InternalBackupEncoder},
             common::UserData,
@@ -1463,9 +1499,11 @@ mod user {
         }
     }
 
-    impl InternalBackupDecoder<data_backup::IdentityData> for IdentityData {
-        fn decode(raw_message: data_backup::IdentityData) -> Result<Self, DataBackupDecodeErrorSource> {
-            let data_backup::IdentityData {
+    impl InternalBackupDecoder<data_backup::user_data::IdentityData> for IdentityData {
+        fn decode(
+            raw_message: data_backup::user_data::IdentityData,
+        ) -> Result<Self, DataBackupDecodeErrorSource> {
+            let data_backup::user_data::IdentityData {
                 identity,
                 ck,
                 csp_server_group,
@@ -1486,9 +1524,9 @@ mod user {
             })
         }
     }
-    impl InternalBackupEncoder<data_backup::IdentityData> for IdentityData {
-        fn encode(self) -> data_backup::IdentityData {
-            data_backup::IdentityData {
+    impl InternalBackupEncoder<data_backup::user_data::IdentityData> for IdentityData {
+        fn encode(self) -> data_backup::user_data::IdentityData {
+            data_backup::user_data::IdentityData {
                 identity: self.user_identity.to_string(),
                 ck: self.client_key.as_bytes().to_vec(),
                 csp_server_group: self.csp_server_group.as_str().to_owned(),
@@ -1496,9 +1534,11 @@ mod user {
         }
     }
 
-    impl InternalBackupDecoder<data_backup::UserProfile> for UserProfile {
-        fn decode(raw_message: data_backup::UserProfile) -> Result<Self, DataBackupDecodeErrorSource> {
-            let data_backup::UserProfile {
+    impl InternalBackupDecoder<data_backup::user_data::UserProfile> for UserProfile {
+        fn decode(
+            raw_message: data_backup::user_data::UserProfile,
+        ) -> Result<Self, DataBackupDecodeErrorSource> {
+            let data_backup::user_data::UserProfile {
                 nickname,
                 profile_picture,
                 profile_picture_share_with,
@@ -1566,8 +1606,8 @@ mod user {
             })
         }
     }
-    impl InternalBackupEncoder<data_backup::UserProfile> for UserProfile {
-        fn encode(self) -> data_backup::UserProfile {
+    impl InternalBackupEncoder<data_backup::user_data::UserProfile> for UserProfile {
+        fn encode(self) -> data_backup::user_data::UserProfile {
             // Encode identity links.
             let identity_links = {
                 let mut identity_links = Vec::new();
@@ -1582,7 +1622,7 @@ mod user {
                 })
             };
 
-            data_backup::UserProfile {
+            data_backup::user_data::UserProfile {
                 nickname: Some(self.nickname),
                 profile_picture: self.profile_picture.map(ProfilePicture::encode),
                 profile_picture_share_with: Some(self.profile_picture_share_policy.encode()),
@@ -1694,12 +1734,18 @@ mod user {
                 identity_data,
                 user_profile,
                 settings,
+                flavor,
             } = raw_message;
 
             Ok(Self {
                 identity_data: IdentityData::decode(Self::expect_field(identity_data, "identity_data")?)?,
                 user_profile: UserProfile::decode(Self::expect_field(user_profile, "user_profile")?)?,
                 settings: Settings::decode(Self::expect_field(settings, "settings")?)?,
+                flavor: match Self::parse_enum_variant(flavor)? {
+                    data_backup::user_data::Flavor::Consumer => FlavorType::Consumer,
+                    data_backup::user_data::Flavor::Work => FlavorType::Work,
+                    data_backup::user_data::Flavor::Onprem => FlavorType::OnPrem,
+                },
             })
         }
     }
@@ -1709,6 +1755,12 @@ mod user {
                 identity_data: Some(self.identity_data.encode()),
                 user_profile: Some(self.user_profile.encode()),
                 settings: Some(self.settings.encode()),
+                flavor: match self.flavor {
+                    FlavorType::Consumer => data_backup::user_data::Flavor::Consumer,
+                    FlavorType::Work => data_backup::user_data::Flavor::Work,
+                    FlavorType::OnPrem => data_backup::user_data::Flavor::Onprem,
+                }
+                .into(),
             }
         }
     }

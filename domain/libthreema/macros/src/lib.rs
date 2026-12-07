@@ -380,6 +380,99 @@ pub fn uniffi_define_delta(input: TokenStream) -> TokenStream {
     TokenStream::from(expanded)
 }
 
+/// Generate a UniFFI-compatible binding for `BatchIterator<T>`.
+///
+/// Note: The first argument must be constructible from the second with `try_from`.
+///
+/// # Examples
+///
+/// ```nobuild
+/// uniffi_define_iterator!(path::to::Foo, Foo, FooIterator);
+/// ```
+///
+/// This will expand to:
+///
+/// ```nobuild
+/// #[uniffi::export(with_foreign)]
+/// #[expect(missing_docs, reason = "Binding version")]
+/// pub trait FooIterator: Send + Sync {
+///     fn next(&self) -> Result<Option<Vec<Foo>>, ProviderError>;
+/// }
+/// impl<T: FooIterator + ?Sized> crate::provider::BatchIterator<path::to::Foo>
+///     for Arc<T>
+/// {
+///     fn next(&mut self) -> Result<Option<Vec<path::to::Foo>>, ProviderError> {
+///         Ok(FooIterator::next(self.as_ref())?
+///             .map(|batch| {
+///                 batch
+///                     .into_iter()
+///                     .map(path::to::Foo::try_from)
+///                     .collect()
+///             })
+///             .transpose()?)
+///     }
+/// }
+/// ```
+#[proc_macro]
+pub fn uniffi_define_iterator(input: TokenStream) -> TokenStream {
+    struct UniffiDefineIteratorInput {
+        inner_type: syn::Path,
+        _first_comma: syn::Token![,],
+        outer_type: syn::Path,
+        _second_comma: syn::Token![,],
+        iterator_name: Ident,
+    }
+    impl Parse for UniffiDefineIteratorInput {
+        fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+            Ok(Self {
+                inner_type: input.parse()?,
+                _first_comma: input.parse()?,
+                outer_type: input.parse()?,
+                _second_comma: input.parse()?,
+                iterator_name: input.parse()?,
+            })
+        }
+    }
+
+    let UniffiDefineIteratorInput {
+        inner_type,
+        _first_comma,
+        outer_type,
+        _second_comma,
+        iterator_name,
+    } = parse_macro_input!(input as UniffiDefineIteratorInput);
+
+    let docstring = format!(
+        "Binding version of [`crate::provider::BatchIterator`] for [`{}`].",
+        inner_type.segments.to_token_stream()
+    );
+
+    let expanded = quote! {
+        #[doc = #docstring]
+        #[uniffi::export(with_foreign)]
+        #[expect(missing_docs, reason = "Binding version")]
+        pub trait #iterator_name: Send + Sync {
+            fn next(&self) -> Result<Option<Vec<#outer_type>>, crate::provider::ProviderError>;
+        }
+        impl<T: #iterator_name + ?Sized> crate::provider::BatchIterator<#inner_type>
+            for ::std::sync::Arc<T>
+        {
+            fn next(&mut self) -> Result<Option<Vec<#inner_type>>, crate::provider::ProviderError> {
+                Ok(#iterator_name::next(self.as_ref())?
+                    .map(|batch| {
+                        batch
+                            .into_iter()
+                            .map(#inner_type::try_from)
+                            .collect()
+                    })
+                    .transpose()?)
+            }
+        }
+    };
+
+    TokenStream::from(expanded)
+}
+
 /// Provides variant names for an `enum`.
 ///
 /// # Examples

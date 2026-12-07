@@ -505,6 +505,7 @@ Wprowadź pytanie do swojej ankiety.</string>
     <string name="prefs_title_remove_wallpapers">Usuń wszystkie tapety</string>
     <string name="really_remove_wallpapers">Czy na pewno chcesz usunąć wszystkie tapety?</string>
     <string name="wallpapers_removed">Tapety usunięte</string>
+    <!-- Confirmation dialog text shown before removing duplicate contact names. %1$s is a placeholder for the contact name that will be removed, %2$d is a placeholder for the number of contacts that share that name. -->
     <string name="invalid_backup">Nieprawidłowe dane kopii zapasowej. Nie można jej przywrócić.</string>
     <string name="invalid_zip_restore_failed">Przywracanie niepomyślne. Niewłaściwy plik kopii zapasowej: %1$s</string>
     <string name="revocation_explain">Wprowadzone tutaj hasło pozwala Ci unieważnić identyfikator pod adresem https://myid.threema.ch/revoke, na przykład gdy go zgubisz lub gdy zostanie ukradziony.</string>
@@ -617,6 +618,7 @@ Wprowadź pytanie do swojej ankiety.</string>
     <string name="confirm_your_pin">Potwierdź PIN</string>
     <string name="too_many_incorrect_attempts">Za dużo nieudanych prób. Spróbuj ponownie za %s sekund(y).</string>
     <string name="no_lockscreen_set">Brak systemowej blokady ekranu.</string>
+    <!-- Error message shown in toast when the user tries to access a screen that requires biometric authentication, but no biometrics are available -->
     <string name="on">wł.</string>
     <string name="off">wył.</string>
     <string name="new_wizard_select_country">Wybierz kraj</string>
@@ -1371,7 +1373,7 @@ podanie wyłącznie imienia lub pseudonimu. Jeśli nie ustawisz pseudonimu, będ
     <string name="spam_report_dialog_block_checkbox">Również zablokuj ten kontakt i usuń czat</string>
     <string name="spam_report_dialog_title">Zgłoś %s</string>
     <string name="spam_successfully_reported">Ten ID został zgłoszony jako wysyłający spam</string>
-    <string name="spam_error_reporting">Wystąpił błąd podczas zgłaszania spamu: %s</string>
+    <string name="spam_error_reporting">Wystąpił błąd podczas zgłaszania spamu</string>
     <string name="spam_report_short">Zgłoś</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="wizard_incompatible_contact_sync_params">Ustawione są niezgodne parametry MDM. Parametr MDM ${app_name_short} th_contact_sync nie może być ustawiony na wartość prawda, jeśli ustawiono ograniczenie użytkownika DISALLOW_MODIFY_ACCOUNTS. Skontaktuj się z administratorem urządzenia.</string>
@@ -1400,7 +1402,6 @@ podanie wyłącznie imienia lub pseudonimu. Jeśli nie ustawisz pseudonimu, będ
     <string name="prefs_summary_hibernation_api_32">Aby zapobiec wstrzymywaniu aplikacji ${app_name} przez system po dłuższej nieaktywności, wyłącz ustawienie systemowe „Usuwaj uprawnienia i zwalniaj miejsce”.</string>
     <!-- ${app_name} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="prefs_summary_hibernation_api">Aby zapobiec wstrzymywaniu aplikacji ${app_name} przez system po dłuższej nieaktywności, wyłącz ustawienie systemowe „Wstrzymuj aktywność aplikacji w razie nieużywania”.</string>
-    <string name="unable_to_fetch_configuration">Nie można pobrać danych z serwera konfiguracji. Spróbuj ponownie później.</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="rogue_device_warning"><![CDATA[Wykryto połączenie nawiązane na innym urządzeniu o takim samym identyfikatorze ${app_name_short}. Czy zdarzyło Ci się ostatnio użyć identyfikatora ${app_name_short} na innym urządzeniu?<br><br>Jeśli tak, to możesz zignorować tę wiadomość.<br><br>W przeciwnym razie mogło dojść do ujawnienia Twojego prywatnego klucza. <a href="https://threema.com/faq/another_connection">Postępuj zgodnie z naszymi sugestiami</a>, aby zabezpieczyć swoje urządzenie oraz dane, zanim utworzysz nowy identyfikator.]]></string>
     <string name="fetch2_failure">Synchronizacja z serwerem udostępniającym nie powiodła się.</string>
@@ -1541,6 +1542,8 @@ podanie wyłącznie imienia lub pseudonimu. Jeśli nie ustawisz pseudonimu, będ
     <string name="problemsolver_explain_app_battery_usgae_optimized">Aplikacja nie ma uprawnień do utrzymywania stałego połączenia z serwerami, które jest wymagane do działania ${app_name_short} Push. Nie będziesz informowany o nowych wiadomościach, gdy aplikacja działa w tle. Aby to naprawić, dotknij \"Wykorzystanie baterii przez aplikację\" i wybierz \"Bez ograniczeń\".</string>
     <!-- Title of warning message that informs the user that the version of Android they are using will soon no longer be supported. -->
     <!-- Details of warning message that informs the user that the version of Android they are using will soon no longer be supported. ${app_name} is a placeholder that should be kept as-is and not translated. -->
+    <!-- Title of warning message that informs the user that their app is no longer supported. -->
+    <!-- Details of warning message that informs the user that their app is no longer supported. ${company_name}, ${app_name} and ${app_name_short} are placeholders that need to be kept as-is and not translated. -->
     <string name="problemsolver_to_settings">Do ustawień</string>
     <!-- Label on button to dismiss/hide a warning -->
     <string name="problemsolver_dismiss">Odrzuć</string>

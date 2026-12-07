@@ -1,6 +1,7 @@
 package ch.threema.app.preference.service
 
 import android.content.Context
+import android.net.Uri
 import androidx.annotation.StringRes
 import ch.threema.app.R
 import ch.threema.app.backupcenter.models.LastLocalDataBackupInfo
@@ -12,13 +13,15 @@ import ch.threema.common.bytes
 import ch.threema.domain.protocol.api.work.WorkDirectoryCategory
 import ch.threema.domain.protocol.api.work.WorkOrganization
 import ch.threema.test.TestContext
-import ch.threema.testhelpers.TestDispatcherProvider
 import ch.threema.testhelpers.TestTimeProvider
+import ch.threema.testhelpers.testDispatcherProvider
 import ch.threema.testhelpers.utcDate
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import io.mockk.verify
 import java.time.Instant
+import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -30,6 +33,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -39,7 +44,7 @@ class PreferenceServiceImplTest {
     private lateinit var preferenceStoreMock: PreferenceStore
     private lateinit var encryptedPreferenceStoreMock: EncryptedPreferenceStore
     private lateinit var timeProvider: TestTimeProvider
-    private lateinit var preferenceService: PreferenceService
+    private var _preferenceService: PreferenceService? = null
 
     @BeforeTest
     fun setUp() {
@@ -54,14 +59,27 @@ class PreferenceServiceImplTest {
             every { getString(any()) } returns null
         }
         timeProvider = TestTimeProvider(initialTimestamp = 1234L)
-        preferenceService = PreferenceServiceImpl(
-            appContext = appContextMock,
-            preferenceStore = preferenceStoreMock,
-            encryptedPreferenceStore = encryptedPreferenceStoreMock,
-            dispatcherProvider = TestDispatcherProvider(),
-            timeProvider = timeProvider,
-        )
     }
+
+    @AfterTest
+    fun tearDown() {
+        _preferenceService = null
+    }
+
+    private val TestScope.preferenceService
+        get(): PreferenceService {
+            _preferenceService?.let {
+                return it
+            }
+            _preferenceService = PreferenceServiceImpl(
+                appContext = appContextMock,
+                preferenceStore = preferenceStoreMock,
+                encryptedPreferenceStore = encryptedPreferenceStoreMock,
+                dispatcherProvider = testDispatcherProvider(),
+                timeProvider = timeProvider,
+            )
+            return _preferenceService!!
+        }
 
     private fun getKeyName(@StringRes key: Int): String =
         TestContext.getString(key)
@@ -116,7 +134,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `get theme`() {
+    fun `get theme`() = runTest {
         assertEquals(PreferenceService.Theme.FOLLOW_SYSTEM, preferenceService.getTheme())
 
         mockStoredString(R.string.preferences__theme, "0")
@@ -130,7 +148,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set theme`() {
+    fun `set theme`() = runTest {
         preferenceService.setTheme(PreferenceService.Theme.LIGHT)
         verifyStringStored(R.string.preferences__theme, "0")
 
@@ -142,7 +160,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `get emoji style`() {
+    fun `get emoji style`() = runTest {
         assertEquals(PreferenceService.EmojiStyle.DEFAULT, preferenceService.getEmojiStyle())
 
         mockStoredString(R.string.preferences__emoji_style, "1")
@@ -153,7 +171,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set emoji style`() {
+    fun `set emoji style`() = runTest {
         preferenceService.setEmojiStyle(PreferenceService.EmojiStyle.DEFAULT)
         verifyStringStored(R.string.preferences__emoji_style, "0")
 
@@ -162,7 +180,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `is bigger single emojis`() {
+    fun `is bigger single emojis`() = runTest {
         assertTrue(preferenceService.isBiggerSingleEmojis())
 
         mockStoredBoolean(R.string.preferences__bigger_single_emojis, false)
@@ -173,7 +191,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set bigger single emojis`() {
+    fun `set bigger single emojis`() = runTest {
         preferenceService.setBiggerSingleEmojis(true)
         verifyBooleanStored(R.string.preferences__bigger_single_emojis, true)
 
@@ -182,7 +200,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `get app lock grace time`() {
+    fun `get app lock grace time`() = runTest {
         mockStoredString(R.string.preferences__pin_lock_grace_time, "-1")
         assertNull(preferenceService.getAppLockGraceTime())
 
@@ -197,7 +215,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `get identity state sync interval`() {
+    fun `get identity state sync interval`() = runTest {
         mockStoredInt(R.string.preferences__identity_states_check_interval, -1)
         assertEquals(
             1.days,
@@ -218,14 +236,14 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set identity state sync interval`() {
+    fun `set identity state sync interval`() = runTest {
         preferenceService.setIdentityStateSyncInterval(12.minutes)
 
         verifyIntStored(R.string.preferences__identity_states_check_interval, 12 * 60)
     }
 
     @Test
-    fun `get work sync check interval`() {
+    fun `get work sync check interval`() = runTest {
         mockStoredInt(R.string.preferences__work_sync_check_interval, -1)
         assertEquals(
             1.days,
@@ -246,14 +264,14 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set work sync check interval`() {
+    fun `set work sync check interval`() = runTest {
         preferenceService.setWorkSyncCheckInterval(12.minutes)
 
         verifyIntStored(R.string.preferences__work_sync_check_interval, 12 * 60)
     }
 
     @Test
-    fun `get profile pic upload data`() {
+    fun `get profile pic upload data`() = runTest {
         every {
             encryptedPreferenceStoreMock.getString(getKeyName(R.string.preferences__profile_pic_upload_data))
         } returns buildJsonObject {
@@ -272,7 +290,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set profile pic upload data`() {
+    fun `set profile pic upload data`() = runTest {
         val uploadDate = utcDate(2026, 5, 1)
         preferenceService.setProfilePicUploadData(
             ContactService.ProfilePictureUploadData().apply {
@@ -299,7 +317,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `is backup warning dismissed`() {
+    fun `is backup warning dismissed`() = runTest {
         mockStoredInstant(R.string.preferences__backup_warning_dismissed_time, null)
         assertFalse(preferenceService.isBackupWarningDismissed())
 
@@ -308,7 +326,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set backup warning dismissed`() {
+    fun `set backup warning dismissed`() = runTest {
         preferenceService.setBackupWarningDismissed(true)
         verifyInstantStored(R.string.preferences__backup_warning_dismissed_time, timeProvider.get())
 
@@ -317,7 +335,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `get lock mechanism`() {
+    fun `get lock mechanism`() = runTest {
         assertEquals(PreferenceService.LockMechanism.NONE, preferenceService.getLockMechanism())
         assertFalse(preferenceService.hasLockMechanism())
 
@@ -339,7 +357,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set lock mechanism`() {
+    fun `set lock mechanism`() = runTest {
         preferenceService.setLockMechanism(PreferenceService.LockMechanism.BIOMETRIC)
         verifyStringStored(R.string.preferences__lock_mechanism, "biometric")
 
@@ -354,7 +372,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `get media gallery content types`() {
+    fun `get media gallery content types`() = runTest {
         assertContentEquals(
             booleanArrayOf(true, true, true, true, true, true),
             preferenceService.getMediaGalleryContentTypes(),
@@ -368,13 +386,13 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set media gallery content types`() {
+    fun `set media gallery content types`() = runTest {
         preferenceService.setMediaGalleryContentTypes(booleanArrayOf(true, false, false, true, false, true))
         verifyStringStored(R.string.preferences__media_gallery_content_types, "[true,false,false,true,false,true]")
     }
 
     @Test
-    fun `get work directory categories`() {
+    fun `get work directory categories`() = runTest {
         assertEquals(
             emptyList(),
             preferenceService.getWorkDirectoryCategories(),
@@ -395,7 +413,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set work directory categories`() {
+    fun `set work directory categories`() = runTest {
         preferenceService.setWorkDirectoryCategories(
             listOf(
                 WorkDirectoryCategory(id = "ID1", name = "Name1"),
@@ -410,7 +428,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `get work organization`() {
+    fun `get work organization`() = runTest {
         assertNull(preferenceService.getWorkOrganization())
 
         mockStoredEncryptedString(R.string.preferences__work_directory_organization, """{"name":"My Org"}""")
@@ -421,7 +439,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set work organization`() {
+    fun `set work organization`() = runTest {
         preferenceService.setWorkOrganization(WorkOrganization(name = "My Org"))
         verifyEncryptedStringStored(
             R.string.preferences__work_directory_organization,
@@ -430,7 +448,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `get auto download types for mobile`() {
+    fun `get auto download types for mobile`() = runTest {
         assertEquals(
             setOf(
                 PreferenceService.AutoDownloadType.IMAGE,
@@ -464,7 +482,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set auto download types for mobile`() {
+    fun `set auto download types for mobile`() = runTest {
         preferenceService.setMobileAutoDownload(
             setOf(
                 PreferenceService.AutoDownloadType.IMAGE,
@@ -490,7 +508,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `get auto download types for wifi`() {
+    fun `get auto download types for wifi`() = runTest {
         assertEquals(
             setOf(
                 PreferenceService.AutoDownloadType.IMAGE,
@@ -527,7 +545,7 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set auto download types for wifi`() {
+    fun `set auto download types for wifi`() = runTest {
         preferenceService.setWifiAutoDownload(
             setOf(
                 PreferenceService.AutoDownloadType.IMAGE,
@@ -553,20 +571,20 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `has requested notification permission`() {
+    fun `has requested notification permission`() = runTest {
         assertFalse(preferenceService.hasRequestedNotificationPermission())
         mockStoredInstant(R.string.preferences__last_notification_request_timestamp, Instant.ofEpochMilli(123))
         assertTrue(preferenceService.hasRequestedNotificationPermission())
     }
 
     @Test
-    fun `set has requested notification permission`() {
+    fun `set has requested notification permission`() = runTest {
         preferenceService.setHasRequestedNotificationPermission(requested = true)
         verifyInstantStored(R.string.preferences__last_notification_request_timestamp, timeProvider.get())
     }
 
     @Test
-    fun `get local backup password`() {
+    fun `get local backup password`() = runTest {
         assertNull(preferenceService.getLocalDataBackupPassword())
 
         val password = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ01"
@@ -575,48 +593,56 @@ class PreferenceServiceImplTest {
     }
 
     @Test
-    fun `set local backup password`() {
+    fun `set local backup password`() = runTest {
         val password = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ01"
         preferenceService.setLocalDataBackupPassword(LocalDataBackupPassword(password))
         verifyEncryptedStringStored(R.string.preferences__local_backup_password, password)
     }
 
     @Test
-    fun `get last local backup info`() {
-        assertNull(preferenceService.getLastLocalDataBackupInfo())
-        mockStoredString(
-            R.string.preferences__last_local_backup_info,
-            """{"createdAt":1234,"size":9999,"mediaIncluded":true,"location":"some-directory"}""",
-        )
-        assertEquals(
-            LastLocalDataBackupInfo(
-                createdAt = Instant.ofEpochMilli(1234),
-                size = 9999.bytes,
-                mediaIncluded = true,
-                location = "some-directory",
-            ),
-            preferenceService.getLastLocalDataBackupInfo(),
-        )
+    fun `get last local backup info`() = runTest {
+        val uriMock = mockk<Uri>()
+        mockkStatic(Uri::parse) {
+            every { Uri.parse("content://foobar") } returns uriMock
+            assertNull(preferenceService.getLastLocalDataBackupInfo())
+            mockStoredEncryptedString(
+                R.string.preferences__last_local_backup_info,
+                """{"createdAt":1234,"size":9999,"mediaIncluded":true,"location":"some-directory","fileUri":"content://foobar"}""",
+            )
+            assertEquals(
+                LastLocalDataBackupInfo(
+                    createdAt = Instant.ofEpochMilli(1234),
+                    size = 9999.bytes,
+                    mediaIncluded = true,
+                    location = "some-directory",
+                    fileUri = uriMock,
+                ),
+                preferenceService.getLastLocalDataBackupInfo(),
+            )
+        }
     }
 
     @Test
-    fun `set last local backup info`() {
+    fun `set last local backup info`() = runTest {
         preferenceService.setLastLocalDataBackupInfo(
             LastLocalDataBackupInfo(
                 createdAt = Instant.ofEpochMilli(1234),
                 size = 9999.bytes,
                 mediaIncluded = true,
                 location = "some-directory",
+                fileUri = mockk {
+                    every { this@mockk.toString() } returns "content://foobar"
+                },
             ),
         )
-        verifyStringStored(
+        verifyEncryptedStringStored(
             R.string.preferences__last_local_backup_info,
-            """{"createdAt":1234,"size":9999,"mediaIncluded":true,"location":"some-directory"}""",
+            """{"createdAt":1234,"size":9999,"mediaIncluded":true,"location":"some-directory","fileUri":"content://foobar"}""",
         )
     }
 
     @Test
-    fun `get contact name sorting order`() {
+    fun `get contact name sorting order`() = runTest {
         assertEquals(PreferenceService.ContactSortOrder.LAST_NAME, preferenceService.getContactSortOrder())
 
         mockStoredString(R.string.preferences__contact_sorting, appContextMock.getString(R.string.contact_sorting__first_name))

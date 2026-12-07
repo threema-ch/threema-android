@@ -20,6 +20,8 @@ import androidx.annotation.AnyThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
+
+import ch.threema.app.androidcontactsync.ContactSyncService;
 import ch.threema.app.managers.ListenerManager.HandleListener;
 import ch.threema.app.protocolsteps.ValidContactsLookupSteps;
 import ch.threema.app.utils.executor.HandlerExecutor;
@@ -74,6 +76,7 @@ import ch.threema.app.webclient.services.instance.message.updater.TypingUpdateHa
 import ch.threema.app.webclient.services.instance.message.updater.VoipStatusUpdateHandler;
 import ch.threema.app.webclient.services.instance.state.SessionStateManager;
 import ch.threema.app.webclient.state.WebClientSessionState;
+
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import static ch.threema.common.JavaCompat.areEqual;
 
@@ -104,26 +107,23 @@ public class SessionInstanceServiceImpl implements SessionInstanceService {
     @NonNull
     private final WebClientSessionModel model;
 
-    // Session id
-    private final int sessionId;
-
-    // Session state manager
     @NonNull
     private final SessionStateManager stateManager;
 
-    // Message updaters
     @NonNull
     private final MessageUpdater[] updaters;
 
-    // Message dispatchers
     @NonNull
     private final MessageDispatcher[] dispatchers;
 
-    // Listeners
     @NonNull
     private final WebClientMessageListener messageListener;
 
-    // Current affiliation id
+    @NonNull
+    private final ContactSyncService contactSyncService = KoinJavaComponent.get(ContactSyncService.class);
+
+    private final int sessionId;
+
     @Nullable
     private String affiliationId;
 
@@ -172,7 +172,7 @@ public class SessionInstanceServiceImpl implements SessionInstanceService {
             handler,
             updateDispatcher,
             services.contactModelFactory,
-            services.synchronizeContacts,
+            contactSyncService,
             services.group,
             services.preference
         );
@@ -373,6 +373,7 @@ public class SessionInstanceServiceImpl implements SessionInstanceService {
             services.contact,
             services.group,
             services.message,
+            services.conversation,
             services.notification
         ));
         requestDispatcher.addReceiver(new ContactDetailRequestHandler(

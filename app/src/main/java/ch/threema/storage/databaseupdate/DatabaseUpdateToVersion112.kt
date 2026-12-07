@@ -1,7 +1,7 @@
 package ch.threema.storage.databaseupdate
 
 import android.content.Context
-import ch.threema.storage.buildContentValues
+import ch.threema.android.buildContentValues
 import ch.threema.storage.runInsert
 import ch.threema.storage.runQuery
 import ch.threema.storage.runUpdate

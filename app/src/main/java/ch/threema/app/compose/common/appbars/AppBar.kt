@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -42,6 +41,7 @@ import ch.threema.app.R
 import ch.threema.app.compose.common.text.ThemedText
 import ch.threema.app.compose.preview.PreviewThreemaTabletAll
 import ch.threema.app.compose.theme.ThreemaThemePreview
+import ch.threema.app.utils.compose.isComposePreview
 import ch.threema.domain.protocol.connection.ConnectionState
 import ch.threema.domain.protocol.connection.ServerConnection
 import org.koin.compose.koinInject
@@ -146,7 +146,7 @@ fun AppBar(
  */
 @Composable
 private fun watchServerConnectionState(): State<ConnectionState> {
-    if (LocalInspectionMode.current) {
+    if (isComposePreview) {
         return remember {
             mutableStateOf(ConnectionState.LOGGED_IN)
         }

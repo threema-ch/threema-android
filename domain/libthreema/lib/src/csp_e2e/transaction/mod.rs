@@ -16,13 +16,14 @@ mod tests {
 
     pub(super) fn d2x_context() -> D2xContext {
         let mut database = InMemoryDb::from(InMemoryDbInit {
-            user_identity: ThreemaId::try_from("FCKWEIDL").unwrap(),
+            user_identity: ThreemaId::try_from("FCKWFCKW").unwrap(),
             user_profile: UserProfile::default(),
             settings: Settings::default(),
             contacts: vec![],
             distribution_lists: vec![],
             groups: vec![],
             csp_nonces: vec![],
+            d2d_nonces: vec![],
             polls: vec![],
             messages: vec![],
         });

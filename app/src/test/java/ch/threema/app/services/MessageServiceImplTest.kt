@@ -29,7 +29,11 @@ class MessageServiceImplTest {
                 every { groupMessageModelCache } returns emptySet()
                 every { distributionListMessageCache } returns emptySet()
             },
-            /* databaseService = */
+            /* contactMessageModelFactory = */
+            mockk(),
+            /* groupMessageModelFactory */
+            mockk(),
+            /* distributionListMessageModelFactory */
             mockk(),
             /* contactService = */
             mockk(),

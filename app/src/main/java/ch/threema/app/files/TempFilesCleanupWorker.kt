@@ -24,20 +24,17 @@ import java.time.Instant
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("TempFilesCleanupWorker")
 
 class TempFilesCleanupWorker(
     context: Context,
     workerParameters: WorkerParameters,
-) : CoroutineWorker(context, workerParameters), KoinComponent {
-
-    private val identityProvider: IdentityProvider by inject()
-    private val globalAppState: GlobalAppState by inject()
-    private val timeProvider: TimeProvider by inject()
-    private val appDirectoryProvider: AppDirectoryProvider by inject()
+    private val identityProvider: IdentityProvider,
+    private val globalAppState: GlobalAppState,
+    private val timeProvider: TimeProvider,
+    private val appDirectoryProvider: AppDirectoryProvider,
+) : CoroutineWorker(context, workerParameters) {
 
     override suspend fun doWork(): Result {
         if (globalAppState.specialMode != null || !identityProvider.hasIdentity()) {

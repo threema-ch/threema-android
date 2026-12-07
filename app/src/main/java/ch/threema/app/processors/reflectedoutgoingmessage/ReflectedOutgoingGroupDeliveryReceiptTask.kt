@@ -25,7 +25,7 @@ internal class ReflectedOutgoingGroupDeliveryReceiptTask(
     private val messageService by lazy { serviceManager.messageService }
     private val myIdentity by lazy { serviceManager.identityStore.getIdentityString()!! }
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         logger.info(
             "Processing message {}: reflected outgoing group delivery receipt",
             outgoingMessage.messageId,

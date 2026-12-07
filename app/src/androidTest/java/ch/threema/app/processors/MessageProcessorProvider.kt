@@ -5,17 +5,17 @@ import android.os.Build
 import androidx.annotation.CallSuper
 import androidx.test.rule.GrantPermissionRule
 import ch.threema.KoinTestRule
+import ch.threema.app.TestNonceBytesProvider
 import ch.threema.app.TestNonceStore
-import ch.threema.app.di.SessionScopeContainer
-import ch.threema.app.di.SessionScopeContainerHolder
-import ch.threema.app.di.modules.sessionScopedModule
+import ch.threema.app.deviceTestModule
+import ch.threema.app.di.injectNonBinding
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.eventbus.events.ContactEvent
 import ch.threema.app.eventbus.events.GroupEvent
-import ch.threema.app.files.ProfilePictureFileHandleProvider
+import ch.threema.app.files.AppDirectoryProvider
 import ch.threema.app.managers.ServiceManager
+import ch.threema.app.profilepicture.RawProfilePicture
 import ch.threema.app.services.FileService
-import ch.threema.app.services.LifetimeService
 import ch.threema.app.testutils.TestHelpers
 import ch.threema.app.testutils.TestHelpers.TestContact
 import ch.threema.app.testutils.TestHelpers.TestGroup
@@ -54,6 +54,8 @@ import ch.threema.domain.protocol.csp.messages.TextMessage
 import ch.threema.domain.protocol.csp.messages.fs.ForwardSecurityDataInit
 import ch.threema.domain.protocol.csp.messages.fs.ForwardSecurityEnvelopeMessage
 import ch.threema.domain.stores.ContactStore
+import ch.threema.domain.stores.DHSessionStore
+import ch.threema.domain.stores.DHSessionStoreProvider
 import ch.threema.domain.stores.IdentityStore
 import ch.threema.domain.taskmanager.ActiveTask
 import ch.threema.domain.taskmanager.LeaderState
@@ -64,15 +66,14 @@ import ch.threema.domain.taskmanager.TaskCodec
 import ch.threema.domain.taskmanager.TaskManager
 import ch.threema.domain.taskmanager.toCspMessage
 import ch.threema.domain.types.Identity
+import ch.threema.storage.DatabaseProvider
 import ch.threema.storage.factories.TaskArchiveFactory
 import ch.threema.test.TestIdentityProvider
 import io.mockk.every
 import io.mockk.mockk
-import java.io.ByteArrayInputStream
 import java.util.Queue
 import java.util.concurrent.ConcurrentLinkedQueue
 import junit.framework.TestCase.assertEquals
-import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -84,15 +85,17 @@ import org.junit.rules.Timeout
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import org.koin.core.component.inject
+import org.koin.dsl.module
+import org.koin.mp.KoinPlatform
 
+// TODO(ANDR-4336): All tests that extend this class are currently ignored, because fixing them in their current state is just too much effort
+//   and the way they handle dependencies is a huge mess. All of them need to be rewritten or removed.
+@Deprecated("ANDR-4336: Do not use this class for new tests, it needs to be rewritten from scratch")
 open class MessageProcessorProvider : KoinComponent {
     private val globalEventBuses: GlobalEventBuses by inject()
-    private val profilePictureFileHandleProvider: ProfilePictureFileHandleProvider by inject()
-    private val sessionScopeContainer: SessionScopeContainer by lazy {
-        get<SessionScopeContainerHolder>().sessionScopeContainer!!
-    }
-    protected val serviceManager: ServiceManager
-        get() = sessionScopeContainer.serviceManager
+    private val appDirectoryProvider: AppDirectoryProvider by inject()
+    protected val serviceManager: ServiceManager by injectNonBinding()
+    private val databaseProvider: DatabaseProvider by injectNonBinding()
 
     protected val myContact: TestContact = TestHelpers.TEST_CONTACT
     protected val contactA = TestContact("12345678")
@@ -239,44 +242,41 @@ open class MessageProcessorProvider : KoinComponent {
     }
 
     private val forwardSecurityMessageProcessorMap by lazy {
+        val dhSessionStoreProvider = object : DHSessionStoreProvider {
+            override val dhSessionStore: DHSessionStore = InMemoryDHSessionStore()
+        }
         listOf(
             myContact.identity to serviceManager.forwardSecurityMessageProcessor,
             contactA.identity to ForwardSecurityMessageProcessor(
-                InMemoryDHSessionStore(),
+                dhSessionStoreProvider,
                 contactStore,
                 contactA.identityStore,
-                NonceFactory(InMemoryNonceStore()),
+                NonceFactory(InMemoryNonceStore(), TestNonceBytesProvider),
                 forwardSecurityStatusListener,
             ),
             contactB.identity to ForwardSecurityMessageProcessor(
-                InMemoryDHSessionStore(),
+                dhSessionStoreProvider,
                 contactStore,
                 contactB.identityStore,
-                NonceFactory(InMemoryNonceStore()),
+                NonceFactory(InMemoryNonceStore(), TestNonceBytesProvider),
                 forwardSecurityStatusListener,
             ),
             contactC.identity to ForwardSecurityMessageProcessor(
-                InMemoryDHSessionStore(),
+                dhSessionStoreProvider,
                 contactStore,
                 contactC.identityStore,
-                NonceFactory(InMemoryNonceStore()),
+                NonceFactory(InMemoryNonceStore(), TestNonceBytesProvider),
                 forwardSecurityStatusListener,
             ),
             contactD.identity to ForwardSecurityMessageProcessor(
-                InMemoryDHSessionStore(),
+                dhSessionStoreProvider,
                 contactStore,
                 contactD.identityStore,
-                NonceFactory(InMemoryNonceStore()),
+                NonceFactory(InMemoryNonceStore(), TestNonceBytesProvider),
                 forwardSecurityStatusListener,
             ),
         ).toMap()
     }
-
-    /**
-     * Do not use this field in tests! This is only to restore the original task manager in the
-     * service manager after the test.
-     */
-    private lateinit var originalTaskManager: TaskManager
 
     /**
      * The local task codec is used for running tasks directly in the tests. We can use this to
@@ -335,7 +335,28 @@ open class MessageProcessorProvider : KoinComponent {
 
     @get:Rule
     val koinTestRule = KoinTestRule(
-        modules = listOf(sessionScopedModule),
+        modules = listOf(
+            deviceTestModule,
+            module {
+                factory<TaskManager> {
+                    object : TaskManager {
+                        override fun <R> schedule(task: Task<R, TaskCodec>): Deferred<R> {
+                            val deferred = CompletableDeferred<R>()
+                            globalTaskQueue.add(QueueEntry(task, deferred, globalTaskCodec))
+                            return deferred
+                        }
+
+                        override fun hasPendingTasks(): Boolean = false
+
+                        override fun watchQueueSendComplete(): StateFlow<QueueSendCompleteState> = stateFlowOf(QueueSendCompleteState.PENDING)
+
+                        override fun watchReflectionQueueDry(): StateFlow<ReflectionQueueDryState> = stateFlowOf(ReflectionQueueDryState.PENDING)
+
+                        override fun watchLeaderState(): StateFlow<LeaderState> = stateFlowOf(LeaderState.NOT_LEADER)
+                    }
+                }
+            },
+        ),
     )
 
     /**
@@ -349,32 +370,11 @@ open class MessageProcessorProvider : KoinComponent {
         // Delete persisted tasks as they are not needed for tests
         get<TaskArchiveFactory>().deleteAll()
 
-        // Replace original task manager (save a copy of it)
-        originalTaskManager = sessionScopeContainer.taskManager
-        val mockTaskManager = object : TaskManager {
-            override fun <R> schedule(task: Task<R, TaskCodec>): Deferred<R> {
-                val deferred = CompletableDeferred<R>()
-                globalTaskQueue.add(QueueEntry(task, deferred, globalTaskCodec))
-                return deferred
-            }
-
-            override fun hasPendingTasks(): Boolean = false
-
-            override fun watchQueueSendComplete(): StateFlow<QueueSendCompleteState> = stateFlowOf(QueueSendCompleteState.PENDING)
-
-            override fun watchReflectionQueueDry(): StateFlow<ReflectionQueueDryState> = stateFlowOf(ReflectionQueueDryState.PENDING)
-
-            override fun watchLeaderState(): StateFlow<LeaderState> = stateFlowOf(LeaderState.NOT_LEADER)
-        }
-        setTaskManager(mockTaskManager)
-
-        disableLifetimeService()
-
         clearData()
 
         fillDatabase()
 
-        val nonceFactory = NonceFactory(InMemoryNonceStore())
+        val nonceFactory = NonceFactory(InMemoryNonceStore(), TestNonceBytesProvider)
 
         val myForwardSecurityMessageProcessor = serviceManager.forwardSecurityMessageProcessor
         initialContacts.filter { it != myContact }.forEach {
@@ -424,26 +424,17 @@ open class MessageProcessorProvider : KoinComponent {
         }
     }
 
-    /**
-     * Set the original task manager again and wait until the connection has been started again.
-     */
-    @AfterTest
-    fun cleanup() {
-        if (this::originalTaskManager.isInitialized) {
-            setTaskManager(originalTaskManager)
-        }
-    }
-
     private fun clearData() {
-        clearDatabaseAndCaches(serviceManager)
+        clearDatabaseAndCaches()
 
         // Delete dh sessions
+        val dhSessionStore = KoinPlatform.getKoin().get<DHSessionStoreProvider>().dhSessionStore
         initialContacts.forEach {
-            serviceManager.dhSessionStore.deleteAllDHSessions(myContact.identity, it.identity)
+            dhSessionStore.deleteAllDHSessions(myContact.identity, it.identity)
         }
 
         // Remove files
-        profilePictureFileHandleProvider.deleteAll()
+        appDirectoryProvider.userFilesDirectory.deleteRecursively()
 
         // Unblock contacts
         val blockedIdentitiesService = serviceManager.blockedIdentitiesService
@@ -452,28 +443,17 @@ open class MessageProcessorProvider : KoinComponent {
         }
     }
 
-    private fun setTaskManager(taskManager: TaskManager) {
-        sessionScopeContainer.taskManagerOverride = taskManager
-    }
-
-    private fun disableLifetimeService() {
-        sessionScopeContainer.lifetimeServiceOverride = mockk<LifetimeService>(relaxed = true) {
-            every { isActive } returns true
-        }
-    }
-
     /**
      * Fills basic data into the database. This is executed before each test. Override this if other
      * database entries are needed.
      */
     open fun fillDatabase() {
-        val databaseService = serviceManager.databaseService
         val contactStore = serviceManager.contactStore
         val fileService = serviceManager.fileService
         val sqliteDatabaseBackend = SqliteDatabaseBackend(
             databaseProvider = mockk {
-                every { readableDatabase } returns databaseService.contactModelFactory.readableDatabase
-                every { writableDatabase } returns databaseService.contactModelFactory.writableDatabase
+                every { readableDatabase } returns databaseProvider.readableDatabase
+                every { writableDatabase } returns databaseProvider.writableDatabase
             },
             identityProvider = TestIdentityProvider(Identity(myContact.identity)),
         )
@@ -522,11 +502,12 @@ open class MessageProcessorProvider : KoinComponent {
         sqliteDatabaseBackend.createGroup(GroupModelDataFactory.toDbType(groupModelData))
         val groupDatabaseId = sqliteDatabaseBackend.getGroupDatabaseId(groupModelData.groupIdentity)!!
         testGroup.setLocalGroupId(groupDatabaseId.toInt())
-        if (testGroup.profilePicture != null) {
+        val checkedProfilePicture = testGroup.profilePicture?.let(RawProfilePicture::getFromBytes)
+        if (checkedProfilePicture != null) {
             fileService.writeGroupProfilePicture(
                 groupModelData.groupIdentity,
                 groupDatabaseId,
-                ByteArrayInputStream(testGroup.profilePicture),
+                checkedProfilePicture,
             )
         }
 
@@ -538,6 +519,7 @@ open class MessageProcessorProvider : KoinComponent {
     /**
      * Send a message from a user with the provided identity store.
      */
+    @Deprecated("ANDR-4336")
     protected suspend fun processMessage(
         message: AbstractMessage,
         identityStore: IdentityStore,
@@ -550,10 +532,10 @@ open class MessageProcessorProvider : KoinComponent {
 
         // Process the group message
         val messageProcessor = IncomingMessageProcessorImpl(
-            serviceManager,
             serverMessageModelRepository = mockk(relaxed = true),
             globalEventBuses,
             typingIndicatorManager = mockk(),
+            serviceManagerProvider = mockk(),
         )
 
         messageProcessor.processIncomingCspMessage(messageBox, localTaskCodec)
@@ -585,7 +567,8 @@ open class MessageProcessorProvider : KoinComponent {
         forwardSecurityMessageProcessor: ForwardSecurityMessageProcessor,
     ): MessageBox {
         val nonceFactory = NonceFactory(
-            TestNonceStore(),
+            nonceStore = TestNonceStore(),
+            nonceBytesProvider = TestNonceBytesProvider,
         )
 
         val encapsulated = forwardSecurityMessageProcessor.runFsEncapsulationSteps(

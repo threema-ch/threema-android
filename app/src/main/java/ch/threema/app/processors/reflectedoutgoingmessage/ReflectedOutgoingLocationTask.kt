@@ -29,7 +29,7 @@ internal class ReflectedOutgoingLocationTask(
     private val globalEventBuses: GlobalEventBuses by inject()
     private val messageService by lazy { serviceManager.messageService }
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         messageService.getMessageModelByApiMessageIdAndReceiver(message.messageId.toString(), messageReceiver)?.run {
             // It is possible that a message gets reflected twice when the reflecting task gets restarted.
             logger.info("Skipping message {} as it already exists.", message.messageId)

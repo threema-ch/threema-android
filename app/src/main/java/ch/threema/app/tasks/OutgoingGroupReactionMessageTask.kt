@@ -22,7 +22,7 @@ class OutgoingGroupReactionMessageTask(
     private val emojiSequence: String,
     private val reactedAt: Instant,
     private val recipientIdentities: Set<IdentityString>,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     override val type: String = "OutgoingGroupReactionMessageTask"
 
     override suspend fun runSendingSteps(handle: ActiveTaskCodec) {

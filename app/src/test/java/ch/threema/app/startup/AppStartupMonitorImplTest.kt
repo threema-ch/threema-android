@@ -7,21 +7,26 @@ import ch.threema.app.systemupdates.SystemUpdateState
 import ch.threema.common.stateFlowOf
 import ch.threema.storage.DatabaseState
 import ch.threema.testhelpers.expectItem
+import ch.threema.testhelpers.testDispatcherProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AppStartupMonitorImplTest {
     @Test
     fun `not ready before onMasterKeyUnlocked is called`() = runTest {
-        val appStartupMonitor = AppStartupMonitorImpl()
+        val appStartupMonitor = AppStartupMonitorImpl(testDispatcherProvider())
 
         assertEquals(
             mapOf(
@@ -47,11 +52,12 @@ class AppStartupMonitorImplTest {
 
     @Test
     fun `master key ready after onMasterKeyUnlocked is called, database and system updates not ready`() = runTest {
-        val appStartupMonitor = AppStartupMonitorImpl()
+        val appStartupMonitor = AppStartupMonitorImpl(testDispatcherProvider())
         appStartupMonitor.onMasterKeyUnlocked(
             databaseStateFlow = stateFlowOf(DatabaseState.INIT),
             systemUpdateStateFlow = stateFlowOf(SystemUpdateState.INIT),
         )
+        advanceUntilIdle()
 
         assertEquals(
             mapOf(
@@ -78,11 +84,12 @@ class AppStartupMonitorImplTest {
 
     @Test
     fun `database and master key ready but system updates not done`() = runTest {
-        val appStartupMonitor = AppStartupMonitorImpl()
+        val appStartupMonitor = AppStartupMonitorImpl(testDispatcherProvider())
         appStartupMonitor.onMasterKeyUnlocked(
             databaseStateFlow = stateFlowOf(DatabaseState.READY),
             systemUpdateStateFlow = stateFlowOf(SystemUpdateState.INIT),
         )
+        advanceUntilIdle()
 
         assertEquals(
             mapOf(
@@ -108,11 +115,12 @@ class AppStartupMonitorImplTest {
 
     @Test
     fun `database not ready but system updates done`() = runTest {
-        val appStartupMonitor = AppStartupMonitorImpl()
+        val appStartupMonitor = AppStartupMonitorImpl(testDispatcherProvider())
         appStartupMonitor.onMasterKeyUnlocked(
             databaseStateFlow = stateFlowOf(DatabaseState.PREPARING),
             systemUpdateStateFlow = stateFlowOf(SystemUpdateState.READY),
         )
+        advanceUntilIdle()
 
         assertEquals(
             mapOf(
@@ -138,11 +146,12 @@ class AppStartupMonitorImplTest {
 
     @Test
     fun `everything is ready`() = runTest {
-        val appStartupMonitor = AppStartupMonitorImpl()
+        val appStartupMonitor = AppStartupMonitorImpl(testDispatcherProvider())
         appStartupMonitor.onMasterKeyUnlocked(
             databaseStateFlow = stateFlowOf(DatabaseState.READY),
             systemUpdateStateFlow = stateFlowOf(SystemUpdateState.READY),
         )
+        advanceUntilIdle()
 
         assertEquals(
             mapOf(
@@ -166,7 +175,7 @@ class AppStartupMonitorImplTest {
 
     @Test
     fun `not ready after onMasterKeyLocked is called`() = runTest {
-        val appStartupMonitor = AppStartupMonitorImpl()
+        val appStartupMonitor = AppStartupMonitorImpl(testDispatcherProvider())
         appStartupMonitor.onMasterKeyUnlocked(
             databaseStateFlow = stateFlowOf(DatabaseState.READY),
             systemUpdateStateFlow = stateFlowOf(SystemUpdateState.READY),
@@ -199,7 +208,7 @@ class AppStartupMonitorImplTest {
     fun `observing systems`() = runTest {
         val databaseStateFlow = MutableStateFlow(DatabaseState.INIT)
         val systemUpdateState = MutableStateFlow(SystemUpdateState.INIT)
-        val appStartupMonitor = AppStartupMonitorImpl()
+        val appStartupMonitor = AppStartupMonitorImpl(testDispatcherProvider())
 
         appStartupMonitor.watchSystems().test {
             expectItem(
@@ -304,10 +313,95 @@ class AppStartupMonitorImplTest {
     }
 
     @Test
+    fun `repeat when ready`() = runTest {
+        val databaseStateFlow = MutableStateFlow(DatabaseState.INIT)
+        val systemUpdateState = MutableStateFlow(SystemUpdateState.INIT)
+        val appStartupMonitor = AppStartupMonitorImpl(testDispatcherProvider())
+        var startCounter = 0
+        var cancelCounter = 0
+        val backgroundJob = launch {
+            appStartupMonitor.repeatWhenReady {
+                startCounter++
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancelCounter++
+                }
+            }
+        }
+
+        // Initially the app is not ready, so nothing runs
+        assertEquals(0, startCounter)
+        assertEquals(0, cancelCounter)
+
+        // The master key is unlocked but the database and system updates are not ready, so nothing runs
+        appStartupMonitor.onMasterKeyUnlocked(
+            databaseStateFlow = databaseStateFlow,
+            systemUpdateStateFlow = systemUpdateState,
+        )
+        advanceUntilIdle()
+        assertEquals(0, startCounter)
+        assertEquals(0, cancelCounter)
+
+        // The database is ready, but the system updates are not, so nothing runs
+        databaseStateFlow.value = DatabaseState.READY
+        advanceUntilIdle()
+        assertEquals(0, startCounter)
+        assertEquals(0, cancelCounter)
+
+        // Everything is ready now, so the block runs
+        systemUpdateState.value = SystemUpdateState.READY
+        advanceUntilIdle()
+        assertEquals(1, startCounter)
+        assertEquals(0, cancelCounter)
+
+        // The master key is locked again, the app is no longer ready, so the block is canceled
+        appStartupMonitor.onMasterKeyLocked()
+        advanceUntilIdle()
+        assertEquals(1, startCounter)
+        assertEquals(1, cancelCounter)
+
+        // Some of the systems' state changes, but the app is not ready yet, so nothing runs
+        val databaseStateFlow2 = MutableStateFlow(DatabaseState.PREPARING)
+        val systemUpdateState2 = MutableStateFlow(SystemUpdateState.READY)
+        appStartupMonitor.onMasterKeyUnlocked(
+            databaseStateFlow = databaseStateFlow2,
+            systemUpdateStateFlow = systemUpdateState2,
+        )
+        advanceUntilIdle()
+        assertEquals(1, startCounter)
+        assertEquals(1, cancelCounter)
+
+        // The app is ready again, so the block runs
+        databaseStateFlow2.value = DatabaseState.READY
+        advanceUntilIdle()
+        assertEquals(2, startCounter)
+        assertEquals(1, cancelCounter)
+
+        // The master key is locked again, the app is no longer ready, so the block is canceled
+        appStartupMonitor.onMasterKeyLocked()
+        advanceUntilIdle()
+        assertEquals(2, startCounter)
+        assertEquals(2, cancelCounter)
+
+        // An error occurs, so even though all systems are ready, nothing runs
+        appStartupMonitor.reportAppStartupError(AppStartupError.Unexpected("test"))
+        appStartupMonitor.onMasterKeyUnlocked(
+            databaseStateFlow = stateFlowOf(DatabaseState.READY),
+            systemUpdateStateFlow = stateFlowOf(SystemUpdateState.READY),
+        )
+        advanceUntilIdle()
+        assertEquals(2, startCounter)
+        assertEquals(2, cancelCounter)
+
+        backgroundJob.cancel()
+    }
+
+    @Test
     fun `observing pending systems`() = runTest {
         val databaseStateFlow = MutableStateFlow(DatabaseState.INIT)
         val systemUpdateState = MutableStateFlow(SystemUpdateState.INIT)
-        val appStartupMonitor = AppStartupMonitorImpl()
+        val appStartupMonitor = AppStartupMonitorImpl(testDispatcherProvider())
 
         appStartupMonitor.watchPendingSystems().test {
             expectItem(
@@ -384,7 +478,7 @@ class AppStartupMonitorImplTest {
 
     @Test
     fun `error reporting`() = runTest {
-        val appStartupMonitor = AppStartupMonitorImpl()
+        val appStartupMonitor = AppStartupMonitorImpl(testDispatcherProvider())
         appStartupMonitor.onMasterKeyUnlocked(
             databaseStateFlow = stateFlowOf(DatabaseState.READY),
             systemUpdateStateFlow = stateFlowOf(SystemUpdateState.READY),

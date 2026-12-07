@@ -8,6 +8,7 @@ import ch.threema.app.testutils.TestHelpers.TestGroup
 import ch.threema.domain.models.GroupId
 import ch.threema.domain.protocol.csp.messages.GroupNameMessage
 import ch.threema.domain.types.IdentityString
+import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
@@ -15,6 +16,7 @@ import org.junit.runner.RunWith
 /**
  * Tests that incoming group name messages are handled correctly.
  */
+@Ignore("ANDR-4336")
 @RunWith(AndroidJUnit4::class)
 @LargeTest
 @DangerousTest

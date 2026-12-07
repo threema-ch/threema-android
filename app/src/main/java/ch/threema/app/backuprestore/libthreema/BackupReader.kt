@@ -17,6 +17,7 @@ import ch.threema.libthreema.IdentityData
 import java.io.File
 import java.io.RandomAccessFile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -35,6 +36,9 @@ class BackupReader(
 
     @Volatile
     private var identityStored = false
+
+    @Volatile
+    private var restoreStarted = false
 
     fun readBackupFile(backupFile: File): Flow<BackupRestoreEvent> = flow {
         logger.info("Start restoring {}", backupFile)
@@ -59,16 +63,21 @@ class BackupReader(
                         return
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val event = when (e) {
-                    is DataBackupRestoreException.DecryptionFailed -> BackupRestoreEvent.Finished.Failure.DecryptionFailed(exception = e)
+                    is DataBackupRestoreException.DecryptionFailed -> BackupRestoreEvent.Finished.Failure.DecryptionFailed(
+                        exception = e,
+                        shouldResetApp = identityStored || restoreStarted,
+                    )
                     else -> BackupRestoreEvent.Finished.Failure.UnexpectedException(exception = e)
                 }
                 emit(event)
                 return
             }
         }
-        emit(BackupRestoreEvent.Finished.Failure.Canceled(exception = CancellationException("Backup read job has been canceled")))
+        awaitCancellation()
     }
 
     private suspend fun FlowCollector<BackupRestoreEvent>.executeDataBackupRestoreInstruction(
@@ -94,6 +103,7 @@ class BackupReader(
 
         val stateUpdate = instruction.stateUpdate
         if (stateUpdate != null) {
+            restoreStarted = true
             applyStateUpdate(stateUpdate)
         }
 
@@ -116,6 +126,7 @@ class BackupReader(
             DataBackupRestoreStateUpdate.DISTRIBUTION_LISTS -> BackupRestoreStep.DISTRIBUTION_LISTS
             DataBackupRestoreStateUpdate.GROUPS -> BackupRestoreStep.GROUPS
             DataBackupRestoreStateUpdate.CSP_NONCES -> BackupRestoreStep.CSP_NONCES
+            DataBackupRestoreStateUpdate.D2D_NONCES -> BackupRestoreStep.D2D_NONCES
             DataBackupRestoreStateUpdate.POLLS -> BackupRestoreStep.POLLS
             DataBackupRestoreStateUpdate.MESSAGES -> BackupRestoreStep.MESSAGES
         }
@@ -188,8 +199,10 @@ class BackupReader(
         sealed interface Finished : BackupRestoreEvent {
             data object Success : Finished
             sealed interface Failure : Finished {
-                data class Canceled(val exception: CancellationException) : Failure
-                data class DecryptionFailed(val exception: DataBackupRestoreException.DecryptionFailed) : Failure
+                data class DecryptionFailed(
+                    val shouldResetApp: Boolean,
+                    val exception: DataBackupRestoreException.DecryptionFailed,
+                ) : Failure
                 data class UnexpectedException(val exception: Exception) : Failure
             }
         }

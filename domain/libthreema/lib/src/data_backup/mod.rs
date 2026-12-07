@@ -2,10 +2,12 @@
 use std::sync::PoisonError;
 
 use crate::{
-    common::ThreemaIdError,
+    common::{StreamOffset, ThreemaIdError, config::FlavorType},
+    data_backup::{common::HeaderAndLayout, task::restore::DataBackupRestoreTask},
     provider::ProviderError,
     utils::{
         bytes::{ByteReaderError, ByteWriterError},
+        debug::Name as _,
         sequence_numbers::SequenceNumberOverflow,
     },
 };
@@ -15,6 +17,9 @@ mod cipher;
 mod codec;
 mod common;
 pub mod task;
+
+#[cfg(test)]
+mod tests;
 
 /// Target number of bytes that should be buffered in a single instruction without being inefficient or
 /// creating too much memory pressure.
@@ -141,6 +146,10 @@ pub enum DataBackupDecodeErrorSource {
     #[error("Invalid Threema ID: {0}")]
     InvalidThreemaId(#[from] ThreemaIdError),
 
+    /// Invalid Magic.
+    #[error("Magic string mismatch")]
+    InvalidMagicString,
+
     /// Missing field.
     #[error("Missing field in '{name}': '{field_name}'")]
     MissingField {
@@ -163,6 +172,16 @@ pub enum DataBackupDecodeErrorSource {
     #[error("Sequence number overflow happened")]
     SequenceNumberOverflow(#[from] SequenceNumberOverflow),
 
+    /// Unexpected page length after decryption.
+    #[error("Unexpected page length {actual_length}, expected {expected_length}")]
+    UnexpectedPageLength {
+        /// The expected page length.
+        expected_length: u32,
+
+        /// The actual page length.
+        actual_length: usize,
+    },
+
     /// Unknown type.
     #[error("Unknown enum variant for '{name}': {variant}")]
     UnknownEnumVariant {
@@ -181,6 +200,10 @@ pub enum DataBackupRestoreInternalErrorCause {
     #[error("Obtaining a lock failed")]
     LockPoisoned,
 
+    /// An offset overflow happened.
+    #[error("Offset overflow happened")]
+    OffsetOverflow,
+
     /// Another kind of error occurred.
     #[error("{0}")]
     Other(String),
@@ -189,6 +212,56 @@ impl<T: Into<String>> From<T> for DataBackupRestoreInternalErrorCause {
     fn from(message: T) -> Self {
         Self::Other(message.into())
     }
+}
+
+/// Cause of a contract violation during a data backup restore.
+#[derive(Clone, Debug, thiserror::Error)]
+pub enum DataBackupRestoreContractViolationCause {
+    /// Invalid state to add a chunk of backup data.
+    #[error("Invalid state '{0}' to add a chunk")]
+    InvalidStateForChunk(&'static str),
+
+    /// Invalid state when adding providers.
+    #[error("Invalid state '{0}' for adding providers")]
+    InvalidStateForProviders(&'static str),
+
+    /// Invalid offset.
+    #[error("Invalid stream offset {0} < {expected_length}", expected_length = HeaderAndLayout::LENGTH)]
+    InvalidStreamOffset(StreamOffset),
+
+    /// Invalid header and layout size.
+    #[error("Unexpected bytes after the header and layout was fully read")]
+    OversizedHeaderAndLayout,
+
+    /// Providers added multiple times.
+    #[error("Providers have already been added")]
+    ProvidersAlreadyAdded,
+
+    /// No providers were added.
+    #[error("Providers are not initialized")]
+    ProvidersNotInitialized,
+
+    /// Task already done.
+    #[error("{task} already done", task = DataBackupRestoreTask::NAME)]
+    TaskDone,
+
+    /// Unexpected page.
+    #[error("Unexpected page after the page category was fully read")]
+    UnexpectedPage,
+
+    /// Invalid page offset.
+    #[error("Unexpected page at offset {actual_offset}, expected {expected_offset}")]
+    UnexpectedPageOffset {
+        /// Expected page offset.
+        expected_offset: u64,
+
+        /// Actual page offset.
+        actual_offset: u64,
+    },
+
+    /// Any other error cause.
+    #[error("{0}")]
+    Other(String),
 }
 
 /// An error occurred while restoring a backup.
@@ -205,7 +278,7 @@ pub enum DataBackupRestoreError {
     ///
     /// This is likely the result of modifying the app state during the backup creation task.
     #[error("Contract violation: {0}")]
-    ContractViolation(String),
+    ContractViolation(#[from] DataBackupRestoreContractViolationCause),
 
     /// Some provided parameter could not be converted into the required internal representation.
     #[error("Conversion error: {0}")]
@@ -226,6 +299,16 @@ pub enum DataBackupRestoreError {
     DecryptionFailed {
         /// Name of the struct.
         name: &'static str,
+    },
+
+    /// The data backup was created by an application of a different flavor.
+    #[error("Data backup of flavor {actual:?} cannot be restored by an application of flavor {expected:?}")]
+    FlavorMismatch {
+        /// Flavor of the restoring application.
+        expected: FlavorType,
+
+        /// Flavor of the application that created the data backup.
+        actual: FlavorType,
     },
 
     /// A foreign function considered infallible returned an error.
@@ -253,7 +336,9 @@ impl From<ProviderError> for DataBackupRestoreError {
     fn from(error: ProviderError) -> Self {
         match error {
             ProviderError::ConversionError(message) => Self::ConversionError(message),
-            ProviderError::ContractViolation(message) => Self::ContractViolation(message),
+            ProviderError::ContractViolation(message) => {
+                Self::ContractViolation(DataBackupRestoreContractViolationCause::Other(message))
+            },
 
             #[cfg(any(test, feature = "uniffi", feature = "cli"))]
             ProviderError::ForeignFunctionFailed(message) => Self::ForeignFunctionFailed(message),

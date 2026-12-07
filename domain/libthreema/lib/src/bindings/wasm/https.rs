@@ -14,7 +14,6 @@ use crate::{
 /// Binding version of [`https::HttpsRequest`].
 #[derive(Tsify, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[tsify(into_wasm_abi)]
 pub struct HttpsRequest {
     /// Maximum amount of time in milliseconds the request is allowed to take before it should be aborted.
     pub timeout_ms: u32,
@@ -50,7 +49,6 @@ impl From<https::HttpsRequest> for HttpsRequest {
 /// Binding version of [`https::HttpsResponse`].
 #[derive(Tsify, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[tsify(from_wasm_abi)]
 pub struct HttpsResponse {
     /// HTTPS response status code.
     pub status: u16,
@@ -67,7 +65,6 @@ pub struct HttpsResponse {
     rename_all = "kebab-case",
     rename_all_fields = "camelCase"
 )]
-#[tsify(from_wasm_abi)]
 pub enum HttpsResult {
     /// Contains the HTTPS response.
     Response(HttpsResponse),

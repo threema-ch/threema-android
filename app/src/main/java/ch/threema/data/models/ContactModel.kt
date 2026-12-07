@@ -617,15 +617,15 @@ class ContactModel(
     }
 
     /**
-     * Update or remove the contact's local avatar expiration date.
+     * Update or remove the contact's local profile picture expiration date.
      *
      * @throws [ModelDeletedException] if model is deleted.
      */
-    fun setLocalAvatarExpires(expiresAt: Instant?) {
+    fun setLocalProfilePictureExpires(expiresAt: Instant?) {
         this.updateFields(
-            methodName = "setLocalAvatarExpires",
-            detectChanges = { originalData -> originalData.localAvatarExpires != expiresAt },
-            updateData = { originalData -> originalData.copy(localAvatarExpires = expiresAt) },
+            methodName = "setLocalProfilePictureExpires",
+            detectChanges = { originalData -> originalData.localProfilePictureExpires != expiresAt },
+            updateData = { originalData -> originalData.copy(localProfilePictureExpires = expiresAt) },
             updateDatabase = ::updateDatabase,
             onUpdated = { updatedData ->
                 // No need to notify event bus, this isn't something that will result in a UI change.

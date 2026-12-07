@@ -88,6 +88,9 @@ class PermissionRequestActivity : ThreemaActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
         setContentView(R.layout.activity_permission_request)
 
         preferences = PreferenceManager.getDefaultSharedPreferences(this)

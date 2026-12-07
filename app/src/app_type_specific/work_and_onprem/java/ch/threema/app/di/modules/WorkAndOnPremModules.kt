@@ -16,6 +16,8 @@ import ch.threema.app.utils.DoNotDisturbUtil
 import ch.threema.app.utils.WorkDoNotDisturbUtil
 import ch.threema.app.work.LegacyWorkPropertiesUpdater
 import ch.threema.app.work.LegacyWorkPropertiesUpdaterImpl
+import ch.threema.app.work.WorkContactPersister
+import ch.threema.app.work.WorkContactPersisterImpl
 import ch.threema.app.work.WorkSync
 import ch.threema.app.work.WorkSyncImpl
 import ch.threema.app.work.workproperties.WorkPropertiesClient
@@ -49,6 +51,8 @@ val workAndOnPremModule = module {
 
     factory<WorkDoNotDisturbUtil>() bind DoNotDisturbUtil::class
 
+    factory<WorkContactPersisterImpl>() bind WorkContactPersister::class
+
     factory<WorkSyncImpl>() bind WorkSync::class
 
     single<AppRestrictionProvider> {
@@ -66,6 +70,7 @@ val workAndOnPremModule = module {
             mdmSettingsStore = MdmSettingsStore(
                 encryptedPreferenceStore = get(),
             ),
+            licenseService = get(),
             applyAppRestrictionsWorkerScheduler = get(),
             getExternalMdmParameters = {
                 get<Context>().getSystemService<RestrictionsManager>()

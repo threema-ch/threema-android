@@ -95,8 +95,8 @@ abstract public class MessageCreateHandler extends MessageReceiver {
             // Check if the contact is blocked
             ch.threema.app.messagereceiver.MessageReceiver receiver = receiverModel.getReceiver();
             if (receiver.getType() == receiver.Type_CONTACT) {
-                ContactModel receiverContact = ((ContactMessageReceiver) receiver).getContact();
-                if (receiverContact != null && this.blockedIdentitiesService.isBlocked(receiverContact.getIdentity())) {
+                final @NonNull ContactModel receiverContact = ((ContactMessageReceiver) receiver).getContact();
+                if (this.blockedIdentitiesService.isBlocked(receiverContact.getIdentity())) {
                     throw new MessageCreateHandler.MessageValidationException("blocked", false);
                 }
             }

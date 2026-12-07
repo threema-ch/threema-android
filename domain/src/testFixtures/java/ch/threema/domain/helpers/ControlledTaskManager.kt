@@ -13,11 +13,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 
 class ControlledTaskManager(
-    scheduledTaskAssertions: List<(Task<*, TaskCodec>) -> Unit>,
+    scheduledTaskAssertions: List<(Task<*, TaskCodec>) -> Unit> = emptyList(),
     private val handle: TaskCodec = TransactionAckTaskCodec(),
 ) : TaskManager {
     private val mutableTaskAssertions = scheduledTaskAssertions.toMutableList()
     val pendingTaskAssertions: List<(Task<*, TaskCodec>) -> Unit> = mutableTaskAssertions
+
+    fun setScheduledTaskAssertions(scheduledTaskAssertions: List<(Task<*, TaskCodec>) -> Unit>) {
+        mutableTaskAssertions.clear()
+        mutableTaskAssertions.addAll(scheduledTaskAssertions)
+    }
 
     override fun <R> schedule(task: Task<R, TaskCodec>): Deferred<R> {
         // Assert that the task is expected

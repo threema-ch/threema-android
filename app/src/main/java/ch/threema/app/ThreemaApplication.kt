@@ -13,17 +13,17 @@ import androidx.core.content.edit
 import androidx.lifecycle.ProcessLifecycleOwner
 import ch.threema.app.debug.StrictModeMonitor
 import ch.threema.app.di.MasterKeyLockStateChangeHandler
-import ch.threema.app.di.SessionScopeContainer
 import ch.threema.app.di.getOrNull
 import ch.threema.app.di.initDependencyInjection
-import ch.threema.app.di.injectNonBinding
 import ch.threema.app.drafts.DraftManagerImpl
 import ch.threema.app.errorreporting.ThreemaUncaughtExceptionHandler
 import ch.threema.app.logging.AppVersionLogger
 import ch.threema.app.logging.ExitReasonLogger
 import ch.threema.app.monitors.MonitorController
 import ch.threema.app.preference.service.PreferenceService
+import ch.threema.app.preference.service.SynchronizedSettingsService
 import ch.threema.app.restrictions.AppRestrictionService
+import ch.threema.app.services.LifetimeService
 import ch.threema.app.services.ThreemaPushService
 import ch.threema.app.services.avatarcache.AvatarCacheService
 import ch.threema.app.services.withConnection
@@ -37,16 +37,15 @@ import ch.threema.app.systemupdates.SystemUpdateProvider
 import ch.threema.app.systemupdates.SystemUpdater
 import ch.threema.app.threemasafe.ThreemaSafeService
 import ch.threema.app.ui.DynamicColorsHelper
-import ch.threema.app.utils.FileUtil
 import ch.threema.app.utils.LinuxSecureRandom
 import ch.threema.app.voip.Config
 import ch.threema.app.webclient.services.SessionWakeUpService
 import ch.threema.app.workers.WorkerStartupScheduler
+import ch.threema.app.workers.initWorkManager
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.base.utils.withTimeMeasurement
 import ch.threema.common.DispatcherProvider
 import ch.threema.domain.libthreema.LibthreemaAware
-import ch.threema.domain.stores.DHSessionStore
 import ch.threema.libthreema.LogLevel
 import ch.threema.libthreema.initialize as initLibthreema
 import ch.threema.localcrypto.MasterKey
@@ -58,12 +57,15 @@ import ch.threema.localcrypto.models.MasterKeyReadResult
 import ch.threema.logging.LibthreemaLogger
 import ch.threema.logging.backend.DebugLogFileBackend
 import ch.threema.logging.backend.DebugLogFileManager
+import ch.threema.logging.logAndReportError
+import ch.threema.storage.DHSessionStoreProviderImpl
 import ch.threema.storage.DatabaseDowngradeException
 import ch.threema.storage.DatabaseProviderImpl
-import ch.threema.storage.DatabaseService
 import ch.threema.storage.DatabaseState
 import ch.threema.storage.DatabaseUpdateException
-import ch.threema.storage.SQLDHSessionStore
+import ch.threema.storage.factories.ContactMessageModelFactory
+import ch.threema.storage.factories.DistributionListMessageModelFactory
+import ch.threema.storage.factories.GroupMessageModelFactory
 import ch.threema.storage.setupDatabaseLogging
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.minutes
@@ -110,6 +112,9 @@ class ThreemaApplication : Application() {
         initLibthreema(LogLevel.TRACE, LibthreemaLogger())
 
         setUpSecureRandom()
+
+        // The WorkManager needs to be initialized before Koin, such that Koin can inject instances of it
+        initWorkManager(this)
 
         initDependencyInjection(this)
 
@@ -188,7 +193,7 @@ class ThreemaApplication : Application() {
                 get<MasterKeyLockStateChangeHandler>().onMasterKeyLocked()
             }
         } catch (e: Exception) {
-            logger.error("Master key monitoring failed", e)
+            logger.logAndReportError("Master key monitoring failed", e)
             exitProcess(2)
         }
     }
@@ -218,8 +223,9 @@ class ThreemaApplication : Application() {
         private val appStartupMonitor: AppStartupMonitorImpl by inject()
         private val masterKeyLockStateChangeHandler: MasterKeyLockStateChangeHandler by inject()
         private val preferenceService: PreferenceService by inject()
+        private val synchronizedSettingsService: SynchronizedSettingsService by inject()
+        private val lifetimeService: LifetimeService by inject()
         private val dispatcherProvider: DispatcherProvider by inject()
-        private val threemaPushServiceStarter: ThreemaPushService.Starter by injectNonBinding()
         private val coroutineScope by lazy { CoroutineScope(dispatcherProvider.worker) }
 
         private suspend fun onMasterKeyUnlocked(masterKey: MasterKey) {
@@ -231,6 +237,7 @@ class ThreemaApplication : Application() {
             coroutineScope.launch(dispatcherProvider.io) {
                 resolveMasterKeyDeactivationRaceCondition(appContext, masterKeyManager, sharedPreferences)
                 setDefaultPreferences(appContext, sharedPreferences)
+                synchronizedSettingsService.reloadSynchronizedBooleanSettings()
             }
             setUpDayNightMode()
 
@@ -248,21 +255,21 @@ class ThreemaApplication : Application() {
                         appStartupMonitor.reportAppStartupError(AppStartupError.DatabaseDowngrade(e.oldDatabaseVersion))
                     }
                 }
-                val dhSessionStore = createDHSessionStore(appContext, masterKey)
+
+                val dhSessionStoreProvider: DHSessionStoreProviderImpl = get()
+                dhSessionStoreProvider.open(masterKey)
 
                 // Since the DB updates are kicked off on a different thread, we have to wait for them to start before we continue.
                 // Otherwise, we might get race-conditions with other threads that might access the DB before the migration thread.
                 databaseProvider.databaseState.first { it != DatabaseState.INIT }
 
-                val sessionScopeContainer = SessionScopeContainer(appContext, dhSessionStore)
                 val systemUpdater = SystemUpdater(sharedPreferences)
                 masterKeyLockStateChangeHandler.onMasterKeyUnlocked(
-                    sessionScopeContainer,
                     databaseProvider.databaseState,
                     systemUpdater.systemUpdateState,
                 )
 
-                // The system updates must only be started after the service manager is set up,
+                // The system updates must only be started after the master key is unlocked,
                 // as some system updates may (indirectly) depend on it
                 runSystemUpdatesIfNeeded(
                     systemUpdater,
@@ -270,7 +277,7 @@ class ThreemaApplication : Application() {
                     appStartupMonitor,
                 )
 
-                startThreemaPushIfNeeded(appContext)
+                get<ThreemaPushService.Starter>().startIfNeeded(logger)
 
                 if (BuildFlavor.IS_WORK) {
                     coroutineScope.launch {
@@ -281,13 +288,13 @@ class ThreemaApplication : Application() {
                 coroutineScope.launch {
                     // trigger a connection now, just to be sure we're up-to-date and any broken connection
                     // (e.g. from before a reboot) is preempted.
-                    sessionScopeContainer.lifetimeService.withConnection(sourceTag = "resetConnection", linger = 1.minutes)
+                    lifetimeService.withConnection(sourceTag = "resetConnection", linger = 1.minutes)
                 }
 
                 coroutineScope.launch {
                     appStartupMonitor.awaitSystem(AppSystem.DATABASE_UPDATES)
 
-                    markUploadingFilesAsFailed(databaseService = get())
+                    markUploadingFilesAsFailed()
                     get<SessionWakeUpService>().processPendingWakeupsAsync()
                     get<ThreemaSafeService>().schedulePeriodicUpload()
                     get<WorkerStartupScheduler>().scheduleWorkers()
@@ -303,10 +310,6 @@ class ThreemaApplication : Application() {
                 logger.error("Failed to open database", e)
                 appStartupMonitor.reportUnexpectedAppStartupError("DB-U0")
             }
-        }
-
-        private fun startThreemaPushIfNeeded(context: Context) {
-            threemaPushServiceStarter.startIfNeeded(logger)
         }
 
         private fun runSystemUpdatesIfNeeded(
@@ -424,39 +427,16 @@ class ThreemaApplication : Application() {
             }
         }
 
-        private fun createDHSessionStore(
-            context: Context,
-            masterKey: MasterKey,
-        ): DHSessionStore {
-            // We create the DH session store here and execute a null operation on it to prevent
-            // the app from being launched when the database is downgraded.
-            val dhSessionStore = SQLDHSessionStore(context, masterKey.value)
-            try {
-                dhSessionStore.executeNull()
-                return dhSessionStore
-            } catch (e: Exception) {
-                logger.error("Could not execute a statement on the DH session database", e)
-                // The database file seems to be corrupt, therefore we delete the file
-                val databaseFile = context.getDatabasePath(SQLDHSessionStore.DATABASE_NAME)
-                if (databaseFile.exists()) {
-                    FileUtil.deleteFileOrWarn(databaseFile, "sql dh session database", logger)
-                }
-                return SQLDHSessionStore(context, masterKey.value)
-            }
-        }
-
         @WorkerThread
-        private fun markUploadingFilesAsFailed(databaseService: DatabaseService) {
+        private fun markUploadingFilesAsFailed() {
             // Mark all file messages with state 'uploading' as failed. This is because the file
             // upload is not continued after app restarts. When the state has been changed to
             // failed, a resend button is displayed on the message. We only need to do this in the
             // uploading state as in sending state a persistent task is already scheduled and the
             // message will be sent when a connection is available.
-            with(databaseService) {
-                contactMessageModelFactory.markUnscheduledFileMessagesAsFailed()
-                groupMessageModelFactory.markUnscheduledFileMessagesAsFailed()
-                distributionListMessageModelFactory.markUnscheduledFileMessagesAsFailed()
-            }
+            get<ContactMessageModelFactory>().markUnscheduledFileMessagesAsFailed()
+            get<GroupMessageModelFactory>().markUnscheduledFileMessagesAsFailed()
+            get<DistributionListMessageModelFactory>().markUnscheduledFileMessagesAsFailed()
         }
 
         @Deprecated("Use DI instead")

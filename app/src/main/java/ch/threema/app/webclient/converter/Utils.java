@@ -3,6 +3,7 @@ package ch.threema.app.webclient.converter;
 import android.graphics.Bitmap;
 
 import androidx.annotation.AnyThread;
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import ch.threema.annotation.SameThread;
 import ch.threema.app.messagereceiver.ContactMessageReceiver;
@@ -36,15 +37,16 @@ public class Utils extends Converter {
 
         private final String id;
         private final int receiverType;
-        private final ReceiverModel model;
 
-        public ModelWrapper(ContactModel contactModel) {
+        private final @Nullable ReceiverModel model;
+
+        public ModelWrapper(@NonNull ContactModel contactModel) {
             this.model = contactModel;
             this.receiverType = MessageReceiver.Type_CONTACT;
             this.id = contactModel.getIdentity();
         }
 
-        public ModelWrapper(GroupModelOld groupModel) {
+        public ModelWrapper(@NonNull GroupModelOld groupModel) {
             this.model = groupModel;
             this.receiverType = MessageReceiver.Type_GROUP;
             this.id = String.valueOf(groupModel.getId());
@@ -60,13 +62,13 @@ public class Utils extends Converter {
             this.id = String.valueOf(groupDbId);
         }
 
-        public ModelWrapper(DistributionListModel distributionListModel) {
+        public ModelWrapper(@NonNull DistributionListModel distributionListModel) {
             this.model = distributionListModel;
             this.receiverType = MessageReceiver.Type_DISTRIBUTION_LIST;
             this.id = String.valueOf(distributionListModel.getId());
         }
 
-        public ModelWrapper(String type, String id) throws ConversionException {
+        public ModelWrapper(@NonNull String type, String id) throws ConversionException {
             this.id = id;
 
             switch (type) {
@@ -87,10 +89,12 @@ public class Utils extends Converter {
             }
         }
 
-        public static ModelWrapper getModel(ConversationModel conversationModel) throws ConversionException {
+        @NonNull
+        public static ModelWrapper getModel(@NonNull ConversationModel conversationModel) throws ConversionException {
             return getModel(conversationModel.messageReceiver);
         }
 
+        @NonNull
         public static ModelWrapper getModel(MessageReceiver receiver) throws ConversionException {
             try {
                 switch (receiver.getType()) {
@@ -108,6 +112,7 @@ public class Utils extends Converter {
             }
         }
 
+        @NonNull
         private static ConversionException typeException(String type) {
             return new ConversionException("Unknown receiver type: " + type);
         }
@@ -129,8 +134,12 @@ public class Utils extends Converter {
             }
         }
 
+        @NonNull
         public MessageReceiver getReceiver() throws ConversionException {
-            MessageReceiver receiver;
+            if (this.model == null) {
+                throw new ConversionException("Missing receiver model");
+            }
+            final @NonNull MessageReceiver receiver;
 
             // Get instance
             try {
@@ -149,11 +158,6 @@ public class Utils extends Converter {
                 }
             } catch (NullPointerException e) {
                 throw new ConversionException(e);
-            }
-
-            // Check for null
-            if (receiver == null) {
-                throw new ConversionException("Identity '" + this.id + "' for receiver type '" + this.receiverType + "' not found");
             }
             return receiver;
         }
@@ -240,6 +244,7 @@ public class Utils extends Converter {
             }
         }
 
+        @NonNull
         private ConversionException typeException() {
             return typeException(String.valueOf(this.receiverType));
         }

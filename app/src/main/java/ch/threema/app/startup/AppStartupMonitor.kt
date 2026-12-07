@@ -41,6 +41,11 @@ interface AppStartupMonitor {
      */
     suspend fun awaitAll()
 
+    /**
+     * Runs [block] every time the app becomes ready, and cancels [block] when the app is no longer ready (i.e., when the master key gets locked).
+     */
+    suspend fun repeatWhenReady(block: suspend () -> Unit): Nothing
+
     fun hasErrors(): Boolean
 
     fun watchErrors(): StateFlow<Set<AppStartupError>>

@@ -3,6 +3,7 @@ package ch.threema.app.services
 import ch.threema.app.BuildFlavor
 import ch.threema.app.services.MessageSendingService.MessageSendingProcess
 import ch.threema.base.utils.getThreemaLogger
+import ch.threema.common.exponentialBackOff
 import ch.threema.common.isHttpAuthError
 import ch.threema.common.runWithRetry
 import ch.threema.domain.types.MessageUid
@@ -37,6 +38,7 @@ class MessageSendingServiceImpl(
             try {
                 runWithRetry(
                     action = { process.send() },
+                    maxAttempts = SEND_MESSAGE_MAX_RETRY_ATTEMPTS,
                     onException = { e, attempt ->
                         if (e.isHttpAuthError()) {
                             if (BuildFlavor.IS_ON_PREM) {
@@ -44,13 +46,14 @@ class MessageSendingServiceImpl(
                             }
                             throw e
                         }
-                        if (attempt > SEND_MESSAGE_MAX_RETRY_ATTEMPTS) {
-                            throw e
-                        }
                         logger.warn("Sending message failed (attempt {})", attempt, e)
                     },
                     getRetryDelay = { attempt ->
-                        (2L shl (attempt - 1)).seconds
+                        exponentialBackOff(
+                            base = 2.seconds,
+                            factor = 2.0,
+                            exponent = attempt - 1,
+                        )
                     },
                 )
             } catch (e: CancellationException) {
@@ -76,6 +79,15 @@ class MessageSendingServiceImpl(
     override fun abort(messageUid: MessageUid) {
         synchronized(jobs) {
             jobs.remove(messageUid)?.cancel()
+        }
+    }
+
+    override fun abortAll() {
+        synchronized(jobs) {
+            jobs.forEach { (_, job) ->
+                job.cancel()
+            }
+            jobs.clear()
         }
     }
 

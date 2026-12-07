@@ -107,6 +107,10 @@ class LayerDependenciesTest {
             nameMatching(".*"),
             nameMatching("ch\\.threema\\.app\\.files\\.FileExtensionsKt\\.*"),
         )
+        .ignoreDependency(
+            nameMatching(".*"),
+            nameMatching("ch\\.threema\\.app\\.di\\..*"),
+        )
 
     @ArchTest
     val dataLayerAccess: ArchRule = ArchitectureDefinitions.getLayeredArchitecture()
@@ -159,10 +163,6 @@ class LayerDependenciesTest {
         .ignoreDependency(nameMatching("ch\\.threema\\.logging\\.LibthreemaLogger.*"), nameMatching("ch\\.threema\\.libthreema\\..*"))
         .ignoreDependency(CanBeAnnotated.Predicates.annotatedWith(LibthreemaAware::class.java), nameMatching("ch\\.threema\\.libthreema\\..*"))
         .ignoreDependency(nameMatching("ch\\.threema\\.app\\.work\\.workproperties\\..*"), nameMatching("ch\\.threema\\.libthreema\\..*"))
-        .ignoreDependency(
-            nameMatching("ch\\.threema\\.app\\.webclient\\.services\\.SessionServiceImpl.*"),
-            nameMatching("ch\\.threema\\.libthreema\\..*"),
-        )
         .ignoreDependency(nameMatching("ch\\.threema\\.app\\.backuprestore\\..*"), nameMatching("ch\\.threema\\.libthreema\\..*"))
 
     private fun Architectures.LayeredArchitecture.ignoreDependency(origin: KClass<*>, target: KClass<*>): Architectures.LayeredArchitecture =

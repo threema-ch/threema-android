@@ -176,7 +176,6 @@ public class ThreemaSafeServerInfo {
         }
         try {
             return serviceManager
-                .getServerAddressProviderService()
                 .getServerAddressProvider()
                 .getSafeServerUrl()
                 .replace(SAFE_URL_PREFIX, "");

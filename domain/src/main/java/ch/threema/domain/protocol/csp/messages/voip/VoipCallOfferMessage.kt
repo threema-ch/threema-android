@@ -4,9 +4,9 @@ import ch.threema.base.utils.getThreemaLogger
 import ch.threema.domain.protocol.csp.ProtocolDefines
 import ch.threema.domain.protocol.csp.messages.BadMessageException
 import ch.threema.domain.protocol.csp.messages.ExemptFromBlocking
-import ch.threema.domain.protocol.csp.messages.voip.VoipCallOfferMessage.Companion.fromByteArray
-import ch.threema.domain.protocol.csp.messages.voip.VoipCallOfferMessage.Companion.fromReflected
+import ch.threema.domain.types.IdentityString
 import ch.threema.protobuf.d2d.IncomingMessage
+import ch.threema.protobuf.d2d.OutgoingMessage
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 
@@ -51,7 +51,7 @@ class VoipCallOfferMessage : VoipMessage() {
          *  When the message bytes come from sync (reflected), they do not contain the one extra byte at the beginning.
          *  So we set the offset in [fromByteArray] to zero.
          *
-         *  In addition the common message model properties ([fromIdentity], [messageId] and [date]) get set.
+         *  In addition, the common message model properties ([fromIdentity], [messageId] and [timestamp]) get set.
          *
          *  @param message the MdD2D message representing the voip-call-offer message
          *  @return Instance of [VoipCallOfferMessage]
@@ -66,8 +66,30 @@ class VoipCallOfferMessage : VoipMessage() {
         }
 
         /**
+         *  When the message bytes come from sync (reflected), they do not contain the one extra byte at the beginning.
+         *  So we set the offset in [fromByteArray] to zero.
+         *
+         *  In addition, the common message model properties ([fromIdentity], [messageId] and [timestamp]) get set.
+         *
+         *  @param message the MdD2D message representing the voip-call-offer message
+         *  @return Instance of [VoipCallOfferMessage]
+         *  @see fromByteArray
+         */
+        @JvmStatic
+        fun fromReflected(
+            message: OutgoingMessage,
+            myIdentity: IdentityString,
+        ): VoipCallOfferMessage {
+            val bodyBytes: ByteArray = message.body.toByteArray()
+            val voipCallOfferMessage = fromByteArray(bodyBytes, 0, bodyBytes.size)
+            voipCallOfferMessage.initializeCommonProperties(message)
+            voipCallOfferMessage.fromIdentity = myIdentity
+            return voipCallOfferMessage
+        }
+
+        /**
          * Build an instance of [VoipCallOfferMessage] from the given [data] bytes. Note that
-         * the common message model properties ([fromIdentity], [messageId] and [date]) will **not** be set.
+         * the common message model properties ([fromIdentity], [messageId] and [timestamp]) will **not** be set.
          *
          * The [data] byte array consists of:
          *  - body json bytes of [VoipCallOfferData]

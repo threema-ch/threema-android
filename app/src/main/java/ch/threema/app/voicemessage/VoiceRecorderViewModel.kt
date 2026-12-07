@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import androidx.core.net.toUri
+import androidx.lifecycle.viewModelScope
 import ch.threema.app.files.AppDirectoryProvider
 import ch.threema.app.framework.BaseViewModel
 import ch.threema.app.messagereceiver.MessageReceiver
@@ -28,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.core.annotation.InjectedParam
 
@@ -41,13 +43,15 @@ class VoiceRecorderViewModel(
     private val appDirectoryProvider: AppDirectoryProvider,
     private val dispatcherProvider: DispatcherProvider,
     @InjectedParam private val messageReceiver: MessageReceiver<*>,
+    @InjectedParam private val wasRestored: Boolean,
 ) : BaseViewModel<VoiceRecorderScreenState, VoiceRecorderViewModelEvent>() {
 
     private var mediaRecorder: MediaRecorder? = null
-    var mediaPlayer: MediaPlayerStateWrapper? = null
-        private set
-
+    private var mediaPlayer: MediaPlayerStateWrapper? = null
+    private val voiceRecorderAudioManager: VoiceRecorderAudioManager = VoiceRecorderAudioManager(appContext)
     private var recordingTimerJob: Job? = null
+    private var playbackPositionJob: Job? = null
+    private var sessionStarted = false
 
     private val onStopRecordingListener = object : AudioRecorder.OnStopListener {
         override fun onRecordingReachedMaxDuration() {
@@ -71,6 +75,7 @@ class VoiceRecorderViewModel(
     }
 
     override suspend fun initialize(): VoiceRecorderScreenState {
+        logger.info("initialize: wasRestored={}", wasRestored)
         val outputFile = try {
             createAudioOutputFile()
         } catch (e: IOException) {
@@ -84,7 +89,10 @@ class VoiceRecorderViewModel(
             awaitCancellation()
         }
         logger.info("Created recording output file {}", outputFile)
-        return VoiceRecorderScreenState.initial(file = outputFile)
+        return VoiceRecorderScreenState.initial(
+            file = outputFile,
+            isBluetoothDeviceConnected = voiceRecorderAudioManager.checkIsBluetoothDeviceConnected(),
+        )
     }
 
     /**
@@ -100,21 +108,129 @@ class VoiceRecorderViewModel(
         file
     }
 
-    fun onRequestRecordingStart() = runAction {
+    private suspend fun startSession() {
+        logger.info("startSession: wasRestored={}", wasRestored)
+        voiceRecorderAudioManager.observeScoState { onScoStateChanged(it) }
+        voiceRecorderAudioManager.observeBluetoothState { onBluetoothStateChanged(it) }
+        voiceRecorderAudioManager.requestAudioFocus { onLostAudioFocus() }
+        startRecording()
+    }
+
+    fun onBtPermissionResult() = runAction {
+        if (!wasRestored && !sessionStarted) {
+            sessionStarted = true
+            startSession()
+        }
+        val connected = voiceRecorderAudioManager.checkIsBluetoothDeviceConnected()
+        updateViewState {
+            copy(isBluetoothDeviceConnected = connected)
+        }
+        if (!wasRestored && connected && !preferenceService.getVoiceRecorderBluetoothDisabled()) {
+            voiceRecorderAudioManager.startBluetoothScoConnection()
+        }
+    }
+
+    fun onScoStateChanged(scoAudioState: Int) = runAction {
+        val voiceRecorderBluetoothDisableSetting: Boolean? = when (scoAudioState) {
+            AudioManager.SCO_AUDIO_STATE_CONNECTED -> false
+            AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> true
+            AudioManager.SCO_AUDIO_STATE_ERROR -> false
+            else -> null
+        }
+        voiceRecorderBluetoothDisableSetting?.let { setting ->
+            preferenceService.setVoiceRecorderBluetoothDisabled(setting)
+        }
+        updateViewState {
+            copy(
+                scoAudioState = scoAudioState,
+                isBluetoothDeviceConnected = voiceRecorderAudioManager.checkIsBluetoothDeviceConnected(),
+            )
+        }
+        when (scoAudioState) {
+            AudioManager.SCO_AUDIO_STATE_CONNECTED -> "connected"
+            AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> "disconnected"
+            AudioManager.SCO_AUDIO_STATE_CONNECTING -> "connecting"
+            AudioManager.SCO_AUDIO_STATE_ERROR -> "error"
+            else -> null
+        }?.let { state ->
+            logger.info("SCO audio state: {}", state)
+        }
+    }
+
+    private suspend fun startPlayback() {
+        val currentMediaFinishedRecordingState = currentViewState.mediaState
+        if (currentMediaFinishedRecordingState !is MediaState.FinishedRecording) {
+            return
+        }
+        val mediaPlayer = MediaPlayerStateWrapper().apply {
+            if (currentViewState.scoAudioState == AudioManager.SCO_AUDIO_STATE_CONNECTED) {
+                setAudioStreamType(AudioManager.STREAM_VOICE_CALL)
+            } else {
+                setAudioStreamType(AudioManager.STREAM_MUSIC)
+            }
+        }
+        logger.info("Initializing media player")
+        try {
+            mediaPlayer.apply {
+                setDataSource(appContext, currentMediaFinishedRecordingState.file.toUri())
+                setOnPreparedListener { player: MediaPlayer ->
+                    mediaPlayer.start()
+                    logger.info("Started media player {}", player)
+                    runAction {
+                        updateViewState {
+                            copy(
+                                mediaState = MediaState.Playback(
+                                    file = currentMediaFinishedRecordingState.file,
+                                    isPlaying = true,
+                                    duration = player.duration.coerceAtLeast(0).milliseconds,
+                                    currentPosition = Duration.ZERO,
+                                ),
+                            )
+                        }
+                    }
+                    startOrResumePlaybackPositionTicker()
+                }
+                setOnCompletionListener {
+                    runAction {
+                        updateViewState {
+                            if (mediaState is MediaState.Playback) {
+                                copy(
+                                    mediaState = mediaState.copy(
+                                        isPlaying = false,
+                                        currentPosition = duration,
+                                    ),
+                                )
+                            } else {
+                                this
+                            }
+                        }
+                    }
+                    stopPlaybackPositionTicker()
+                }
+                prepare()
+            }
+            this@VoiceRecorderViewModel.mediaPlayer = mediaPlayer
+        } catch (e: Exception) {
+            emitEvent(VoiceRecorderViewModelEvent.FailedToPlayRecording)
+            logger.error("Failed to play recording", e)
+            releaseMediaPlayer()
+        }
+    }
+
+    private suspend fun startRecording() {
         val currentMediaRecordState = currentViewState.mediaState
         if (currentMediaRecordState !is MediaState.Record || currentMediaRecordState.isRecording) {
-            return@runAction
+            return
         }
         logger.info("Start recording")
         val audioRecorder = AudioRecorder().apply {
             setOnStopListener(onStopRecordingListener)
         }
         try {
-            mediaRecorder = audioRecorder.prepare(appContext, currentMediaRecordState.file)
-                .also { mediaRecorder ->
-                    mediaRecorder.start()
-                    logger.info("Started recording with {}", mediaRecorder)
-                }
+            mediaRecorder = audioRecorder.prepare(appContext, currentMediaRecordState.file).also { mediaRecorder ->
+                mediaRecorder.start()
+                logger.info("Started recording with {}", mediaRecorder)
+            }
         } catch (e: Exception) {
             emitEvent(VoiceRecorderViewModelEvent.FailedToOpenAudioRecorder)
             logger.error("AudioRecorder exception occurred", e)
@@ -123,7 +239,7 @@ class VoiceRecorderViewModel(
                 mediaRecorder?.release()
                 mediaRecorder = null
             }
-            return@runAction
+            return
         }
         updateViewState {
             copy(
@@ -135,6 +251,34 @@ class VoiceRecorderViewModel(
             )
         }
         startOrResumeRecordingTimer()
+    }
+
+    private fun stopPlaybackPositionTicker() {
+        playbackPositionJob?.cancel()
+        playbackPositionJob = null
+    }
+
+    private fun startOrResumePlaybackPositionTicker() {
+        if (playbackPositionJob?.isActive == true) {
+            return
+        }
+        playbackPositionJob = viewModelScope.launch {
+            val mediaPlayer = mediaPlayer
+            while (isActive && mediaPlayer?.isPlaying == true) {
+                updateViewState {
+                    if (mediaState is MediaState.Playback) {
+                        copy(
+                            mediaState = mediaState.copy(
+                                currentPosition = mediaPlayer.currentPosition.milliseconds,
+                            ),
+                        )
+                    } else {
+                        this
+                    }
+                }
+                delay(playbackPositionTick)
+            }
+        }
     }
 
     private fun startOrResumeRecordingTimer() {
@@ -167,61 +311,6 @@ class VoiceRecorderViewModel(
                     break
                 }
             }
-        }
-    }
-
-    fun onClickPause() = runAction {
-        pauseRecording()
-    }
-
-    private suspend fun pauseRecording() {
-        val currentMediaRecordState = currentViewState.mediaState
-        if (currentMediaRecordState !is MediaState.Record || !currentMediaRecordState.isRecording) {
-            return
-        }
-        logger.info("Pause recording")
-        try {
-            mediaRecorder?.pause()
-        } catch (e: Exception) {
-            logger.error("Exception while pausing recording", e)
-        }
-        updateViewState {
-            copy(
-                mediaState = currentMediaRecordState.copy(
-                    isRecording = false,
-                ),
-            )
-        }
-    }
-
-    fun onClickResumeRecording() = runAction {
-        val currentMediaRecordState = currentViewState.mediaState
-        if (currentMediaRecordState !is MediaState.Record || currentMediaRecordState.isRecording) {
-            return@runAction
-        }
-        logger.info("Resume recording")
-        try {
-            mediaRecorder?.resume()
-        } catch (e: Exception) {
-            logger.error("Exception while resuming recording", e)
-        }
-        updateViewState {
-            copy(
-                mediaState = currentMediaRecordState.copy(
-                    isRecording = true,
-                ),
-            )
-        }
-        startOrResumeRecordingTimer()
-    }
-
-    fun onClickStopRecording() = runAction {
-        stopRecording()
-        when (currentViewState.mediaState) {
-            is MediaState.FinishedRecording,
-            is MediaState.Playback,
-            -> Unit
-            is MediaState.Record -> emitEvent(VoiceRecorderViewModelEvent.RecorderError)
         }
     }
 
@@ -266,97 +355,24 @@ class VoiceRecorderViewModel(
         }
     }
 
-    private suspend fun moveRecordingFile(recordingFile: File): File = withContext(dispatcherProvider.io) {
-        val sendFile = fileService.createTempFile("voice", ".aac")
-        sendFile.deleteOrThrow()
-        recordingFile.renameOrThrow(sendFile)
-        sendFile
-    }
-
-    private suspend fun getDurationFromFile(file: File): Duration = withContext(dispatcherProvider.io) {
-        logger.info("Attempting to retrieve duration from file {}", file)
-        if (!file.exists()) {
-            logger.error("File was not found")
-            return@withContext Duration.ZERO
+    private suspend fun pauseRecording() {
+        val currentMediaRecordState = currentViewState.mediaState
+        if (currentMediaRecordState !is MediaState.Record || !currentMediaRecordState.isRecording) {
+            return
         }
-        val durationCheckMediaPlayer: MediaPlayer = try {
-            MediaPlayer.create(appContext, file.toUri())
-                ?: run {
-                    logger.warn("Unable to create a media player for checking size")
-                    return@withContext Duration.ZERO
-                }
-        } catch (e: IllegalStateException) {
-            logger.error("Failed to create media player to check duration", e)
-            return@withContext Duration.ZERO
-        }
-
-        val duration = durationCheckMediaPlayer.duration.coerceAtLeast(0).milliseconds
-        durationCheckMediaPlayer.release()
-        logger.info("Duration is {}", duration)
-        duration
-    }
-
-    fun onClickStartPlayback() = runAction {
-        val currentMediaFinishedRecordingState = currentViewState.mediaState
-        if (currentMediaFinishedRecordingState !is MediaState.FinishedRecording) {
-            return@runAction
-        }
-        val mediaPlayer = MediaPlayerStateWrapper().apply {
-            if (currentViewState.scoAudioState == AudioManager.SCO_AUDIO_STATE_CONNECTED) {
-                setAudioStreamType(AudioManager.STREAM_VOICE_CALL)
-            } else {
-                setAudioStreamType(AudioManager.STREAM_MUSIC)
-            }
-        }
-        logger.info("Initializing media player")
+        logger.info("Pause recording")
         try {
-            mediaPlayer.apply {
-                setDataSource(appContext, currentMediaFinishedRecordingState.file.toUri())
-                setOnPreparedListener { player: MediaPlayer ->
-                    mediaPlayer.start()
-                    logger.info("Started media player {}", player)
-                    runAction {
-                        updateViewState {
-                            copy(
-                                mediaState = MediaState.Playback(
-                                    file = currentMediaFinishedRecordingState.file,
-                                    isPlaying = true,
-                                    duration = player.duration.coerceAtLeast(0).milliseconds,
-                                ),
-                            )
-                        }
-                    }
-                }
-                setOnCompletionListener { player: MediaPlayer ->
-                    runAction {
-                        updateViewState {
-                            if (mediaState is MediaState.Playback) {
-                                copy(
-                                    mediaState = mediaState.copy(
-                                        isPlaying = false,
-                                    ),
-                                )
-                            } else {
-                                this
-                            }
-                        }
-                    }
-                    runAction {
-                        emitEvent(VoiceRecorderViewModelEvent.PlaybackFinished(player.duration))
-                    }
-                }
-                prepare()
-            }
-            this@VoiceRecorderViewModel.mediaPlayer = mediaPlayer
+            mediaRecorder?.pause()
         } catch (e: Exception) {
-            emitEvent(VoiceRecorderViewModelEvent.FailedToPlayRecording)
-            logger.error("Failed to play recording", e)
-            releaseMediaPlayer()
+            logger.error("Exception while pausing recording", e)
         }
-    }
-
-    fun onClickPausePlayback() = runAction {
-        pausePlayback()
+        updateViewState {
+            copy(
+                mediaState = currentMediaRecordState.copy(
+                    isRecording = false,
+                ),
+            )
+        }
     }
 
     private suspend fun pausePlayback() {
@@ -376,29 +392,138 @@ class VoiceRecorderViewModel(
                 mediaState = currentMediaPlaybackState.copy(isPlaying = false),
             )
         }
+        stopPlaybackPositionTicker()
     }
 
-    fun onSeekPlaybackTo(duration: Duration) = runAction {
+    private suspend fun moveRecordingFile(recordingFile: File): File = withContext(dispatcherProvider.io) {
+        val sendFile = fileService.createTempFile("voice", ".aac")
+        sendFile.deleteOrThrow()
+        recordingFile.renameOrThrow(sendFile)
+        sendFile
+    }
+
+    private suspend fun getDurationFromFile(file: File): Duration = withContext(dispatcherProvider.io) {
+        logger.info("Attempting to retrieve duration from file {}", file)
+        if (!file.exists()) {
+            logger.error("File was not found")
+            return@withContext Duration.ZERO
+        }
+        val durationCheckMediaPlayer: MediaPlayer = try {
+            MediaPlayer.create(appContext, file.toUri()) ?: run {
+                logger.warn("Unable to create a media player for checking size")
+                return@withContext Duration.ZERO
+            }
+        } catch (e: IllegalStateException) {
+            logger.error("Failed to create media player to check duration", e)
+            return@withContext Duration.ZERO
+        }
+
+        val duration = durationCheckMediaPlayer.duration.coerceAtLeast(0).milliseconds
+        durationCheckMediaPlayer.release()
+        logger.info("Duration is {}", duration)
+        duration
+    }
+
+    fun seekPlaybackTo(position: Float) = runAction {
         val currentMediaPlaybackState = currentViewState.mediaState
         val mediaPlayer = this@VoiceRecorderViewModel.mediaPlayer
         if (currentMediaPlaybackState !is MediaState.Playback || mediaPlayer == null) {
             return@runAction
         }
-        logger.info("Seek media player {} to {}", mediaPlayer, duration)
-        if (duration > currentMediaPlaybackState.duration) {
-            logger.warn("Cant seek media player to a frame exceeding its total duration")
-            return@runAction
+        val newPosition = (currentMediaPlaybackState.duration * position.toDouble())
+            .coerceIn(Duration.ZERO, currentMediaPlaybackState.duration)
+        logger.info("Seek media player {} to {}", mediaPlayer, newPosition)
+        updateViewState {
+            copy(
+                mediaState = currentMediaPlaybackState.copy(currentPosition = newPosition),
+            )
         }
-        mediaPlayer.seekTo(
-            duration.inWholeMilliseconds.toInt(),
-        )
+        mediaPlayer.seekTo(newPosition.inWholeMilliseconds.toInt())
+        resumePlayback()
     }
 
-    fun onClickResumePlayback() = runAction {
+    fun onPause() = runAction {
+        when (currentViewState.mediaState) {
+            is MediaState.Record -> pauseRecording()
+            is MediaState.Playback -> pausePlayback()
+            else -> Unit
+        }
+    }
+
+    fun onResume() = runAction {
+        when (currentViewState.mediaState) {
+            is MediaState.Record -> resumeRecording()
+            is MediaState.Playback -> resumePlayback()
+            else -> Unit
+        }
+    }
+
+    private suspend fun resumeRecording() {
+        val currentMediaRecordState = currentViewState.mediaState
+        if (currentMediaRecordState !is MediaState.Record || currentMediaRecordState.isRecording) {
+            return
+        }
+        val recorder = mediaRecorder
+        if (recorder == null) {
+            startRecording()
+            return
+        }
+
+        logger.info("Resume recording")
+        try {
+            recorder.resume()
+        } catch (e: Exception) {
+            logger.error("Exception while resuming recording", e)
+            emitEvent(VoiceRecorderViewModelEvent.RecorderError)
+            return
+        }
+        updateViewState {
+            copy(
+                mediaState = currentMediaRecordState.copy(
+                    isRecording = true,
+                ),
+            )
+        }
+        startOrResumeRecordingTimer()
+    }
+
+    fun onClickStopRecording() = runAction {
+        stopRecording()
+        disableBluetooth()
+        when (currentViewState.mediaState) {
+            is MediaState.FinishedRecording,
+            is MediaState.Playback,
+            -> Unit
+
+            is MediaState.Record -> emitEvent(VoiceRecorderViewModelEvent.RecorderError)
+        }
+    }
+
+    fun onClickBluetoothToggle() = runAction {
+        if (voiceRecorderAudioManager.isBluetoothScoOn()) {
+            voiceRecorderAudioManager.stopBluetoothScoConnection()
+        } else {
+            voiceRecorderAudioManager.startBluetoothScoConnection()
+        }
+    }
+
+    fun onClickPausePlayback() = runAction {
+        pausePlayback()
+    }
+
+    fun onTogglePlayPause() = runAction {
+        when (val mediaState = currentViewState.mediaState) {
+            is MediaState.Record -> if (mediaState.isRecording) pauseRecording() else resumeRecording()
+            is MediaState.FinishedRecording -> startPlayback()
+            is MediaState.Playback -> if (mediaState.isPlaying) pausePlayback() else resumePlayback()
+        }
+    }
+
+    private suspend fun resumePlayback() {
         val currentMediaPlaybackState = currentViewState.mediaState
         val mediaPlayer = this@VoiceRecorderViewModel.mediaPlayer
         if (currentMediaPlaybackState !is MediaState.Playback || currentMediaPlaybackState.isPlaying || mediaPlayer == null) {
-            return@runAction
+            return
         }
         logger.info("Resume media player {}", mediaPlayer)
         try {
@@ -411,14 +536,7 @@ class VoiceRecorderViewModel(
                 mediaState = currentMediaPlaybackState.copy(isPlaying = true),
             )
         }
-    }
-
-    fun onPause() = runAction {
-        when (currentViewState.mediaState) {
-            is MediaState.Record -> pauseRecording()
-            is MediaState.Playback -> pausePlayback()
-            else -> Unit
-        }
+        startOrResumePlaybackPositionTicker()
     }
 
     fun onClickSend() = runAction {
@@ -441,6 +559,7 @@ class VoiceRecorderViewModel(
             is MediaState.FinishedRecording,
             is MediaState.Playback,
             -> Unit
+
             is MediaState.Record -> {
                 emitEvent(VoiceRecorderViewModelEvent.RecorderError)
                 return@runAction
@@ -485,6 +604,7 @@ class VoiceRecorderViewModel(
                     emitEvent(VoiceRecorderViewModelEvent.Discarded)
                 }
             }
+
             is MediaState.FinishedRecording -> {
                 if (currentMediaState.duration >= discardConfirmationThresholdDuration && !force) {
                     emitEvent(VoiceRecorderViewModelEvent.ConfirmationRequiredToDiscard)
@@ -493,10 +613,15 @@ class VoiceRecorderViewModel(
                     emitEvent(VoiceRecorderViewModelEvent.Discarded)
                 }
             }
+
             is MediaState.Playback -> {
                 releaseMediaPlayer()
-                deleteRecordingFile()
-                emitEvent(VoiceRecorderViewModelEvent.Discarded)
+                if (currentMediaState.duration >= discardConfirmationThresholdDuration && !force) {
+                    emitEvent(VoiceRecorderViewModelEvent.ConfirmationRequiredToDiscard)
+                } else {
+                    deleteRecordingFile()
+                    emitEvent(VoiceRecorderViewModelEvent.Discarded)
+                }
             }
         }
     }
@@ -543,6 +668,7 @@ class VoiceRecorderViewModel(
      *  Safe to call for an already released and cleared local media player
      */
     private fun releaseMediaPlayer() {
+        stopPlaybackPositionTicker()
         mediaPlayer?.let { player ->
             runCatching {
                 logger.info("Releasing media player {}", player)
@@ -554,39 +680,26 @@ class VoiceRecorderViewModel(
         }
     }
 
-    fun onScoStateChanged(scoAudioState: Int) = runAction {
-        val voiceRecorderBluetoothDisableSetting: Boolean? = when (scoAudioState) {
-            AudioManager.SCO_AUDIO_STATE_CONNECTED -> false
-            AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> true
-            AudioManager.SCO_AUDIO_STATE_ERROR -> false
-            else -> null
-        }
-        voiceRecorderBluetoothDisableSetting?.let { setting ->
-            preferenceService.setVoiceRecorderBluetoothDisabled(setting)
-        }
-        updateViewState {
-            copy(
-                scoAudioState = scoAudioState,
-            )
-        }
-        logger.info(
-            "SCO audio state: {}",
-            when (scoAudioState) {
-                AudioManager.SCO_AUDIO_STATE_CONNECTED -> "connected"
-                AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> "disconnected"
-                AudioManager.SCO_AUDIO_STATE_CONNECTING -> "connecting"
-                AudioManager.SCO_AUDIO_STATE_ERROR -> "error"
-                else -> ""
-            },
-        )
+    private fun onBluetoothStateChanged(isEnabled: Boolean) = runAction {
+        logger.info("onBluetoothStateChanged: {}", isEnabled)
+        updateViewState { copy(isBluetoothDeviceConnected = isEnabled) }
+    }
+
+    private fun disableBluetooth() {
+        voiceRecorderAudioManager.stopBluetoothScoConnection()
+        voiceRecorderAudioManager.stopObservingBluetoothState()
+        voiceRecorderAudioManager.stopObservingScoState()
     }
 
     override fun onCleared() {
         releaseMediaRecorder()
         releaseMediaPlayer()
+        voiceRecorderAudioManager.abandonAudioFocus()
+        disableBluetooth()
     }
 
     companion object {
         private val discardConfirmationThresholdDuration = 10.seconds
+        private val playbackPositionTick = 50.milliseconds
     }
 }

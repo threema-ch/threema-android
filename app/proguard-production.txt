@@ -11,3 +11,8 @@
     public *** trace(...);
     public *** debug(...);
 }
+
+# We are in the process of enabling full R8 optimizations, but in the first stage,
+# we only enable it for internal testing.
+-dontoptimize
+-dontobfuscate

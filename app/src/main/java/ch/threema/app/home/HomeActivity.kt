@@ -51,13 +51,14 @@ import ch.threema.app.activities.DistributionListAddActivity
 import ch.threema.app.activities.DownloadApkActivity
 import ch.threema.app.activities.EnterSerialActivity
 import ch.threema.app.activities.GroupAddActivity
-import ch.threema.app.activities.ThreemaAppCompatActivity
+import ch.threema.app.activities.SerialLicenseCheckExempt
+import ch.threema.app.activities.ThreemaActivity
 import ch.threema.app.activities.WhatsNewActivity
 import ch.threema.app.activities.WorkIntroActivity
 import ch.threema.app.activities.directory.DirectoryActivity
 import ch.threema.app.activities.starred.StarredMessagesActivity
 import ch.threema.app.activities.wizard.WizardBaseActivity
-import ch.threema.app.activities.wizard.WizardStartActivity
+import ch.threema.app.activities.wizard.WizardIntroActivity
 import ch.threema.app.applogo.AppLogoProvider
 import ch.threema.app.archive.ArchiveActivity
 import ch.threema.app.conversations.ConversationsFragment
@@ -94,12 +95,10 @@ import ch.threema.app.problemsolving.GetProblemsUseCase
 import ch.threema.app.problemsolving.ProblemSolverActivity
 import ch.threema.app.push.PushService
 import ch.threema.app.servermessage.ServerMessageActivity
-import ch.threema.app.services.ActivityService
 import ch.threema.app.services.ContactService
 import ch.threema.app.services.ConversationService
 import ch.threema.app.services.DeviceService
 import ch.threema.app.services.LockAppService
-import ch.threema.app.services.NotificationPreferenceService
 import ch.threema.app.services.PassphraseService
 import ch.threema.app.services.ThreemaPushService
 import ch.threema.app.services.UserService
@@ -159,12 +158,11 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
 
 private val logger = getThreemaLogger("HomeActivity")
 
-class HomeActivity : ThreemaAppCompatActivity(), SMSVerificationDialogCallback, DialogClickListener {
+class HomeActivity : ThreemaActivity(), SMSVerificationDialogCallback, DialogClickListener, SerialLicenseCheckExempt {
     init {
         logScreenVisibility(logger)
     }
 
-    private val activityService: ActivityService by inject()
     private val contactService: ContactService by inject()
     private val conversationService: ConversationService by inject()
     private val errorReportingHelper: ErrorReportingHelper by inject()
@@ -176,7 +174,6 @@ class HomeActivity : ThreemaAppCompatActivity(), SMSVerificationDialogCallback, 
     private val lockAppService: LockAppService by inject()
     private val masterKeyManager: MasterKeyManager by inject()
     private val passphraseServiceStarter: PassphraseService.Starter by inject()
-    private val notificationPreferenceService: NotificationPreferenceService by inject()
     private val notificationService: NotificationService by inject()
     private val preferenceService: PreferenceService by inject()
     private val serverConnection: ServerConnection by inject()
@@ -299,10 +296,10 @@ class HomeActivity : ThreemaAppCompatActivity(), SMSVerificationDialogCallback, 
     @ExperimentalBadgeUtils
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (finishAndRestartLaterIfNotReady()) {
+        if (isFinishing) {
             return
         }
-        if (finishAndStartSpecialModeScreenIfNeeded()) {
+        if (finishAndRestartLaterIfNotReady()) {
             return
         }
 
@@ -674,14 +671,14 @@ class HomeActivity : ThreemaAppCompatActivity(), SMSVerificationDialogCallback, 
         val isAppStart = savedInstanceState == null
 
         // start wizard if necessary
-        val wizardIsRunning = notificationPreferenceService.getWizardRunning()
+        val wizardIsRunning = preferenceService.isOnboardingWizardRunning()
         if (wizardIsRunning || !userService.hasIdentity()) {
             if (userService.hasIdentity()) {
                 logger.info("User identity exists. Wizard is running: {}", wizardIsRunning)
                 startActivity(WizardBaseActivity.createIntent(this))
             } else {
                 logger.info("No user identity exists. Wizard is running: {}", wizardIsRunning)
-                startActivity(WizardStartActivity.createIntent(this))
+                startActivity(WizardIntroActivity.createIntent(this))
             }
             finish()
             return
@@ -721,7 +718,6 @@ class HomeActivity : ThreemaAppCompatActivity(), SMSVerificationDialogCallback, 
         initAppLogo()
         actionBar?.setDisplayShowTitleEnabled(false)
         actionBar?.setDisplayUseLogoEnabled(false)
-        ConfigUtils.applyScreenshotPolicy(this, synchronizedSettingsService, lockAppService)
         initConnectionIndicator()
         invalidateOptionsMenu()
         if (isAppStart) {
@@ -1263,11 +1259,7 @@ class HomeActivity : ThreemaAppCompatActivity(), SMSVerificationDialogCallback, 
     }
 
     public override fun onResume() {
-        if (!isWhatsNewShown) {
-            activityService.resume(this)
-        } else {
-            isWhatsNewShown = false
-        }
+        isWhatsNewShown = false
 
         passphraseServiceStarter.startIfNeeded()
 
@@ -1276,15 +1268,6 @@ class HomeActivity : ThreemaAppCompatActivity(), SMSVerificationDialogCallback, 
 
         showMainContent()
         updateWarningButton()
-    }
-
-    override fun onPause() {
-        super.onPause()
-        activityService.pause(this)
-    }
-
-    override fun onUserInteraction() {
-        activityService.userInteract(this)
     }
 
     private fun initAppLogo() {
@@ -1342,8 +1325,6 @@ class HomeActivity : ThreemaAppCompatActivity(), SMSVerificationDialogCallback, 
     }
 
     override fun onDestroy() {
-        activityService.destroy(this)
-
         identityPopup?.dismiss()
         identityPopup = null
 

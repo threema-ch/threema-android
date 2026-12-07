@@ -520,6 +520,12 @@ http://www.7-zip.org nebo https://itunes.apple.com/us/app/the-unarchiver/id42542
     <string name="prefs_title_remove_wallpapers">Odstranit všechny tapety</string>
     <string name="really_remove_wallpapers">Skutečně si přejete odstranit všechny tapety?</string>
     <string name="wallpapers_removed">Tapety byly odstraněny</string>
+    <string name="prefs_sum_remove_duplicate_contact_names">Opravuje problém s nesprávně vícekrát přiřazenými jmény</string>
+    <string name="prefs_title_remove_duplicate_contact_names">Promazání kontaktů</string>
+    <!-- Confirmation dialog text shown before removing duplicate contact names. %1$s is a placeholder for the contact name that will be removed, %2$d is a placeholder for the number of contacts that share that name. -->
+    <string name="remove_duplicate_contact_names_warning">Jméno „%1$s“ bude odstraněno z %2$d kontaktů. Kontakty budou uchovány a namísto jména bude zobrazena jejich přezdívka nebo Threema ID. Toto může pomoct vyřešit problémy způsobené poškozenými daty kontaktů. Přejete si pokračovat?</string>
+    <string name="duplicate_contact_names_removed">Duplicitní jména kontaktů byla odstraněna</string>
+    <string name="no_duplicate_contact_names_found">Nebyly nalezeny žádné kontakty se stejným jménem</string>
     <string name="invalid_backup">Neplatná data zálohy. Nelze je obnovit.</string>
     <string name="invalid_zip_restore_failed">Obnova selhala. Neplatný soubor se zálohou: %1$s</string>
     <string name="revocation_explain">Heslo, které zde zadáte, vám umožňuje zrušit vaše ID na webu
@@ -632,6 +638,8 @@ možné je obnovit.</string>
     <string name="confirm_your_pin">Potvrďte PIN</string>
     <string name="too_many_incorrect_attempts">Příliš mnoho chybných pokusů. Zkuste znovu za %s sekund.</string>
     <string name="no_lockscreen_set">Není nastaven žádný systémový zámek obrazovky.</string>
+    <!-- Error message shown in toast when the user tries to access a screen that requires biometric authentication, but no biometrics are available -->
+    <string name="error_biometrics_unavailable">Není dostupný žádný biometrický systém pro uzamčení obrazovky.</string>
     <string name="on">zap.</string>
     <string name="off">vyp.</string>
     <string name="new_wizard_select_country">Vyberte vaši zemi</string>
@@ -1387,7 +1395,7 @@ přátelům vás automaticky najít, pokud vás mají v adresáři svého telef
     <string name="spam_report_dialog_block_checkbox">Taktéž tento kontakt zablokovat a odstranit konverzaci</string>
     <string name="spam_report_dialog_title">Nahlásit %s</string>
     <string name="spam_successfully_reported">ID bylo nahlášeno jako rozesílatel spamu.</string>
-    <string name="spam_error_reporting">Během nahlašování spamu došlo k chybě: %s</string>
+    <string name="spam_error_reporting">Během nahlašování spamu došlo k chybě</string>
     <string name="spam_report_short">Nahlásit</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="wizard_incompatible_contact_sync_params">Jsou nastaveny nekompatibilní MDM parametry. ${app_name_short} MDM parametr th_contact_sync nemůže být nastaven na „true“, jestliže je nastaveno uživatelské omezení DISALLOW_MODIFY_ACCOUNTS. Kontaktujte prosím správce vašeho zařízení.</string>
@@ -1416,7 +1424,6 @@ přátelům vás automaticky najít, pokud vás mají v adresáři svého telef
     <string name="prefs_summary_hibernation_api_32">Aby se zabránilo tomu, že aplikace ${app_name} bude pozastavena systémem po delší neaktivitě, zakažte prosím systémové nastavení „Odstranit oprávnění a uvolnit místo“.</string>
     <!-- ${app_name} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="prefs_summary_hibernation_api">Aby se zabránilo tomu, že je aplikace ${app_name} pozastavena systémem po delší neaktivitě, zakažte prosím systémové nastavení „Pozastavit aktivitu při nepoužívání“.</string>
-    <string name="unable_to_fetch_configuration">Nelze načíst data z konfiguračního serveru. Zkuste to prosím znovu později.</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="rogue_device_warning"><![CDATA[Bylo zjištěno připojení z jiného zařízení s totožným ${app_name_short} ID. Použili jste v nedávné době své ${app_name_short} ID na jiném zařízení? <br><br> Pokud ano, tuto zprávu můžete ignorovat. <br><br> V opačném případě mohlo dojít k narušení bezpečnosti vašeho soukromého klíče. Zachovejte se dle <a href="https://threema.com/faq/another_connection">našich pokynů</a>, abyste ochránili své zařízení a data, a následně si vytvořte nové ID.]]></string>
     <string name="fetch2_failure">Synchronizace se zajišťovacím serverem selhala.</string>
@@ -1559,6 +1566,10 @@ přátelům vás automaticky najít, pokud vás mají v adresáři svého telef
     <string name="problemsolver_title_android_version_deprecated">Tato verze Androidu brzy přijde o podporu</string>
     <!-- Details of warning message that informs the user that the version of Android they are using will soon no longer be supported. ${app_name} is a placeholder that should be kept as-is and not translated. -->
     <string name="problemsolver_explain_android_version_deprecated">Používáte zařízení s Androidem, které již nedostává aktualizace softwaru. Z bezpečnostních důvodů tato verze Androidu brzy přestane být aplikací ${app_name} podporována.</string>
+    <!-- Title of warning message that informs the user that their app is no longer supported. -->
+    <string name="problemsolver_title_android_version_retired">Tato aplikace již není aktualizována</string>
+    <!-- Details of warning message that informs the user that their app is no longer supported. ${company_name}, ${app_name} and ${app_name_short} are placeholders that need to be kept as-is and not translated. -->
+    <string name="problemsolver_explain_android_version_retired">Používáte zastaralou verzi Androidu, která již není z bezpečnostních důvodů společností ${company_name} podporována. To znamená, že vaše aplikace ${app_name} již nebude dostávat aktualizace. Chcete-li pokračovat v používání aplikace ${app_name_short} se všemi jejími nejnovějšími funkcemi, upgradujte prosím na aktuální verzi operačního systému.</string>
     <string name="problemsolver_to_settings">Do nastavení</string>
     <!-- Label on button to dismiss/hide a warning -->
     <string name="problemsolver_dismiss">Zavřít</string>

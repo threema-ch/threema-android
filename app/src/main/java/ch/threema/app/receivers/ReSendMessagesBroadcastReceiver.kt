@@ -11,7 +11,6 @@ import ch.threema.android.goAsync
 import ch.threema.android.showToast
 import ch.threema.app.GlobalAppState
 import ch.threema.app.R
-import ch.threema.app.di.awaitAppFullyReadyWithTimeout
 import ch.threema.app.messagereceiver.MessageReceiver
 import ch.threema.app.notifications.NotificationIDs
 import ch.threema.app.services.ContactService
@@ -21,6 +20,7 @@ import ch.threema.app.services.LifetimeService
 import ch.threema.app.services.MessageService
 import ch.threema.app.services.notification.NotificationService
 import ch.threema.app.services.withConnection
+import ch.threema.app.startup.awaitAppReadyWithTimeout
 import ch.threema.app.utils.IntentDataUtil
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.domain.models.MessageId
@@ -52,7 +52,7 @@ class ReSendMessagesBroadcastReceiver : BroadcastReceiver(), KoinComponent {
         }
 
         // We can't wait for long, as the broadcast receiver needs to complete within a few seconds
-        awaitAppFullyReadyWithTimeout(timeout = 5.seconds)
+        awaitAppReadyWithTimeout(timeout = 5.seconds)
             ?: run {
                 logger.error("App did not become ready in time for message resending")
                 return@goAsync
@@ -103,13 +103,13 @@ class ReSendMessagesBroadcastReceiver : BroadcastReceiver(), KoinComponent {
     private fun getMessageReceiverFromMessageModel(messageModel: MessageModel?): MessageReceiver<out MessageModel>? =
         when (messageModel) {
             is ContactMessageModel -> {
-                contactService.createReceiver(contactService.getByIdentity(messageModel.identity))
+                messageModel.identity?.let(contactService::createReceiver)
             }
             is GroupMessageModel -> {
-                groupService.createReceiver(groupService.getById(messageModel.groupId)!!)
+                groupService.getById(messageModel.groupId)?.let(groupService::createReceiver)
             }
             is DistributionListMessageModel -> {
-                distributionListService.createReceiver(distributionListService.getById(messageModel.distributionListId)!!)
+                distributionListService.getById(messageModel.distributionListId)?.let(distributionListService::createReceiver)
             }
             null -> null
         }

@@ -10,7 +10,6 @@ import org.slf4j.Logger;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -33,7 +32,9 @@ import ch.threema.data.datatypes.ContactNameFormat;
 import ch.threema.data.datatypes.ConversationCategory;
 import ch.threema.data.datatypes.ConversationVisibility;
 import ch.threema.data.datatypes.DistributionListConversationId;
-import ch.threema.storage.DatabaseService;
+import ch.threema.storage.factories.DistributionListMemberModelFactory;
+import ch.threema.storage.factories.DistributionListMessageModelFactory;
+import ch.threema.storage.factories.DistributionListModelFactory;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.DistributionListMemberModel;
 import ch.threema.storage.models.DistributionListModel;
@@ -44,24 +45,37 @@ public class DistributionListServiceImpl implements DistributionListService {
 
     private final Context context;
     private final AvatarCacheService avatarCacheService;
-    private final DatabaseService databaseService;
+    @NonNull
+    private final DistributionListMessageModelFactory distributionListMessageModelFactory;
+    @NonNull
+    private final DistributionListModelFactory distributionListModelFactory;
+    @NonNull
+    private final DistributionListMemberModelFactory distributionListMemberModelFactory;
+    @NonNull
     private final ContactService contactService;
-    private final @NonNull ConversationTagService conversationTagService;
-    private final @NonNull PreferenceService preferenceService;
-    private final @NonNull GlobalEventBuses globalEventBuses;
+    @NonNull
+    private final ConversationTagService conversationTagService;
+    @NonNull
+    private final PreferenceService preferenceService;
+    @NonNull
+    private final GlobalEventBuses globalEventBuses;
 
     public DistributionListServiceImpl(
-        Context context,
-        AvatarCacheService avatarCacheService,
-        DatabaseService databaseService,
-        ContactService contactService,
+        @NonNull Context context,
+        @NonNull AvatarCacheService avatarCacheService,
+        @NonNull DistributionListMessageModelFactory distributionListMessageModelFactory,
+        @NonNull DistributionListModelFactory distributionListModelFactory,
+        @NonNull DistributionListMemberModelFactory distributionListMemberModelFactory,
+        @NonNull ContactService contactService,
         @NonNull ConversationTagService conversationTagService,
         @NonNull PreferenceService preferenceService,
         @NonNull GlobalEventBuses globalEventBuses
     ) {
         this.context = context;
         this.avatarCacheService = avatarCacheService;
-        this.databaseService = databaseService;
+        this.distributionListMessageModelFactory = distributionListMessageModelFactory;
+        this.distributionListModelFactory = distributionListModelFactory;
+        this.distributionListMemberModelFactory = distributionListMemberModelFactory;
         this.contactService = contactService;
         this.conversationTagService = conversationTagService;
         this.preferenceService = preferenceService;
@@ -71,22 +85,22 @@ public class DistributionListServiceImpl implements DistributionListService {
     @Override
     @Nullable
     public DistributionListModel getById(long id) {
-        return this.databaseService.getDistributionListModelFactory().getById(id);
+        return distributionListModelFactory.getById(id);
     }
 
     @Override
     public boolean existsById(long id) {
-        return this.databaseService.getDistributionListModelFactory().existsById(id);
+        return distributionListModelFactory.existsById(id);
     }
 
     @Override
     public boolean existsAnyById(@NonNull Set<Long> ids) {
-        return this.databaseService.getDistributionListModelFactory().existsAnyById(ids);
+        return distributionListModelFactory.existsAnyById(ids);
     }
 
     @NonNull
     public List<DistributionListModel> getByIds(@NonNull List<Long> ids) {
-        return this.databaseService.getDistributionListModelFactory().getByIds(ids);
+        return distributionListModelFactory.getByIds(ids);
     }
 
     @Override
@@ -94,17 +108,17 @@ public class DistributionListServiceImpl implements DistributionListService {
         if (ids.isEmpty()) {
             return true;
         }
-        return this.databaseService.getDistributionListModelFactory().allExist(ids);
+        return distributionListModelFactory.allExist(ids);
     }
 
     @NonNull
     public List<DistributionListModel> getAllArchived() {
-        return this.databaseService.getDistributionListModelFactory().getAllArchived();
+        return distributionListModelFactory.getAllArchived();
     }
 
     @NonNull
     public Set<Long> getAllNonAdHocIds() {
-        return this.databaseService.getDistributionListModelFactory().getAllNonAdHocIds();
+        return distributionListModelFactory.getAllNonAdHocIds();
     }
 
     @Override
@@ -128,7 +142,7 @@ public class DistributionListServiceImpl implements DistributionListService {
             .setCreatedAt(now)
             .setLastUpdate(now)
             .setAdHocDistributionList(isAdHocDistributionList);
-        this.databaseService.getDistributionListModelFactory().create(
+        distributionListModelFactory.create(
             distributionListModel
         );
 
@@ -154,7 +168,7 @@ public class DistributionListServiceImpl implements DistributionListService {
         if (getById(distributionListModel.getId()) != null) {
             throw new IllegalArgumentException("Cannot persist distribution list model with existing id");
         }
-        databaseService.getDistributionListModelFactory().persist(
+        distributionListModelFactory.persist(
             distributionListModel
         );
         for (String memberIdentity : members) {
@@ -167,7 +181,7 @@ public class DistributionListServiceImpl implements DistributionListService {
         distributionListModel.setName(name);
 
         //create
-        this.databaseService.getDistributionListModelFactory().update(
+        distributionListModelFactory.update(
             distributionListModel
         );
 
@@ -211,7 +225,7 @@ public class DistributionListServiceImpl implements DistributionListService {
 
     @Override
     public void addMemberToDistributionList(DistributionListModel distributionListModel, String identity) {
-        DistributionListMemberModel distributionListMemberModel = this.databaseService.getDistributionListMemberModelFactory().getByDistributionListIdAndIdentity(
+        DistributionListMemberModel distributionListMemberModel = distributionListMemberModelFactory.getByDistributionListIdAndIdentity(
             distributionListModel.getId(),
             identity
         );
@@ -224,11 +238,11 @@ public class DistributionListServiceImpl implements DistributionListService {
             .setActive(true);
 
         if (distributionListMemberModel.getId() > 0) {
-            this.databaseService.getDistributionListMemberModelFactory().update(
+            distributionListMemberModelFactory.update(
                 distributionListMemberModel
             );
         } else {
-            this.databaseService.getDistributionListMemberModelFactory().create(
+            distributionListMemberModelFactory.create(
                 distributionListMemberModel
             );
         }
@@ -265,7 +279,7 @@ public class DistributionListServiceImpl implements DistributionListService {
         conversationTagService.removeAll(distributionListConversationId);
 
         // Delete distribution list fully from database
-        this.databaseService.getDistributionListModelFactory().delete(distributionListModel);
+        distributionListModelFactory.delete(distributionListModel);
 
         // Notify event bus
         globalEventBuses.getDistributionLists().emit(new DistributionListEvent.DistributionListRemoved(distributionListModel));
@@ -274,24 +288,15 @@ public class DistributionListServiceImpl implements DistributionListService {
     }
 
     private boolean removeMembers(DistributionListModel distributionListModel) {
-        //remove all members first
-        this.databaseService.getDistributionListMemberModelFactory().deleteByDistributionListId(
-            distributionListModel.getId());
-
+        distributionListMemberModelFactory.deleteByDistributionListId(distributionListModel.getId());
         return true;
     }
 
     @Override
     public boolean removeAll() {
-        //remove all members first
-        this.databaseService.getDistributionListMemberModelFactory().deleteAll();
-
-        //...  messages
-        this.databaseService.getDistributionListMessageModelFactory().deleteAll();
-
-        //.. remove lists
-        this.databaseService.getDistributionListModelFactory().deleteAll();
-
+        distributionListMemberModelFactory.deleteAll();
+        distributionListMessageModelFactory.deleteAll();
+        distributionListModelFactory.deleteAll();
         return true;
     }
 
@@ -312,7 +317,7 @@ public class DistributionListServiceImpl implements DistributionListService {
 
     @Override
     public List<DistributionListMemberModel> getDistributionListMembers(DistributionListModel distributionListModel) {
-        return this.databaseService.getDistributionListMemberModelFactory().getByDistributionListId(
+        return distributionListMemberModelFactory.getByDistributionListId(
             distributionListModel.getId()
         );
     }
@@ -324,7 +329,7 @@ public class DistributionListServiceImpl implements DistributionListService {
 
     @Override
     public List<DistributionListModel> getAll(DistributionListFilter filter) {
-        return this.databaseService.getDistributionListModelFactory().filter(
+        return distributionListModelFactory.filter(
             filter
         );
     }
@@ -378,7 +383,7 @@ public class DistributionListServiceImpl implements DistributionListService {
     @NonNull
     public DistributionListMessageReceiver createReceiver(@NonNull DistributionListModel distributionListModel) {
         return new DistributionListMessageReceiver(
-            this.databaseService,
+            distributionListMessageModelFactory,
             this.contactService,
             distributionListModel,
             this
@@ -453,7 +458,7 @@ public class DistributionListServiceImpl implements DistributionListService {
     }
 
     private void save(DistributionListModel distributionListModel) {
-        this.databaseService.getDistributionListModelFactory().createOrUpdate(
+        distributionListModelFactory.createOrUpdate(
             distributionListModel
         );
     }

@@ -45,10 +45,13 @@ import ch.threema.app.reset.resetFeatureModule
 import ch.threema.app.restrictions.appRestrictionsFeatureModule
 import ch.threema.app.servermessage.serverMessageFeatureModule
 import ch.threema.app.services.servicesFeatureModule
+import ch.threema.app.setupwizard.setupWizardFeatureModule
 import ch.threema.app.shortcuts.shortcutsFeatureModule
+import ch.threema.app.spamreporting.spamReportingFeatureModule
 import ch.threema.app.startup.startupFeatureModule
 import ch.threema.app.storagemanagement.storageManagementFeatureModule
 import ch.threema.app.support.supportFeatureModule
+import ch.threema.app.tasks.tasksFeatureModule
 import ch.threema.app.threemasafe.threemaSafeFeatureModule
 import ch.threema.app.troubleshooting.troubleShootingFeatureModule
 import ch.threema.app.typingindicator.typingIndicatorFeatureModule
@@ -114,11 +117,14 @@ val featuresModule = module {
         resetFeatureModule,
         serverMessageFeatureModule,
         servicesFeatureModule,
+        setupWizardFeatureModule,
         shortcutsFeatureModule,
+        spamReportingFeatureModule,
         starredFeatureModule,
         startupFeatureModule,
         storageManagementFeatureModule,
         supportFeatureModule,
+        tasksFeatureModule,
         threemaSafeFeatureModule,
         troubleShootingFeatureModule,
         typingIndicatorFeatureModule,

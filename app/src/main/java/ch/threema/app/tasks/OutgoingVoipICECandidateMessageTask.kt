@@ -10,7 +10,7 @@ import java.time.Instant
 class OutgoingVoipICECandidateMessageTask(
     private val voipICECandidatesData: VoipICECandidatesData,
     private val toIdentity: IdentityString,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     override val type: String = "OutgoingVoipICECandidateMessageTask"
 
     override val shortLogInfo: String = "cid=${voipICECandidatesData.callId}"

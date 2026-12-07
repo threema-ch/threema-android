@@ -39,22 +39,38 @@ class GetAndroidContactNameUseCase(
 
         return when (namesSortedByFrequency.size) {
             0 -> null
-            1 -> namesSortedByFrequency.first().key
+            1 -> {
+                val contactName = namesSortedByFrequency.first().key
+                if (androidContact.rawContacts.size > 1) {
+                    logger.info(
+                        "Single name found for android contact {} which has {} raw contacts: [{}]",
+                        androidContact.lookupInfo.contactId.id,
+                        androidContact.rawContacts.size,
+                        androidContact.rawContacts.joinToString { rawContact -> rawContact.rawContactId.id.toString() },
+                    )
+                }
+                contactName
+            }
             else -> {
-                logger.info(
-                    "{} different names found for android contact {} with the following frequencies: {}",
-                    namesSortedByFrequency.size,
-                    androidContact.lookupInfo.contactId.id,
-                    namesSortedByFrequency.joinToString(separator = ", ") { nameEntry -> nameEntry.value.size.toString() },
-                )
-
                 // In case there are several contact names, we take the one that is used most often and if that applies to multiple names, we take the
                 // one with the lowest raw contact id amongst the most frequently used names.
                 val maxFrequency = namesSortedByFrequency.first().value.size
-                namesSortedByFrequency
+                val chosenEntry = namesSortedByFrequency
                     .takeWhile { entry -> entry.value.size == maxFrequency }
                     .minBy { entry -> entry.value.minOf { rawContacts -> rawContacts.rawContactId.id } }
-                    .key
+
+                logger.info(
+                    "{} different names found for android contact {}: {}",
+                    namesSortedByFrequency.size,
+                    androidContact.lookupInfo.contactId.id,
+                    namesSortedByFrequency.withIndex().joinToString(separator = ", ") { (index, nameEntry) ->
+                        val chosenMarker = if (nameEntry.key == chosenEntry.key) " (chosen)" else ""
+                        val rawContactIds = nameEntry.value.joinToString { rawContact -> rawContact.rawContactId.id.toString() }
+                        "name[$index]$chosenMarker rawContacts=[$rawContactIds]"
+                    },
+                )
+
+                chosenEntry.key
             }
         }
     }

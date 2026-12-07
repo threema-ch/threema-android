@@ -524,6 +524,7 @@ Naplánujte udalosti, vytvorte prieskum, alebo sa niečo spýtajte svojich priat
     <string name="prefs_title_remove_wallpapers">Odstrániť všetky tapety</string>
     <string name="really_remove_wallpapers">Naozaj chcete odstrániť všetky tapety?</string>
     <string name="wallpapers_removed">Tapety odstránené</string>
+    <!-- Confirmation dialog text shown before removing duplicate contact names. %1$s is a placeholder for the contact name that will be removed, %2$d is a placeholder for the number of contacts that share that name. -->
     <string name="invalid_backup">Poškodené údaje zálohy. Nie je možné obnoviť.</string>
     <string name="invalid_zip_restore_failed">Obnovenie zlyhalo. Neplatný súbor zálohy: %1$s</string>
     <string name="revocation_explain">Heslo, ktoré tu zadáte, vám umožní odvolať vaše ID na stránke
@@ -636,6 +637,7 @@ Už ich nebude možné obnoviť.</string>
     <string name="confirm_your_pin">Potvrďte PIN</string>
     <string name="too_many_incorrect_attempts">Príliš veľa neúspešných pokusov. Skúste to o %s sekúnd.</string>
     <string name="no_lockscreen_set">Zámok obrazovky nie je nastavený.</string>
+    <!-- Error message shown in toast when the user tries to access a screen that requires biometric authentication, but no biometrics are available -->
     <string name="on">zap</string>
     <string name="off">vyp</string>
     <string name="new_wizard_select_country">Vyberte vašu krajinu</string>
@@ -1391,7 +1393,7 @@ Vykonajte prosím zálohú vašich údajov vhodnou metódou.</string>
     <string name="spam_report_dialog_block_checkbox">Zablokovať aj tento kontakt a odstrániť konverzáciu</string>
     <string name="spam_report_dialog_title">Nahlásiť %s</string>
     <string name="spam_successfully_reported">ID bolo nahlásené ako odosielateľ spamu.</string>
-    <string name="spam_error_reporting">Pri nahlasovaní spamu sa vyskytla chyba: %s</string>
+    <string name="spam_error_reporting">Pri nahlasovaní spamu sa vyskytla chyba</string>
     <string name="spam_report_short">Nahlásiť</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="wizard_incompatible_contact_sync_params">Sú nastavené nekompatibilné parametre MDM. ${app_name_short} MDM parameter th_contact_sync nemožno nastaviť na hodnotu \"true\", ak je nastavené obmedzenie používateľa DISALLOW_MODIFY_ACCOUNTS. Kontaktujte správcu svojho zariadenia.</string>
@@ -1420,7 +1422,6 @@ Vykonajte prosím zálohú vašich údajov vhodnou metódou.</string>
     <string name="prefs_summary_hibernation_api_32">Ak chcete zabrániť tomu, aby systém po dlhšej nečinnosti pozastavil aplikáciu ${app_name}, vypnite systémové nastavenie „Pozastaviť aktivitu v nepoužívaných aplikáciach“.</string>
     <!-- ${app_name} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="prefs_summary_hibernation_api">Ak chcete zabrániť tomu, aby systém po dlhšej nečinnosti pozastavil aplikáciu ${app_name}, vypnite systémové nastavenie „Odstrániť povolenia, ak sa nepoužíva“.</string>
-    <string name="unable_to_fetch_configuration">Nie je možné načítať údaje z konfiguračného servera. Skúste to znova neskôr.</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="rogue_device_warning"><![CDATA[Bolo zistené pripojenie z iného zariadenia s rovnakým ${app_name_short} ID. Použili ste nedávno svoje ${app_name_short} ID na inom zariadení? <br><br> Ak áno, môžete túto správu ignorovať. <br><br> Ak ste tak neurobili, váš súkromný kľúč môže byť ohrozený. Pred vytvorením nového identifikátora <a href="https://threema.com/faq/another_connection">postupujte podľa našich návrhov</a> na ochranu svojho zariadenia a údajov.]]></string>
     <string name="fetch2_failure">Synchronizácia so serverom poskytovania zlyhala.</string>
@@ -1563,6 +1564,8 @@ Vykonajte prosím zálohú vašich údajov vhodnou metódou.</string>
     <string name="problemsolver_title_android_version_deprecated">Táto verzia už čoskoro nebude podporovaná</string>
     <!-- Details of warning message that informs the user that the version of Android they are using will soon no longer be supported. ${app_name} is a placeholder that should be kept as-is and not translated. -->
     <string name="problemsolver_explain_android_version_deprecated">Používate zariadenie s operačným systémom Android, ktoré už nedostáva softvérové aktualizácie. Z bezpečnostných dôvodov bude táto verzia systému Android čoskoro prestane byť podporovaná aplikáciou ${app_name}.</string>
+    <!-- Title of warning message that informs the user that their app is no longer supported. -->
+    <!-- Details of warning message that informs the user that their app is no longer supported. ${company_name}, ${app_name} and ${app_name_short} are placeholders that need to be kept as-is and not translated. -->
     <string name="problemsolver_to_settings">K nastaveniam</string>
     <!-- Label on button to dismiss/hide a warning -->
     <string name="problemsolver_dismiss">Zatvoriť</string>

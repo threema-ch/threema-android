@@ -3,7 +3,6 @@ package ch.threema.app.activities.wizard;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputFilter;
@@ -25,10 +24,10 @@ import ch.threema.android.permissions.CameraPermissionContract;
 import ch.threema.android.textwatchers.Base32InputSanitizer;
 import ch.threema.app.AppConstants;
 import ch.threema.app.R;
-import ch.threema.app.activities.ThreemaAppCompatActivity;
+import ch.threema.app.activities.ThreemaActivity;
 import ch.threema.app.ui.interop.ButtonPrimaryXml;
 import ch.threema.app.camera.QRScannerActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.GenericProgressDialog;
 import ch.threema.app.dialogs.SimpleStringAlertDialog;
 import ch.threema.app.ui.InsetSides;
@@ -47,11 +46,14 @@ import ch.threema.domain.protocol.api.FetchIdentityException;
 import ch.threema.domain.protocol.connection.ServerConnection;
 import kotlin.Unit;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
+import static ch.threema.app.startup.AppStartupUtilKt.isAppReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 
-public class WizardIDRestoreActivity extends ThreemaAppCompatActivity {
+public class WizardIDRestoreActivity extends ThreemaActivity {
     private static final Logger logger = getThreemaLogger("WizardIDRestoreActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
     private static final String DIALOG_TAG_RESTORE_PROGRESS = "rp";
 
     /**
@@ -68,7 +70,7 @@ public class WizardIDRestoreActivity extends ThreemaAppCompatActivity {
     private final int BACKUP_V2_STRING_LENGTH = 129;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private final ActivityResultLauncher<String> scanQrCodeLauncher = registerForActivityResult(new QRScannerActivity.Contract(), scanResult -> {
         if (scanResult == null) {
@@ -94,9 +96,10 @@ public class WizardIDRestoreActivity extends ThreemaAppCompatActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        if (!isSessionScopeReady()) {
+        if (isFinishing()) {
+            return;
+        }
+        if (!isAppReady()) {
             finish();
             return;
         }

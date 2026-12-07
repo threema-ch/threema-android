@@ -19,6 +19,7 @@ import ch.threema.domain.protocol.csp.messages.GroupSetupMessage
 import ch.threema.domain.protocol.csp.messages.GroupSyncRequestMessage
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.types.IdentityString
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory
 import java.io.IOException
 import java.time.Instant
 import kotlin.time.Duration.Companion.hours
@@ -34,12 +35,14 @@ suspend fun runCommonGroupReceiveSteps(
     groupIdentity: GroupIdentity,
     fromIdentity: IdentityString,
     handle: ActiveTaskCodec,
+    outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory,
     serviceManager: ServiceManager,
 ): GroupModel? = runCommonGroupReceiveSteps(
     creatorIdentity = groupIdentity.creatorIdentity,
     groupId = GroupId(groupIdentity.groupId),
     fromIdentity = fromIdentity,
     handle = handle,
+    outgoingGroupSyncRequestLogModelFactory = outgoingGroupSyncRequestLogModelFactory,
     serviceManager = serviceManager,
 )
 
@@ -51,12 +54,14 @@ suspend fun runCommonGroupReceiveSteps(
 suspend fun runCommonGroupReceiveSteps(
     message: AbstractGroupMessage,
     handle: ActiveTaskCodec,
+    outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory,
     serviceManager: ServiceManager,
 ): GroupModel? = runCommonGroupReceiveSteps(
     creatorIdentity = message.groupCreator,
     groupId = message.apiGroupId,
     fromIdentity = message.fromIdentity,
     handle = handle,
+    outgoingGroupSyncRequestLogModelFactory = outgoingGroupSyncRequestLogModelFactory,
     serviceManager = serviceManager,
 )
 
@@ -70,6 +75,7 @@ suspend fun runCommonGroupReceiveSteps(
     groupId: GroupId,
     fromIdentity: IdentityString,
     handle: ActiveTaskCodec,
+    outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory,
     serviceManager: ServiceManager,
 ): GroupModel? {
     logger.info("Running common group receive steps for group with creator {} and id {} for message from {}", creatorIdentity, groupId, fromIdentity)
@@ -96,6 +102,7 @@ suspend fun runCommonGroupReceiveSteps(
         logger.info("Running group sync request steps because group couldn't be found.")
         runGroupSyncRequestSteps(
             groupIdentity = GroupIdentity(creatorIdentity, groupId.toLong()),
+            outgoingGroupSyncRequestLogModelFactory = outgoingGroupSyncRequestLogModelFactory,
             serviceManager = serviceManager,
             handle = handle,
         )
@@ -170,6 +177,7 @@ suspend fun runCommonGroupReceiveSteps(
             logger.info("Running group sync request steps because the sender is no member.")
             runGroupSyncRequestSteps(
                 groupIdentity = groupModelData.groupIdentity,
+                outgoingGroupSyncRequestLogModelFactory = outgoingGroupSyncRequestLogModelFactory,
                 serviceManager = serviceManager,
                 handle = handle,
             )
@@ -189,6 +197,7 @@ private fun getContactForIdentity(identity: IdentityString, serviceManager: Serv
 suspend fun runGroupSyncRequestSteps(
     groupCreator: BasicContact,
     groupIdentity: GroupIdentity,
+    outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory,
     serviceManager: ServiceManager,
     handle: ActiveTaskCodec,
 ) {
@@ -203,8 +212,7 @@ suspend fun runGroupSyncRequestSteps(
     }
 
     // If the group has been recently resynced (less than one hour ago), abort these steps
-    val syncFactory = serviceManager.databaseService.outgoingGroupSyncRequestLogModelFactory
-    val syncModel = syncFactory[groupIdentity]
+    val syncModel = outgoingGroupSyncRequestLogModelFactory[groupIdentity]
 
     val lastSyncedTimestamp = syncModel?.lastRequest ?: Instant.EPOCH
     val now = Instant.now()
@@ -231,7 +239,7 @@ suspend fun runGroupSyncRequestSteps(
     )
 
     // Mark the group as recently resynced
-    syncFactory.createOrUpdate(groupIdentity, now)
+    outgoingGroupSyncRequestLogModelFactory.createOrUpdate(groupIdentity, now)
 }
 
 /**
@@ -240,6 +248,7 @@ suspend fun runGroupSyncRequestSteps(
 @Throws(IOException::class)
 private suspend fun runGroupSyncRequestSteps(
     groupIdentity: GroupIdentity,
+    outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory,
     serviceManager: ServiceManager,
     handle: ActiveTaskCodec,
 ) {
@@ -250,6 +259,7 @@ private suspend fun runGroupSyncRequestSteps(
             serviceManager.apiConnector,
         ),
         groupIdentity = groupIdentity,
+        outgoingGroupSyncRequestLogModelFactory = outgoingGroupSyncRequestLogModelFactory,
         serviceManager = serviceManager,
         handle = handle,
     )

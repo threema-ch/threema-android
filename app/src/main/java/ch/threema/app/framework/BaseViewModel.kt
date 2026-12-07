@@ -2,6 +2,8 @@ package ch.threema.app.framework
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import ch.threema.app.startup.awaitAppReady
+import ch.threema.common.await
 import ch.threema.common.awaitAtLeastOneSubscriber
 import ch.threema.common.awaitNonNull
 import kotlin.coroutines.CoroutineContext
@@ -20,7 +22,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -38,7 +39,7 @@ import kotlinx.coroutines.launch
  * the corresponding method might be called "onClickedSubmitButton", not "submitForm" or anything else that indicates the details of the action.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-abstract class BaseViewModel<ViewState : Any, ViewEvent : Any> : ViewModel() {
+abstract class BaseViewModel<ViewState : Any, ViewEvent : Any>(requiresAppReadiness: Boolean = true) : ViewModel() {
 
     private val _viewState = MutableStateFlow<ViewState?>(null)
 
@@ -74,7 +75,10 @@ abstract class BaseViewModel<ViewState : Any, ViewEvent : Any> : ViewModel() {
 
     init {
         viewModelScope.launch {
-            isActive.first { it }
+            if (requiresAppReadiness) {
+                awaitAppReady()
+            }
+            isActive.await(true)
             _viewState.value = initialize()
         }
     }

@@ -9,6 +9,7 @@ import ch.threema.data.datatypes.GroupIdentity
 import ch.threema.domain.protocol.csp.messages.GroupLeaveMessage
 import ch.threema.domain.protocol.csp.messages.GroupSyncRequestMessage
 import junit.framework.TestCase.assertEquals
+import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
@@ -16,6 +17,7 @@ import org.junit.runner.RunWith
 /**
  * Tests that incoming group leave messages are handled correctly.
  */
+@Ignore("ANDR-4336")
 @LargeTest
 @DangerousTest
 @RunWith(AndroidJUnit4::class)

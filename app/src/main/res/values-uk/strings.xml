@@ -537,6 +537,7 @@
     <string name="prefs_title_remove_wallpapers">Видалити всі фони</string>
     <string name="really_remove_wallpapers">Справді видалити всі фони?</string>
     <string name="wallpapers_removed">Фони видалено</string>
+    <!-- Confirmation dialog text shown before removing duplicate contact names. %1$s is a placeholder for the contact name that will be removed, %2$d is a placeholder for the number of contacts that share that name. -->
     <string name="invalid_backup">Недійсна резервна копія. Неможливо відновити.</string>
     <string name="invalid_zip_restore_failed">Помилка відновлення. Недійсний файл резервної копії: %1$s</string>
     <string name="revocation_explain">Пароль, який ви вводите тут, дає змогу відкликати ваш ID на сторінці
@@ -655,6 +656,7 @@
     <string name="confirm_your_pin">Перевірка PIN-коду</string>
     <string name="too_many_incorrect_attempts">Забагато невдалих спроб. Повторіть спробу через %s с.</string>
     <string name="no_lockscreen_set">Не встановлено блокування екрана.</string>
+    <!-- Error message shown in toast when the user tries to access a screen that requires biometric authentication, but no biometrics are available -->
     <string name="on">увімкнено</string>
     <string name="off">вимкнено</string>
     <string name="new_wizard_select_country">Виберіть свою країну</string>
@@ -1418,7 +1420,7 @@
     <string name="spam_report_dialog_block_checkbox">Також заблокувати цей контакт і видалити чат</string>
     <string name="spam_report_dialog_title">Поскаржитися на \"%s\"</string>
     <string name="spam_successfully_reported">Ви поскаржилися на розсилання спаму із цього ID.</string>
-    <string name="spam_error_reporting">Під час оформлення скарги на спам сталася помилка: %s</string>
+    <string name="spam_error_reporting">Під час оформлення скарги на спам сталася помилка</string>
     <string name="spam_report_short">Поскаржитися</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="wizard_incompatible_contact_sync_params">Установлено несумісні параметри MDM. Параметр ${app_name_short} MDM th_contact_sync не може мати значення true, якщо для користувачів діє обмеження DISALLOW_MODIFY_ACCOUNTS. Зверніться до адміністратора пристрою.</string>
@@ -1447,7 +1449,6 @@
     <string name="prefs_summary_hibernation_api_32">Щоб система не призупиняла роботу ${app_name} після тривалого періоду неактивності, вимкніть налаштування системи \"Видалення дозволів і очищення місця\".</string>
     <!-- ${app_name} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="prefs_summary_hibernation_api">Щоб система не призупиняла роботу ${app_name} після тривалого періоду неактивності, вимкніть налаштування системи \"Призупинити дії в додатку, якщо він не використовується\".</string>
-    <string name="unable_to_fetch_configuration">Не вдалося завантажити дані із сервера конфігурації. Повторіть спробу пізніше.</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="rogue_device_warning"><![CDATA[Сервер виявив підключення з іншого пристрою з ідентичним ID ${app_name_short}. Чи використовували ви нещодавно свій ID ${app_name_short} на іншому пристрої? <br><br> Якщо так, то можете не зважати на це повідомлення. <br><br>Якщо ні, то ваш закритий ключ може бути скомпрометовано. <a href="https://threema.com/faq/another_connection">Скористайтеся нашими порадами</a>, щоб захистити свої пристрій і дані, перш ніж створювати новий ID.]]></string>
     <string name="fetch2_failure">Помилка синхронізації із сервером підготовки.</string>
@@ -1590,6 +1591,8 @@
     <string name="problemsolver_title_android_version_deprecated">Незабаром ми припинимо підтримку цієї версії Android</string>
     <!-- Details of warning message that informs the user that the version of Android they are using will soon no longer be supported. ${app_name} is a placeholder that should be kept as-is and not translated. -->
     <string name="problemsolver_explain_android_version_deprecated">Ви користуєтеся пристроєм Android, який більше не отримує оновлень системи. З міркувань безпеки ${app_name} незабаром припинить підтримку цієї версії Android.</string>
+    <!-- Title of warning message that informs the user that their app is no longer supported. -->
+    <!-- Details of warning message that informs the user that their app is no longer supported. ${company_name}, ${app_name} and ${app_name_short} are placeholders that need to be kept as-is and not translated. -->
     <string name="problemsolver_to_settings">Відкрити налаштування</string>
     <!-- Label on button to dismiss/hide a warning -->
     <string name="problemsolver_dismiss">Закрити</string>

@@ -26,7 +26,7 @@ import ch.threema.domain.models.MessageId;
 import ch.threema.domain.protocol.csp.messages.poll.PollData;
 import ch.threema.domain.protocol.csp.messages.poll.PollVote;
 import ch.threema.domain.taskmanager.TriggerSource;
-import ch.threema.storage.DatabaseService;
+import ch.threema.storage.factories.DistributionListMessageModelFactory;
 import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.DistributionListMessageModel;
@@ -38,27 +38,34 @@ import ch.threema.storage.models.data.MessageContentsType;
 public class DistributionListMessageReceiver implements MessageReceiver<DistributionListMessageModel> {
     private final List<ContactMessageReceiver> affectedMessageReceivers = new ArrayList<>();
 
-    private final DatabaseService databaseService;
-    private final DistributionListModel distributionListModel;
+    @NonNull
+    private final DistributionListMessageModelFactory distributionListMessageModelFactory;
+
+    @NonNull
     private final DistributionListService distributionListService;
 
+    @NonNull
+    private final DistributionListModel distributionListModel;
+
     public DistributionListMessageReceiver(
-        DatabaseService databaseService,
-        ContactService contactService,
-        DistributionListModel distributionListModel,
-        DistributionListService distributionListService
+        @NonNull DistributionListMessageModelFactory distributionListMessageModelFactory,
+        @NonNull ContactService contactService,
+        @NonNull DistributionListModel distributionListModel,
+        @NonNull DistributionListService distributionListService
     ) {
-        this.databaseService = databaseService;
+        this.distributionListMessageModelFactory = distributionListMessageModelFactory;
         this.distributionListModel = distributionListModel;
         this.distributionListService = distributionListService;
 
-        for (ContactModel c : this.distributionListService.getMembers(this.distributionListModel)) {
-            ContactMessageReceiver contactMessageReceiver = contactService.createReceiver(c);
-            this.affectedMessageReceivers.add(new DistributionListContactMessageReceiver(contactMessageReceiver));
+        for (final @NonNull ContactModel contactModel : this.distributionListService.getMembers(this.distributionListModel)) {
+            final @NonNull ContactMessageReceiver contactMessageReceiver = contactService.createReceiver(contactModel);
+            final @NonNull DistributionListContactMessageReceiver distributionListContactMessageReceiver =
+                new DistributionListContactMessageReceiver(contactMessageReceiver);
+            this.affectedMessageReceivers.add(distributionListContactMessageReceiver);
         }
     }
 
-
+    @NonNull
     public DistributionListModel getDistributionList() {
         return this.distributionListModel;
     }
@@ -73,9 +80,6 @@ public class DistributionListMessageReceiver implements MessageReceiver<Distribu
 
     @Override
     public ConversationCategory getConversationCategory() {
-        if (distributionListModel == null) {
-            return ConversationCategory.DEFAULT;
-        }
         return distributionListModel.getConversationCategory();
     }
 
@@ -104,7 +108,7 @@ public class DistributionListMessageReceiver implements MessageReceiver<Distribu
 
     @Override
     public void saveLocalModel(final DistributionListMessageModel save) {
-        this.databaseService.getDistributionListMessageModelFactory().createOrUpdate(save);
+        distributionListMessageModelFactory.createOrUpdate(save);
     }
 
     private void unarchiveDistributionListModel() {
@@ -169,16 +173,12 @@ public class DistributionListMessageReceiver implements MessageReceiver<Distribu
     @Override
     @NonNull
     public List<DistributionListMessageModel> loadMessages(MessageService.MessageFilter filter) {
-        return this.databaseService.getDistributionListMessageModelFactory().find(
-            this.distributionListModel.getId(),
-            filter
-        );
+        return distributionListMessageModelFactory.find(distributionListModel.getId(), filter);
     }
 
     @Override
     public long getMessagesCount() {
-        return this.databaseService.getDistributionListMessageModelFactory().countMessages(
-            this.distributionListModel.getId());
+        return distributionListMessageModelFactory.countMessages(distributionListModel.getId());
     }
 
     @Override
@@ -246,9 +246,7 @@ public class DistributionListMessageReceiver implements MessageReceiver<Distribu
     @NonNull
     @Override
     public SendingPermissionValidationResult validateSendingPermission() {
-        return this.distributionListModel != null
-            ? SendingPermissionValidationResult.Valid.INSTANCE
-            : new SendingPermissionValidationResult.Denied();
+        return SendingPermissionValidationResult.Valid.INSTANCE;
     }
 
     @Override
@@ -264,9 +262,7 @@ public class DistributionListMessageReceiver implements MessageReceiver<Distribu
 
     @Override
     public void bumpLastUpdate() {
-        if (distributionListModel != null) {
-            distributionListService.bumpLastUpdate(distributionListModel);
-        }
+        distributionListService.bumpLastUpdate(distributionListModel);
     }
 
     @Override

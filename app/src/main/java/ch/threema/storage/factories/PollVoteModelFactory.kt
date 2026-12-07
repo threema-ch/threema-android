@@ -2,7 +2,9 @@ package ch.threema.storage.factories
 
 import android.content.ContentValues
 import android.database.Cursor
+import ch.threema.android.buildContentValues
 import ch.threema.android.map
+import ch.threema.android.put
 import ch.threema.common.DatabaseHelpers.convertToSelectionArgs
 import ch.threema.common.DatabaseHelpers.makePlaceholders
 import ch.threema.data.datatypes.LocalPollId
@@ -11,7 +13,6 @@ import ch.threema.domain.types.IdentityString
 import ch.threema.storage.CursorHelper
 import ch.threema.storage.DatabaseCreationProvider
 import ch.threema.storage.DatabaseProvider
-import ch.threema.storage.buildContentValues
 import ch.threema.storage.getNonNullInstant
 import ch.threema.storage.models.poll.PollVoteModel
 import ch.threema.storage.runDelete
@@ -125,8 +126,8 @@ class PollVoteModelFactory(
             put(PollVoteModel.COLUMN_POLL_CHOICE_ID, pollVoteModel.pollChoiceId)
             put(PollVoteModel.COLUMN_VOTING_IDENTITY, pollVoteModel.votingIdentity)
             put(PollVoteModel.COLUMN_CHOICE, pollVoteModel.choice)
-            put(PollVoteModel.COLUMN_CREATED_AT, pollVoteModel.createdAt?.toEpochMilli())
-            put(PollVoteModel.COLUMN_MODIFIED_AT, pollVoteModel.modifiedAt?.toEpochMilli())
+            put(PollVoteModel.COLUMN_CREATED_AT, pollVoteModel.createdAt)
+            put(PollVoteModel.COLUMN_MODIFIED_AT, pollVoteModel.modifiedAt)
         }
 
     fun delete(pollVoteModel: PollVoteModel): Int =

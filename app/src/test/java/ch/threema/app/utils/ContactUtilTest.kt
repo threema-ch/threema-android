@@ -18,7 +18,7 @@ class ContactUtilTest {
         // Normal contact, not linked
         assertTrue(ContactUtil.canHaveCustomAvatar(createModel("ECHOECHO").setAndroidContactLookupKey(null)))
         // Normal contact, linked
-        assertFalse(ContactUtil.canHaveCustomAvatar(createModel("ECHOECHO").setAndroidContactLookupKey("ABC")))
+        assertTrue(ContactUtil.canHaveCustomAvatar(createModel("ECHOECHO").setAndroidContactLookupKey("ABC")))
         // Gateway contact, not linked
         assertFalse(ContactUtil.canHaveCustomAvatar(createModel("*COMPANY").setAndroidContactLookupKey(null)))
         // Gateway contact, linked
@@ -67,7 +67,7 @@ class ContactUtilTest {
             ),
         )
         // Normal contact, linked
-        assertFalse(
+        assertTrue(
             ContactUtil.canChangeAvatar(
                 createModel("ECHOECHO").setAndroidContactLookupKey("ABC"),
                 preferenceServiceMock,
@@ -106,7 +106,7 @@ class ContactUtilTest {
             ),
         )
         // Normal contact, linked
-        assertFalse(
+        assertTrue(
             ContactUtil.canChangeAvatar(
                 createModel("ECHOECHO").setAndroidContactLookupKey("ABC"),
                 preferenceServiceMock,
@@ -145,7 +145,7 @@ class ContactUtilTest {
             ),
         )
         // Normal contact, linked
-        assertFalse(
+        assertTrue(
             ContactUtil.canChangeAvatar(
                 createModel("ECHOECHO").setAndroidContactLookupKey("ABC"),
                 preferenceServiceMock,

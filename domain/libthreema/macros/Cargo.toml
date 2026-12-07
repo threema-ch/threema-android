@@ -8,13 +8,13 @@ license.workspace = true
 proc-macro = true
 
 [dependencies]
-convert_case = "0.11"
+convert_case = "0.12"
 libthreema-dependencies = { path = "../dependencies" }
 quote = "1"
 syn = { version = "3", features = ["full"] }
 
 [dev-dependencies]
-rstest = "0.26"
+rstest = "0.27"
 trybuild = "1"
 
 [lints]

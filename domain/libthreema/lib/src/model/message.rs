@@ -114,9 +114,9 @@ pub struct PollClose {
 pub struct DeletedMessageState {
     /// The message type of the original message that has been deleted.
     ///
-    /// Note: If the previous type is unknown, flag it as [`MessageStateBodyType::Deleted`]. If, however, the
-    /// information is necessary for modelling reasons and the type is [`MessageStateBodyType::Deleted`],
-    /// convert it to a [`MessageStateBodyType`] of your choosing.
+    /// Note: If the previous type is unknown, flag it as [`MessageStateBodyType::Deleted`]. If, however,
+    /// the information is necessary for modelling reasons and the type is
+    /// [`MessageStateBodyType::Deleted`], convert it to a [`MessageStateBodyType`] of your choosing.
     /// Rationale: Depending on the client, the information may or may not be present and a _deleted_ type
     /// may or may not be implemented. Handling it the way described above retains as much information as
     /// possible.

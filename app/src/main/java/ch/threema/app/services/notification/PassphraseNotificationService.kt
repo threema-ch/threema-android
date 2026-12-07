@@ -6,6 +6,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import ch.threema.android.buildNotification
 import ch.threema.app.R
+import ch.threema.app.di.LazilyCreatedSessionAware
 import ch.threema.app.notifications.NotificationChannels
 import ch.threema.app.notifications.NotificationIDs
 import ch.threema.app.services.NotificationPreferenceService
@@ -14,7 +15,7 @@ class PassphraseNotificationService(
     appContext: Context,
     notificationManagerCompat: NotificationManagerCompat,
     private val notificationPreferenceService: NotificationPreferenceService,
-) : BaseNotificationService(appContext, notificationManagerCompat) {
+) : BaseNotificationService(appContext, notificationManagerCompat), LazilyCreatedSessionAware {
     fun showNewMessagesPassphraseNotification() {
         val notification = buildNotification(appContext, NotificationChannels.NOTIFICATION_CHANNEL_CHATS_DEFAULT) {
             setSmallIcon(R.drawable.ic_notification_small)
@@ -38,7 +39,11 @@ class PassphraseNotificationService(
         )
     }
 
-    fun cancelNewMessagesPassphraseNotification() {
+    override suspend fun onSessionStarted() {
+        cancel(NotificationIDs.NEW_MESSAGE_LOCKED_NOTIFICATION_ID)
+    }
+
+    override fun onCreatedDuringSession() {
         cancel(NotificationIDs.NEW_MESSAGE_LOCKED_NOTIFICATION_ID)
     }
 }

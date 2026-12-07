@@ -2,6 +2,7 @@ package ch.threema.app.files
 
 import ch.threema.common.files.FileHandle
 import ch.threema.localcrypto.MasterKeyProvider
+import java.io.Closeable
 import java.io.IOException
 import java.io.OutputStream
 
@@ -9,16 +10,26 @@ class EncryptedFileHandle(
     private val masterKeyProvider: MasterKeyProvider,
     private val file: FileHandle,
 ) : FileHandle by file {
+
     @Throws(IOException::class)
     override fun read() =
-        file.read()?.let { inputStream ->
-            val masterKey = masterKeyProvider.getMasterKey()
-            masterKey.decrypt(inputStream)
+        file.read()?.closeOnFailure { inputStream ->
+            masterKeyProvider.getMasterKey().decrypt(inputStream)
         }
 
     @Throws(IOException::class)
     override fun write(): OutputStream =
-        masterKeyProvider.getMasterKey().encrypt(file.write())
+        file.write().closeOnFailure { outputStream ->
+            masterKeyProvider.getMasterKey().encrypt(outputStream)
+        }
+
+    private inline fun <T, C : Closeable> C.closeOnFailure(block: (C) -> T): T =
+        try {
+            block(this)
+        } catch (t: Throwable) {
+            runCatching { close() }
+            throw t
+        }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

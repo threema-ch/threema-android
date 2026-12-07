@@ -473,6 +473,7 @@ de contacte</string>
     <string name="prefs_title_remove_wallpapers">Eliminar tots els fons de pantalla</string>
     <string name="really_remove_wallpapers">Voleu eliminar tots els fons de pantalla?</string>
     <string name="wallpapers_removed">Fons de pantalla eliminats</string>
+    <!-- Confirmation dialog text shown before removing duplicate contact names. %1$s is a placeholder for the contact name that will be removed, %2$d is a placeholder for the number of contacts that share that name. -->
     <string name="invalid_backup">Dades de còpia no vàlides. No es pot restaurar.</string>
     <string name="revocation_explain">La contrasenya que entreu aquí us permet revocar la vostra ID a https://myid.threema.ch/revoke en cas que la perdeu o us la robin</string>
     <!-- Empty state text shown on home screen widget when there are no unread messages -->
@@ -575,6 +576,7 @@ de contacte</string>
     <string name="confirm_your_pin">Confirmeu el vostre PIN</string>
     <string name="too_many_incorrect_attempts">Massa intents incorrectes. Torneu a provar-ho en %s segons.</string>
     <string name="no_lockscreen_set">No s\'ha definit un bloqueig de pantalla del sistema.</string>
+    <!-- Error message shown in toast when the user tries to access a screen that requires biometric authentication, but no biometrics are available -->
     <string name="on">activat</string>
     <string name="off">desactivat</string>
     <string name="new_wizard_select_country">Seleccioneu el vostre país</string>
@@ -1267,6 +1269,8 @@ Si esteu canviant a un dispositiu nou, desinstal·leu o desactiveu %s al disposi
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <!-- Title of warning message that informs the user that the version of Android they are using will soon no longer be supported. -->
     <!-- Details of warning message that informs the user that the version of Android they are using will soon no longer be supported. ${app_name} is a placeholder that should be kept as-is and not translated. -->
+    <!-- Title of warning message that informs the user that their app is no longer supported. -->
+    <!-- Details of warning message that informs the user that their app is no longer supported. ${company_name}, ${app_name} and ${app_name_short} are placeholders that need to be kept as-is and not translated. -->
     <!-- Label on button to dismiss/hide a warning -->
     <!-- ${company_name} is a placeholder for the name of the company that operates the app, e.g. "Threema". It must be left as-is and not translated. -->
     <!-- ${company_name} is a placeholder for the name of the company that operates the app, e.g. "Threema". It must be left as-is and not translated. -->

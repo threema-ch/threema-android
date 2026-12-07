@@ -1,5 +1,6 @@
 package ch.threema.common
 
+import java.nio.ByteOrder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -83,6 +84,26 @@ class StringExtensionsTest {
         assertEquals(
             "Çoc",
             "Çoco Jambo".truncateUTF8String(4),
+        )
+    }
+
+    @Test
+    fun `convert hex string`() {
+        assertEquals(
+            0x220f66cdff10a001L,
+            "220f66cdff10a001".hexStringToLong(order = ByteOrder.BIG_ENDIAN),
+        )
+        assertEquals(
+            0x01a010ffcd660f22L,
+            "220f66cdff10a001".hexStringToLong(order = ByteOrder.LITTLE_ENDIAN),
+        )
+        assertEquals(
+            0x220f66cdff10a001UL,
+            "220f66cdff10a001".hexStringToULong(order = ByteOrder.BIG_ENDIAN),
+        )
+        assertEquals(
+            0x01a010ffcd660f22UL,
+            "220f66cdff10a001".hexStringToULong(order = ByteOrder.LITTLE_ENDIAN),
         )
     }
 }

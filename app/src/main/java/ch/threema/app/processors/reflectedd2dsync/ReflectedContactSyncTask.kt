@@ -5,12 +5,14 @@ import ch.threema.app.di.Qualifiers
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.eventbus.events.ContactEvent
 import ch.threema.app.managers.ServiceManager
+import ch.threema.app.profilepicture.RawProfilePicture
 import ch.threema.app.utils.ExifInterface
 import ch.threema.base.ThreemaException
 import ch.threema.base.crypto.SymmetricEncryptionService
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.contentEquals
 import ch.threema.data.datatypes.AvailabilityStatus
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.datatypes.ConversationCategory
 import ch.threema.data.datatypes.ConversationVisibility
 import ch.threema.data.models.ContactModel
@@ -95,7 +97,7 @@ class ReflectedContactSyncTask(
 
         // Create new contact
         try {
-            contactModelRepository.createFromSync(contactModelData)
+            contactModelRepository.createFromSync(contactModelData, ContactCreateReason.D2D_SYNC)
         } catch (e: ContactCreateException) {
             logger.error("Could not create contact", e)
             return
@@ -256,8 +258,8 @@ class ReflectedContactSyncTask(
                         logger.warn("Received contact defined profile picture that is not a jpeg")
                     }
 
-                    if (!fileService.getContactDefinedProfilePictureStream(contact.identity).contentEquals(blob)) {
-                        fileService.writeContactDefinedProfilePicture(contact.identity, blob)
+                    if (!fileService.getContactDefinedProfilePicture(contact.identity).contentEquals(blob)) {
+                        fileService.writeContactDefinedProfilePicture(contact.identity, RawProfilePicture.getFromBytes(blob))
                         onAvatarChanged(contact.identity)
                     }
                 }
@@ -281,8 +283,9 @@ class ReflectedContactSyncTask(
             DeltaImage.ImageCase.UPDATED -> {
                 logger.info("Applying updated user defined profile picture from sync")
                 contact.userDefinedProfilePicture.updated.blob.loadAndMarkAsDone { blob ->
-                    if (!fileService.getUserDefinedProfilePictureStream(contact.identity).contentEquals(blob)) {
-                        fileService.writeUserDefinedProfilePicture(contact.identity, blob)
+                    if (!fileService.getUserDefinedProfilePicture(contact.identity).contentEquals(blob)) {
+                        val profilePicture = RawProfilePicture.getFromBytes(blob)
+                        fileService.writeUserDefinedProfilePicture(contact.identity, profilePicture)
                         onAvatarChanged(contact.identity)
                     }
                 }
@@ -308,7 +311,7 @@ class ReflectedContactSyncTask(
     private fun Blob.loadAndMarkAsDone(persistBlob: (blob: ByteArray) -> Unit) {
         val blobLoadingResult = loadAndMarkAsDone(
             blobDownloadOkHttpClient = get(qualifier = Qualifiers.okHttpBlobDownload),
-            serverAddressProvider = serviceManager.serverAddressProviderService.serverAddressProvider,
+            serverAddressProvider = serviceManager.serverAddressProvider,
             multiDevicePropertyProvider = serviceManager.multiDeviceManager.propertiesProvider,
             symmetricEncryptionService = symmetricEncryptionService,
             fallbackNonce = ProtocolDefines.CONTACT_PHOTO_NONCE,
@@ -612,7 +615,7 @@ class ReflectedContactSyncTask(
             conversationVisibility = getConversationVisibilityOrNull() ?: ConversationVisibility.NORMAL,
             conversationCategory = getConversationCategoryOrNull() ?: ConversationCategory.DEFAULT,
             androidContactLookupInfo = null,
-            localAvatarExpires = null,
+            localProfilePictureExpires = null,
             isRestored = false,
             profilePictureBlobId = null,
             jobTitle = null,

@@ -10,7 +10,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
-import static ch.threema.app.emojis.EmojiSpritemap.emojiCategories;
+import static ch.threema.feature.emoji.EmojiSpritemap.emojiCategories;
+
+import ch.threema.feature.emoji.EmojiCategory;
+import ch.threema.feature.emoji.EmojiInfo;
 
 public class EmojiUtil {
     private static final Logger logger = getThreemaLogger("EmojiUtil");

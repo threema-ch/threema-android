@@ -291,20 +291,6 @@ public class ConfigUtils {
         return BuildFlavor.IS_WORK && ConfigUtils.isSerialLicensed() && !ConfigUtils.isSerialLicenseValid();
     }
 
-    // call this before setContentView
-    public static void applyScreenshotPolicy(
-        @NonNull Activity activity,
-        @NonNull SynchronizedSettingsService synchronizedSettingsService,
-        @NonNull LockAppService lockAppService
-    ) {
-        if (lockAppService.isLockingEnabled() || synchronizedSettingsService.areScreenshotsDisabled() ||
-            activity instanceof ThreemaSafeConfigureActivity) {
-            activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        } else {
-            activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        }
-    }
-
     /**
      * @return The height (in pixels) of the system status bar or 0 in case the activity is not attached yet
      */
@@ -392,7 +378,7 @@ public class ConfigUtils {
         return 0;
     }
 
-    public static void adjustToolbar(Context context, Toolbar toolbar) {
+    public static void adjustToolbar(Context context, @Nullable Toolbar toolbar) {
         // adjust toolbar height after rotate
         if (toolbar != null) {
             int size = getActionBarSize(context);

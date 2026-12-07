@@ -3,8 +3,6 @@ package ch.threema.app.startup
 import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import ch.threema.app.di.awaitSessionScopeReady
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.services.LifetimeService
 import ch.threema.app.services.releaseConnectionLinger
 import ch.threema.base.utils.getThreemaLogger
@@ -15,16 +13,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import org.koin.core.component.KoinComponent
 
 private val logger = getThreemaLogger("AppProcessLifecycleObserver")
 
 class AppProcessLifecycleObserver(
+    private val lifetimeService: LifetimeService,
+    private val appStartupMonitor: AppStartupMonitor,
     private val reloadAppRestrictions: () -> Unit,
     dispatcherProvider: DispatcherProvider,
-) : DefaultLifecycleObserver, KoinComponent {
-
-    private val lifetimeService: LifetimeService? by injectNullableNonBinding()
+) : DefaultLifecycleObserver {
 
     /**
      * Note that this object follows a last one wins approach regarding connection acquisition and release. Intermediate connection acquisitions and
@@ -43,11 +40,9 @@ class AppProcessLifecycleObserver(
                 // Wait until release job is complete (or canceled) to ensure it is acquired afterward
                 lifetimeServiceReleaseJob?.cancelAndAwaitForCancellation()
 
-                awaitSessionScopeReady()
-                lifetimeService?.let { lifetimeService ->
-                    lifetimeService.acquireConnection(APP_PROCESS_SOURCE_TAG)
-                    logger.info("Connection now acquired")
-                }
+                appStartupMonitor.awaitAll()
+                lifetimeService.acquireConnection(APP_PROCESS_SOURCE_TAG)
+                logger.info("Connection now acquired")
             }
         }
 
@@ -58,16 +53,12 @@ class AppProcessLifecycleObserver(
             lifetimeServiceReleaseJob = coroutineScope.launch {
                 // Wait until acquisition is complete (or canceled) to ensure it is released afterward
                 lifetimeServiceAcquisitionJob?.cancelAndAwaitForCancellation()
-
-                val lifetimeService = lifetimeService
-                if (lifetimeService != null) {
+                if (appStartupMonitor.isReady()) {
                     lifetimeService.releaseConnectionLinger(
                         sourceTag = APP_PROCESS_SOURCE_TAG,
                         timeout = 1.minutes,
                     )
                     logger.info("Connection linger released")
-                } else {
-                    logger.warn("Could not release connection linger")
                 }
             }
         }

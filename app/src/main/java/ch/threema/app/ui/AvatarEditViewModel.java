@@ -8,7 +8,6 @@ import androidx.annotation.NonNull;
 import androidx.lifecycle.SavedStateHandle;
 import androidx.lifecycle.ViewModel;
 import ch.threema.app.AppConstants;
-import ch.threema.app.ThreemaApplication;
 import ch.threema.app.managers.ServiceManager;
 import ch.threema.app.services.GroupService;
 import ch.threema.storage.models.group.GroupModelOld;
@@ -16,7 +15,6 @@ import ch.threema.storage.models.group.GroupModelOld;
 public class AvatarEditViewModel extends ViewModel {
 
     private static final String KEY_CAMERA_FILE = "cam";
-    private static final String KEY_CROPPED_FILE = "crop";
     private static final String KEY_CONTACT_IDENTITY = "contact";
 
     private final SavedStateHandle savedState;
@@ -38,14 +36,6 @@ public class AvatarEditViewModel extends ViewModel {
 
     public void setCameraFile(File cameraFile) {
         this.savedState.set(KEY_CAMERA_FILE, cameraFile);
-    }
-
-    public File getCroppedFile() {
-        return this.savedState.get(KEY_CROPPED_FILE);
-    }
-
-    public void setCroppedFile(File croppedFile) {
-        this.savedState.set(KEY_CROPPED_FILE, croppedFile);
     }
 
     public @Nullable GroupModelOld getGroupModel() {

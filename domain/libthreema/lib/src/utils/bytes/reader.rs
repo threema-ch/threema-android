@@ -478,7 +478,7 @@ impl<'buffer> ByteReader for ByteReaderContainer<buffer_type> {
 
     #[inline]
     fn remaining(&self) -> usize {
-        #[expect(clippy::panic, reason = "Impossible")]
+        #[allow(clippy::panic, reason = "Impossible")]
         let Some(remaining) = self.buffer.len().checked_sub(self.offset) else {
             panic!("length must be >= offset and therefore usize")
         };

@@ -1,8 +1,9 @@
 package ch.threema.app.activities
 
 /**
- * Subclasses of [ThreemaAppCompatActivity] may implement this interface to handle back pressed events, in a lifecycle-aware manner.
+ * Subclasses of [ThreemaLegacyActivity] may implement this interface to handle back pressed events, in a lifecycle-aware manner.
  */
+@Deprecated("New activities should use Compose's BackHandler, or directly register a callback with the activity's onBackPressedDispatcher")
 interface BackPressHandler {
     /**
      * Handle an on back pressed event.

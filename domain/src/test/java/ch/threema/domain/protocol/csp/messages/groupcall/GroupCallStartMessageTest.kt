@@ -214,7 +214,7 @@ class GroupCallStartMessageTest {
         // act
         val resultGroupCallStartMessage = GroupCallStartMessage.fromReflected(
             message = outgoingD2DMessage,
-            ownIdentity = outgoingMessageSenderIdentity,
+            myIdentity = outgoingMessageSenderIdentity,
         )
 
         // assert

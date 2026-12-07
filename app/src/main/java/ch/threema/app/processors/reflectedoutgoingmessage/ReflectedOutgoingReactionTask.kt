@@ -20,7 +20,7 @@ internal class ReflectedOutgoingReactionTask(
     private val messageService = serviceManager.messageService
     private val userService = serviceManager.userService
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         val targetMessage: MessageModel = runCommonReactionMessageReceiveSteps(
             reactionMessage = message,
             receiver = messageReceiver,

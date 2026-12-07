@@ -367,11 +367,7 @@ public class SQLDHSessionStore extends PermanentlyCloseableSQLiteOpenHelper impl
 
     @Override
     public void executeNull() {
-        try {
-            getWritableDatabase().rawQuery("SELECT NULL").close();
-        } catch (Exception e) {
-            logger.error("Unable to execute initial query", e);
-        }
+        getWritableDatabase().rawQuery("SELECT NULL").close();
     }
 
     private DHSession dhSessionFromCursor(Cursor cursor, @NonNull ActiveTaskCodec handle) throws DHSessionStoreException {

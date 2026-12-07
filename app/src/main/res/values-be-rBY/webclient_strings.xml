@@ -38,7 +38,7 @@
     <string name="webclient_diagnostics_start">Пачаць</string>
     <string name="webclient_diagnostics_intro">Націсніце кнопку «Пачаць», каб запусціць тэст.</string>
     <string name="webclient_diagnostics_done">Гатова! Калі ў вас узнікаюць непаладкі з наладжваннем злучэння з праграмай для ПК або вэб-кліентам, адпраўце даныя ў службу падтрымкі Threema.</string>
-    <string name="webclient_scanned_md_linking_qr_code_title">Памылковы QR-код</string>
+    <string name="webclient_scanned_md_linking_qr_code_title">Няправільны QR-код</string>
     <!-- ${app_name_desktop} is a placeholder for the Desktop app's name, e.g. "Threema". ${menu_settings} is a placeholder for the name of the Settings menu entry. ${md_link_device} is a placeholder for the name of a UI element. They must be left as they are and not translated. -->
     <string name="webclient_scanned_md_linking_qr_code_message">QR-код, які вы прасканавалі, належыць новай праграме для камп’ютара (бэта).\n\nВярніцеся ў «Галоўнае меню &gt; ${app_name_desktop} 2.0 для камп’ютара (бэта)» і абярыце «${md_link_device}», каб звязацца з гэтай праграмай для камп’ютара.</string>
 </resources>

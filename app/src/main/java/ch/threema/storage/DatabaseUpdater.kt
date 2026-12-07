@@ -27,7 +27,7 @@ class DatabaseUpdater(
     }
 
     companion object {
-        const val VERSION = 133
+        const val VERSION = 134
 
         private val updates: List<(SQLiteDatabase, Context) -> DatabaseUpdate>
             get() = listOf(
@@ -139,6 +139,7 @@ class DatabaseUpdater(
                 update(::DatabaseUpdateToVersion131),
                 update(::DatabaseUpdateToVersion132),
                 update(::DatabaseUpdateToVersion133),
+                update(::DatabaseUpdateToVersion134),
             )
 
         private fun update(databaseUpdate: () -> DatabaseUpdate): (SQLiteDatabase, Context) -> DatabaseUpdate =

@@ -32,6 +32,7 @@
     <color name="file_picker_divider_color">#1f000000</color>
 
     <color name="voice_recorder_counter_background">@color/mention_background</color>
+    <color name="voice_recorder_divider">#D6D6D5</color>
 
     <color name="poll_detail_highlight_text_color">#88000000</color>
     <color name="poll_detail_highlight_bg_color">#ffcccccc</color>

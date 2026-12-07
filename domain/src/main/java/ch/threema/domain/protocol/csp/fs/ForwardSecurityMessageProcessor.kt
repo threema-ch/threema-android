@@ -30,6 +30,7 @@ import ch.threema.domain.protocol.csp.messages.fs.ForwardSecurityMode
 import ch.threema.domain.stores.ContactStore
 import ch.threema.domain.stores.DHSessionStore
 import ch.threema.domain.stores.DHSessionStoreException
+import ch.threema.domain.stores.DHSessionStoreProvider
 import ch.threema.domain.stores.IdentityStore
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.awaitOutgoingMessageAck
@@ -48,29 +49,14 @@ import kotlinx.coroutines.runBlocking
 private val logger = getThreemaLogger("ForwardSecurityMessageProcessor")
 
 class ForwardSecurityMessageProcessor(
-    private val dhSessionStore: DHSessionStore,
+    private val dhSessionStoreProvider: DHSessionStoreProvider,
     private val contactStore: ContactStore,
     private val identityStore: IdentityStore,
     private val nonceFactory: NonceFactory,
     private val statusListener: ForwardSecurityStatusListener,
 ) {
-    init {
-        dhSessionStore.setDHSessionStoreErrorHandler { peerIdentity, sessionId, handle ->
-            // Try to send a terminate to the peer contact
-            val contact = contactStore.getContactForIdentity(peerIdentity)
-            if (contact != null) {
-                runBlocking {
-                    sendTerminateAndDeleteSession(contact, sessionId, Cause.RESET, handle)
-                }
-            } else {
-                logger.error("Cannot send terminate to unknown contact where DH session is invalid")
-            }
-            // Show a status message to the user
-            if (contact != null) {
-                statusListener.postIllegalSessionState(sessionId, contact)
-            }
-        }
-    }
+    private val dhSessionStore: DHSessionStore
+        get() = dhSessionStoreProvider.dhSessionStore
 
     private var isFsEnabled = true
 
@@ -88,15 +74,31 @@ class ForwardSecurityMessageProcessor(
 
     fun isForwardSecurityEnabled() = isFsEnabled
 
+    fun onInvalidDHSessionState(peerIdentity: IdentityString, sessionId: DHSessionId, handle: ActiveTaskCodec) {
+        // Try to send a 'terminate' to the peer contact
+        val contact = contactStore.getContactForIdentity(peerIdentity)
+        if (contact != null) {
+            runBlocking {
+                sendTerminateAndDeleteSession(contact, sessionId, Cause.RESET, handle)
+            }
+        } else {
+            logger.error("Cannot send terminate to unknown contact where DH session is invalid")
+        }
+        // Show a status message to the user
+        if (contact != null) {
+            statusListener.postIllegalSessionState(sessionId, contact)
+        }
+    }
+
     /**
      * Check whether a forward security message from the given sender can be processed. If forward
-     * security is disabled because of md, this method sends a terminate to the contact and returns
+     * security is disabled because of md, this method sends a 'terminate' to the contact and returns
      * false.
      *
      * @param sender        the sender of the received message
      * @param sessionId     the session id of the received message
-     * @param sendTerminate true if a terminate should be sent
-     * @param handle        the task handle to allow sending a terminate
+     * @param sendTerminate true if a 'terminate' should be sent
+     * @param handle        the task handle to allow sending a 'terminate'
      * @return true if forward security is enabled, false otherwise
      */
     suspend fun canForwardSecurityMessageBeProcessed(

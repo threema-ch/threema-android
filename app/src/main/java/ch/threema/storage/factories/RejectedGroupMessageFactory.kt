@@ -1,11 +1,11 @@
 package ch.threema.storage.factories
 
+import ch.threema.android.buildContentValues
 import ch.threema.data.models.GroupModel
 import ch.threema.domain.models.MessageId
 import ch.threema.domain.types.IdentityString
 import ch.threema.storage.DatabaseCreationProvider
 import ch.threema.storage.DatabaseProvider
-import ch.threema.storage.buildContentValues
 import ch.threema.storage.runDelete
 import ch.threema.storage.runQuery
 

@@ -1,6 +1,7 @@
 package ch.threema.app.troubleshooting.contacts
 
 import android.content.Context
+import ch.threema.android.runTransaction
 import ch.threema.android.showToast
 import ch.threema.app.framework.BaseViewModel
 import ch.threema.app.multidevice.MultiDeviceManager
@@ -22,7 +23,6 @@ import ch.threema.storage.models.ContactModel as ContactModelOld
 import ch.threema.storage.models.DistributionListMemberModel
 import ch.threema.storage.models.MessageModel
 import ch.threema.storage.models.group.GroupMemberModel
-import ch.threema.storage.runTransaction
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay

@@ -11,6 +11,7 @@ import androidx.annotation.AnyThread
 import androidx.annotation.IntRange
 import ch.threema.app.utils.RuntimeUtil
 import ch.threema.base.utils.getThreemaLogger
+import ch.threema.feature.emoji.SpriteCoordinates
 import kotlinx.coroutines.CompletableDeferred
 
 private val logger = getThreemaLogger("EmojiDrawable")

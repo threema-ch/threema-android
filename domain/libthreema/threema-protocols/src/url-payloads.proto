@@ -9,7 +9,7 @@
 //
 // ## Threema Custom URI Scheme
 //
-// The following maps application flavours to custom URI schemes and the result
+// The following maps application flavors to custom URI schemes and the result
 // is defined as the _Custom URI Scheme_:
 //
 // - Consumer: `threema://`
@@ -18,10 +18,10 @@
 // - Blue: `threemablue://`
 // - OnPrem: `threemaonprem://`
 //
-// _OnPrem_ flavoured applications share the same URI scheme regardless of which
+// _OnPrem_ flavored applications share the same URI scheme regardless of which
 // OnPrem server they use.
 //
-// A _White-Labeled OnPrem_ flavour must define a custom URI scheme that
+// A _White-Labeled OnPrem_ flavor must define a custom URI scheme that
 // **MUST** fulfill the following rules:
 //
 // - It must be a valid URI scheme.
@@ -58,7 +58,7 @@ import "md-d2d-rendezvous.proto";
 //    - the path `'device-group/join'`, and
 //    - the URL fragment `#<url-safe-base64(DeviceGroupJoinRequestOrOffer)>`.
 //
-// ¹: For example, for the _Consumer_ application flavour the result could be
+// ¹: For example, for the _Consumer_ application flavor the result could be
 // `'threema://device-group/join#00112233..'`.
 //
 // When processing an offer or request to join the device group:
@@ -102,12 +102,12 @@ message DeviceGroupJoinRequestOrOffer {
 //
 // The following steps define the _Conference Call URL_:
 //
-// 1. If the application is built for the _Consumer_ or _Work_ flavour, return
+// 1. If the application is built for the _Consumer_ or _Work_ flavor, return
 //    the URL `https://conference.threema.ch/join`.
-// 2. If the application is built for the _Green_ or _Blue_ flavour, return the
+// 2. If the application is built for the _Green_ or _Blue_ flavor, return the
 //    URL `https://conference.test.threema.ch/join`.
-// 3. If the application is built for the _OnPrem_ flavour (including the
-//    _White-Labeled OnPrem_ flavour), return the URL defined by the OPPF
+// 3. If the application is built for the _OnPrem_ flavor (including the
+//    _White-Labeled OnPrem_ flavor), return the URL defined by the OPPF
 //    configuration (if any).
 //
 // When creating a new conference invitation:

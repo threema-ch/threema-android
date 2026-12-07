@@ -18,6 +18,7 @@ pub(crate) struct SequenceNumberValue<T>(pub(crate) T);
     [ SequenceNumberU64 ] [ u64 ];
 )]
 #[derive(Debug)]
+#[cfg_attr(test, derive(PartialEq))]
 pub(crate) struct struct_name {
     value: value_type,
 }

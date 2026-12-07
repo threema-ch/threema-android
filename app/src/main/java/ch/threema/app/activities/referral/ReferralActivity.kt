@@ -76,7 +76,9 @@ class ReferralActivity : ThreemaActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
+        if (isFinishing) {
+            return
+        }
         if (BuildFlavor.IS_WORK) {
             finish()
             return

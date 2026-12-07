@@ -1,16 +1,16 @@
 package ch.threema.app.notifications
 
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.eventbus.GlobalEventFlows
 import ch.threema.app.eventbus.events.ConversationEvent
 import ch.threema.app.eventbus.events.GroupEvent
 import ch.threema.app.eventbus.events.MessageEvent
-import ch.threema.app.monitors.Monitor
+import ch.threema.app.monitors.AppReadinessDependentMonitor
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.ConversationService
 import ch.threema.app.services.GroupService
 import ch.threema.app.services.LockAppService
 import ch.threema.app.services.notification.NotificationService
+import ch.threema.app.startup.AppStartupMonitor
 import ch.threema.data.IdentityProvider
 import ch.threema.data.datatypes.ConversationId
 import ch.threema.data.datatypes.GroupIdentity
@@ -22,23 +22,23 @@ import ch.threema.storage.models.GroupMessageModel
 import ch.threema.storage.models.MessageModel
 import ch.threema.storage.models.MessageType
 import ch.threema.storage.models.data.MessageContentsType
-import ch.threema.storage.models.getConversationId
+import ch.threema.storage.models.requireConversationId
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import org.koin.core.component.KoinComponent
 
 class ConversationNotificationUpdaterMonitor(
+    appStartupMonitor: AppStartupMonitor,
     private val globalEventFlows: GlobalEventFlows,
     private val conversationNotificationConverter: ConversationNotificationConverter,
     private val identityProvider: IdentityProvider,
     private val lockAppService: LockAppService,
     private val preferenceService: PreferenceService,
-) : Monitor("ConversationNotificationUpdaterMonitor"), KoinComponent {
-    private val notificationService: NotificationService? by injectNullableNonBinding()
-    private val conversationService: ConversationService? by injectNullableNonBinding()
-    private val groupService: GroupService? by injectNullableNonBinding()
+    private val notificationService: NotificationService,
+    private val conversationService: ConversationService,
+    private val groupService: GroupService,
+) : AppReadinessDependentMonitor("ConversationNotificationUpdaterMonitor", appStartupMonitor) {
 
-    override suspend fun run(): Unit = coroutineScope {
+    override suspend fun runWhenAppReady(): Unit = coroutineScope {
         launch {
             globalEventFlows.conversations.collect { event ->
                 when (event) {
@@ -96,7 +96,7 @@ class ConversationNotificationUpdaterMonitor(
     }
 
     private fun cancelNotification(conversationId: ConversationId) {
-        notificationService?.cancelAllConversationNotifications(conversationId)
+        notificationService.cancelAllConversationNotifications(conversationId)
     }
 
     private fun onNewMessage(message: MessageModel) {
@@ -104,7 +104,7 @@ class ConversationNotificationUpdaterMonitor(
             return
         }
 
-        val conversation = conversationService?.get(message)
+        val conversation = conversationService.get(message)
         if (conversation != null) {
             showConversationNotification(message, updateExisting = false)
         }
@@ -146,7 +146,7 @@ class ConversationNotificationUpdaterMonitor(
         if (message.isOutbox || message.isStatusMessage || message.isRead) {
             return
         }
-        notificationService?.showConversationNotification(
+        notificationService.showConversationNotification(
             conversationNotificationConverter.convertMessageNotification(message) ?: return,
             updateExisting,
         )
@@ -159,7 +159,7 @@ class ConversationNotificationUpdaterMonitor(
             )
             ?: return
         if (conversationReactionNotification.anyEmojiReactionExists) {
-            notificationService?.showEmojiReactionNotification(conversationReactionNotification)
+            notificationService.showEmojiReactionNotification(conversationReactionNotification)
         }
     }
 
@@ -180,22 +180,22 @@ class ConversationNotificationUpdaterMonitor(
         }
         val messageUid = message.uid
             ?: return
-        notificationService?.cancelEmojiReactionNotification(
-            conversationId = message.getConversationId(),
+        notificationService.cancelEmojiReactionNotification(
+            conversationId = message.requireConversationId(),
             messageUid = messageUid,
         )
     }
 
     private fun removeGroupCallNotifications(groupIdentity: GroupIdentity) {
-        val group = groupService?.getByGroupIdentity(groupIdentity) ?: return
-        notificationService?.cancelGroupCallNotification(group.localGroupId)
+        val group = groupService.getByGroupIdentity(groupIdentity) ?: return
+        notificationService.cancelGroupCallNotification(group.localGroupId)
     }
 
     private suspend fun watchAppLock() {
         lockAppService.watchLockState()
             .collect { state ->
                 if (state == LockAppService.LockState.LOCKED) {
-                    notificationService?.cancelConversationNotificationsOnLockApp()
+                    notificationService.cancelConversationNotificationsOnLockApp()
                 }
             }
     }

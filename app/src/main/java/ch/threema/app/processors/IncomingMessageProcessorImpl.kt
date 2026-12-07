@@ -1,7 +1,7 @@
 package ch.threema.app.processors
 
+import ch.threema.app.di.ServiceManagerProvider
 import ch.threema.app.eventbus.GlobalEventBuses
-import ch.threema.app.managers.ServiceManager
 import ch.threema.app.typingindicator.TypingIndicatorManager
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.data.repositories.ServerMessageModelRepository
@@ -11,28 +11,40 @@ import ch.threema.domain.protocol.csp.coders.MessageBox
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.IncomingMessageProcessor
 import ch.threema.storage.models.ServerMessageModel
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 
 private val logger = getThreemaLogger("IncomingMessageProcessorImpl")
 
 class IncomingMessageProcessorImpl(
-    private val serviceManager: ServiceManager,
     private val serverMessageModelRepository: ServerMessageModelRepository,
     private val globalEventBuses: GlobalEventBuses,
     private val typingIndicatorManager: TypingIndicatorManager,
-) : IncomingMessageProcessor {
+    private val serviceManagerProvider: ServiceManagerProvider,
+) : IncomingMessageProcessor, KoinComponent {
 
     override suspend fun processIncomingCspMessage(
         messageBox: MessageBox,
         handle: ActiveTaskCodec,
     ) {
-        IncomingMessageTask(messageBox, serviceManager, globalEventBuses, typingIndicatorManager).run(handle)
+        IncomingMessageTask(
+            messageBox = messageBox,
+            serviceManager = serviceManagerProvider.require(),
+            globalEventBuses = globalEventBuses,
+            typingIndicatorManager = typingIndicatorManager,
+        ).run(handle)
     }
 
     override suspend fun processIncomingD2mMessage(
         message: InboundD2mMessage.Reflected,
         handle: ActiveTaskCodec,
     ) {
-        IncomingReflectedMessageTask(message, serviceManager, globalEventBuses, typingIndicatorManager).run(handle)
+        IncomingReflectedMessageTask(
+            message = message,
+            serviceManager = serviceManagerProvider.require(),
+            globalEventBuses = globalEventBuses,
+            typingIndicatorManager = typingIndicatorManager,
+        ).run(handle)
     }
 
     override fun processIncomingServerAlert(alertData: CspMessage.ServerAlertData) {

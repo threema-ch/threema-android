@@ -1,6 +1,7 @@
 package ch.threema.app.processors.incomingcspmessage.fs
 
 import ch.threema.app.managers.ServiceManager
+import ch.threema.app.notifications.ForwardSecurityNotificationService
 import ch.threema.app.processors.incomingcspmessage.groupcontrol.handleIncomingGroupSyncRequest
 import ch.threema.app.processors.incomingcspmessage.groupcontrol.runCommonGroupReceiveSteps
 import ch.threema.base.utils.getThreemaLogger
@@ -12,6 +13,10 @@ import ch.threema.domain.protocol.csp.fs.ForwardSecurityDecryptionResult
 import ch.threema.domain.protocol.csp.messages.fs.ForwardSecurityDataReject
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.types.IdentityString
+import ch.threema.storage.factories.ContactMessageModelFactory
+import ch.threema.storage.factories.IncomingGroupSyncRequestLogModelFactory
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory
+import ch.threema.storage.factories.RejectedGroupMessageFactory
 import ch.threema.storage.models.ContactMessageModel
 import ch.threema.storage.models.DistributionListMessageModel
 import ch.threema.storage.models.GroupMessageModel
@@ -19,6 +24,8 @@ import ch.threema.storage.models.MessageModel
 import ch.threema.storage.models.MessageState
 import ch.threema.storage.models.MessageType
 import java.time.Instant
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("IncomingForwardSecurityRejectTask")
 
@@ -26,7 +33,8 @@ class IncomingForwardSecurityRejectTask(
     private val sender: Contact,
     private val data: ForwardSecurityDataReject,
     private val serviceManager: ServiceManager,
-) : IncomingForwardSecurityEnvelopeTask {
+) : IncomingForwardSecurityEnvelopeTask, KoinComponent {
+    private val outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory by inject()
     private val forwardSecurityMessageProcessor by lazy { serviceManager.forwardSecurityMessageProcessor }
     private val messageService by lazy { serviceManager.messageService }
     private val voipStateService by lazy { serviceManager.voipStateService }
@@ -35,8 +43,10 @@ class IncomingForwardSecurityRejectTask(
     private val contactStore by lazy { serviceManager.contactStore }
     private val contactModelRepository by lazy { serviceManager.modelRepositories.contacts }
     private val groupService by lazy { serviceManager.groupService }
-    private val databaseService by lazy { serviceManager.databaseService }
-    private val notificationService by lazy { serviceManager.notificationService }
+    private val forwardSecurityNotificationService: ForwardSecurityNotificationService by inject()
+    private val contactMessageModelFactory: ContactMessageModelFactory by inject()
+    private val rejectedGroupMessageFactory: RejectedGroupMessageFactory by inject()
+    private val incomingGroupSyncRequestLogModelFactory: IncomingGroupSyncRequestLogModelFactory by inject()
 
     override suspend fun run(handle: ActiveTaskCodec): ForwardSecurityDecryptionResult {
         logger.info("Received a reject message for message {}", data.rejectedApiMessageId)
@@ -93,6 +103,7 @@ class IncomingForwardSecurityRejectTask(
             groupIdentity,
             sender.identity,
             handle,
+            outgoingGroupSyncRequestLogModelFactory,
             serviceManager,
         )
 
@@ -116,7 +127,7 @@ class IncomingForwardSecurityRejectTask(
                     logger.error("Could not get cached sender contact")
                     return
                 }
-                handleIncomingGroupSyncRequest(group, senderContact, handle, serviceManager)
+                handleIncomingGroupSyncRequest(group, senderContact, handle, incomingGroupSyncRequestLogModelFactory, serviceManager)
             }
             // 5.2 Abort these steps
             return
@@ -134,7 +145,7 @@ class IncomingForwardSecurityRejectTask(
     }
 
     private fun getContactMessageModel(): MessageModel? =
-        databaseService.contactMessageModelFactory.getByApiMessageIdAndIdentityAndIsOutbox(
+        contactMessageModelFactory.getByApiMessageIdAndIdentityAndIsOutbox(
             data.rejectedApiMessageId,
             sender.identity,
             true,
@@ -182,7 +193,7 @@ class IncomingForwardSecurityRejectTask(
                 // Show a notification that a reject was received (if the contact is known)
                 contactService.getByIdentity(messageModel.identity)
                     ?.let { contactService.createReceiver(it) }?.let { receiver ->
-                        notificationService.showForwardSecurityMessageRejectedNotification(receiver)
+                        forwardSecurityNotificationService.showForwardSecurityMessageRejectedNotification(receiver)
                     }
             }
 
@@ -213,7 +224,7 @@ class IncomingForwardSecurityRejectTask(
                 )
 
                 // Add the sender to the list of recipients requesting a re-send
-                databaseService.rejectedGroupMessageFactory.insertMessageReject(
+                rejectedGroupMessageFactory.insertMessageReject(
                     messageModel.messageId!!,
                     sender.identity,
                     group.getDatabaseId(),
@@ -221,7 +232,7 @@ class IncomingForwardSecurityRejectTask(
 
                 // Show a notification that a reject was received
                 groupService.createReceiver(group)?.let {
-                    notificationService.showForwardSecurityMessageRejectedNotification(it)
+                    forwardSecurityNotificationService.showForwardSecurityMessageRejectedNotification(it)
                 }
             }
 

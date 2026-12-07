@@ -93,6 +93,7 @@ class ThreemaRawContactCursor private constructor(
                 )
             }
         } catch (e: IllegalArgumentException) {
+            runCatching { cursor.close() }
             throw CursorCreateException(cause = e)
         }
     }

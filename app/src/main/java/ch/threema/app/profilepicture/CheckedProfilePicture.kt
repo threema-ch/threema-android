@@ -1,14 +1,16 @@
 package ch.threema.app.profilepicture
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import ch.threema.android.toJpegByteArray
 import ch.threema.android.use
 import ch.threema.app.utils.BitmapUtil
 import ch.threema.app.utils.ExifInterface
 import ch.threema.domain.protocol.csp.ProtocolDefines
-import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import kotlinx.serialization.Serializable
 
 /**
@@ -17,15 +19,9 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 class CheckedProfilePicture private constructor(override val bytes: ByteArray) : ProfilePicture {
-
-    override fun isValid() = true
-
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
-        if (javaClass != other?.javaClass) return false
-
-        other as CheckedProfilePicture
-
+        if (other !is CheckedProfilePicture) return false
         return bytes.contentEquals(other.bytes)
     }
 
@@ -38,13 +34,29 @@ class CheckedProfilePicture private constructor(override val bytes: ByteArray) :
         private const val QUALITY = 100
 
         /**
-         * Read the profile picture from the file. The bytes are checked to be a valid profile picture. In case the bytes are not valid, they are
+         * Read the profile picture from the [uri]. The bytes are checked to be a valid profile picture. In case the bytes are not valid, they are
          * converted to a jpeg of the correct dimensions. If this fails, null is returned.
          */
         @JvmStatic
-        fun getOrConvertFromFile(profilePictureFile: File?): CheckedProfilePicture? =
+        fun getOrConvertFromUri(context: Context, uri: Uri?): CheckedProfilePicture? =
             try {
-                profilePictureFile?.readBytes()
+                context.contentResolver.openInputStream(uri ?: return null)?.use {
+                    getOrConvertFromInputStream(it)
+                }
+            } catch (_: IOException) {
+                null
+            }
+
+        /**
+         * Read the profile picture from the [inputStream]. The bytes are checked to be a valid profile picture. In case the bytes are not valid,
+         * they are converted to a jpeg of the correct dimensions. If this fails, null is returned.
+         *
+         * It is the responsibility of the caller to close the [inputStream]
+         */
+        @JvmStatic
+        fun getOrConvertFromInputStream(inputStream: InputStream): CheckedProfilePicture? =
+            try {
+                inputStream.readBytes()
             } catch (_: IOException) {
                 null
             }

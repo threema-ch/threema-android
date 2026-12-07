@@ -4,14 +4,14 @@ use core::cell::RefCell;
 #[cfg(all(test, feature = "slow_tests"))]
 use std::sync::MutexGuard;
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{HashMap, HashSet},
     rc::Rc,
     sync::{Arc, Mutex},
+    vec::IntoIter,
 };
 
 use derive_builder::Builder;
 use duplicate::duplicate_item;
-use itertools::Itertools as _;
 use tracing::warn;
 
 use crate::{
@@ -33,19 +33,31 @@ use crate::{
         user_profile::{UserProfile, UserProfileProvider},
     },
     protobuf,
-    provider::{NonceProvider, ProviderError, ShortcutProvider},
+    provider::{BatchIterator, NonceProvider, ProviderError, ShortcutProvider},
     utils::{
         sync::MutexPoisonPanic as _,
         update::{Apply as _, TryApply as _},
     },
 };
 
+struct InMemoryDbBatchIterator<T, const BATCH_SIZE: usize>(IntoIter<T>);
+impl<T, const BATCH_SIZE: usize> BatchIterator<T> for InMemoryDbBatchIterator<T, BATCH_SIZE> {
+    fn next(&mut self) -> Result<Option<Vec<T>>, ProviderError> {
+        let batch = self.0.by_ref().take(BATCH_SIZE).collect::<Vec<_>>();
+        if batch.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(batch))
+        }
+    }
+}
+
 #[cfg_attr(test, derive(Debug))]
 pub(crate) struct InMemoryDbStorage {
     pub(crate) user_identity: ThreemaId,
     pub(crate) user_profile: UserProfile,
-    pub(crate) csp_e2e_nonce_storage: BTreeSet<HashedNonce>,
-    pub(crate) d2x_nonce_storage: BTreeSet<HashedNonce>,
+    pub(crate) csp_e2e_nonce_storage: HashSet<HashedNonce>,
+    pub(crate) d2d_nonce_storage: HashSet<HashedNonce>,
     pub(crate) settings: Settings,
     pub(crate) contacts: InMemoryDbContacts,
     pub(crate) distribution_lists: InMemoryDbDistributionLists,
@@ -61,7 +73,7 @@ impl InMemoryDbStorage {
         assert_eq!(self.user_identity, other.user_identity);
         assert_eq!(self.user_profile, other.user_profile);
         assert_eq!(self.csp_e2e_nonce_storage, other.csp_e2e_nonce_storage);
-        assert_eq!(self.d2x_nonce_storage, other.d2x_nonce_storage);
+        assert_eq!(self.d2d_nonce_storage, other.d2d_nonce_storage);
         assert_eq!(self.settings, other.settings);
         assert_eq!(self.contacts, other.contacts);
         assert_eq!(self.distribution_lists, other.distribution_lists);
@@ -80,8 +92,6 @@ impl ShortcutProvider for DefaultShortcutProvider {
     }
 }
 
-const NONCES_PER_BATCH: usize = (2_usize << 20).strict_div(HashedNonce::LENGTH); // 1 MiB per batch.
-
 /// In-memory CSP E2EE nonce provider.
 pub(crate) struct InMemoryDbCspE2eNonceProvider(Arc<Mutex<InMemoryDbStorage>>);
 
@@ -89,9 +99,22 @@ pub(crate) struct InMemoryDbCspE2eNonceProvider(Arc<Mutex<InMemoryDbStorage>>);
 pub struct InMemoryDbD2xNonceProvider(Arc<Mutex<InMemoryDbStorage>>);
 
 #[duplicate_item(
+    struct_name;
+    [ InMemoryDbCspE2eNonceProvider ];
+    [ InMemoryDbD2xNonceProvider ];
+)]
+impl struct_name {
+    /// Amount of nonces yielded per [`BatchIterator::next`] call.
+    ///
+    /// Note: To balance function call overhead with memory pressure, a batch of about 1 MiB, i.e. 2^15
+    /// hashed nonces, is recommended.
+    const NONCES_PER_BATCH: usize = (1_usize << 20).strict_div(HashedNonce::LENGTH);
+}
+
+#[duplicate_item(
     struct_name                       nonce_storage;
     [ InMemoryDbCspE2eNonceProvider ] [ csp_e2e_nonce_storage ];
-    [ InMemoryDbD2xNonceProvider ]    [ d2x_nonce_storage ];
+    [ InMemoryDbD2xNonceProvider ]    [ d2d_nonce_storage ];
 )]
 impl NonceProvider for struct_name {
     fn add_many(&mut self, hashed_nonces: Vec<HashedNonce>) -> Result<(), ProviderError> {
@@ -100,18 +123,17 @@ impl NonceProvider for struct_name {
         Ok(())
     }
 
-    fn get_many(&self, batch_index: usize) -> Result<Vec<HashedNonce>, ProviderError> {
-        let overflow_error = || ProviderError::ConversionError("'batch_index' exceeds maximum".to_owned());
-        let range = batch_index
-            .checked_mul(NONCES_PER_BATCH)
-            .ok_or(overflow_error())?
-            ..batch_index
-                .checked_add(1)
-                .ok_or(overflow_error())?
-                .checked_mul(NONCES_PER_BATCH)
-                .ok_or(overflow_error())?;
-        let storage = self.0.lock_unwrap();
-        Ok(storage.nonce_storage.iter().get(range).cloned().collect())
+    fn get_iterator(&self) -> Result<Box<dyn BatchIterator<HashedNonce> + Send + Sync>, ProviderError> {
+        let nonces = self
+            .0
+            .lock_unwrap()
+            .nonce_storage
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>();
+        Ok(Box::new(
+            InMemoryDbBatchIterator::<_, { Self::NONCES_PER_BATCH }>(nonces.into_iter()),
+        ))
     }
 
     fn has(&self, hashed_nonce: &HashedNonce) -> Result<bool, ProviderError> {
@@ -158,12 +180,14 @@ impl UserProfileProvider for InMemoryDbUserProfileProvider {
 }
 
 type InMemoryDbContacts = HashMap<ThreemaId, ContactWithProfilePictures>;
-type InMemoryDbGroups = BTreeMap<GroupIdentity, GroupWithProfilePicture>;
-type InMemoryDbDistributionLists = BTreeMap<DistributionListId, DistributionList>;
+type InMemoryDbGroups = HashMap<GroupIdentity, GroupWithProfilePicture>;
+type InMemoryDbDistributionLists = HashMap<DistributionListId, DistributionList>;
 
 /// In-memory contact provider.
 pub(crate) struct InMemoryDbContactProvider(Arc<Mutex<InMemoryDbStorage>>);
 impl InMemoryDbContactProvider {
+    const CONTACTS_PER_BATCH: usize = 4;
+
     fn ensure_not_user_identity(
         storage: &InMemoryDbStorage,
         identity: ThreemaId,
@@ -334,6 +358,17 @@ impl ContactProvider for InMemoryDbContactProvider {
         Ok(storage.contacts.keys().copied().collect())
     }
 
+    fn get_iterator(
+        &self,
+    ) -> Result<Box<dyn BatchIterator<ContactWithProfilePictures> + Send + Sync>, ProviderError> {
+        let storage = self.0.lock_unwrap();
+        Ok(Box::new(
+            InMemoryDbBatchIterator::<_, { Self::CONTACTS_PER_BATCH }>(
+                storage.contacts.values().cloned().collect::<Vec<_>>().into_iter(),
+            ),
+        ))
+    }
+
     fn get_with_profile_pictures(
         &self,
         identity: ThreemaId,
@@ -364,6 +399,9 @@ impl ContactProvider for InMemoryDbContactProvider {
 
 /// In-memory distribution list provider.
 pub(crate) struct InMemoryDbDistributionListProvider(Arc<Mutex<InMemoryDbStorage>>);
+impl InMemoryDbDistributionListProvider {
+    const DISTRIBUTION_LISTS_PER_BATCH: usize = 2048;
+}
 impl DistributionListProvider for InMemoryDbDistributionListProvider {
     fn add(&mut self, distribution_lists: Vec<DistributionList>) -> Result<(), ProviderError> {
         let mut storage = self.0.lock_unwrap();
@@ -412,10 +450,28 @@ impl DistributionListProvider for InMemoryDbDistributionListProvider {
         let storage = self.0.lock_unwrap();
         Ok(storage.distribution_lists.keys().copied().collect())
     }
+
+    fn get_iterator(&self) -> Result<Box<dyn BatchIterator<DistributionList> + Send + Sync>, ProviderError> {
+        let storage = self.0.lock_unwrap();
+        Ok(Box::new(InMemoryDbBatchIterator::<
+            _,
+            { Self::DISTRIBUTION_LISTS_PER_BATCH },
+        >(
+            storage
+                .distribution_lists
+                .values()
+                .cloned()
+                .collect::<Vec<_>>()
+                .into_iter(),
+        )))
+    }
 }
 
 /// In-memory group provider.
 pub(crate) struct InMemoryDbGroupProvider(Arc<Mutex<InMemoryDbStorage>>);
+impl InMemoryDbGroupProvider {
+    const GROUPS_PER_BATCH: usize = 8;
+}
 impl GroupProvider for InMemoryDbGroupProvider {
     fn add_with_profile_picture(
         &mut self,
@@ -557,6 +613,18 @@ impl GroupProvider for InMemoryDbGroupProvider {
         Ok(storage.groups.keys().copied().collect())
     }
 
+    fn get_iterator(
+        &self,
+    ) -> Result<Box<dyn BatchIterator<GroupWithProfilePicture> + Send + Sync>, ProviderError> {
+        let storage = self.0.lock_unwrap();
+
+        Ok(Box::new(
+            InMemoryDbBatchIterator::<_, { Self::GROUPS_PER_BATCH }>(
+                storage.groups.values().cloned().collect::<Vec<_>>().into_iter(),
+            ),
+        ))
+    }
+
     fn get_with_profile_picture(
         &self,
         identity: GroupIdentity,
@@ -591,12 +659,16 @@ impl GroupProvider for InMemoryDbGroupProvider {
     }
 }
 
-type InMemoryDbConversations = BTreeMap<ConversationId, BTreeMap<MessageId, MessageState>>;
+type InMemoryDbConversations = HashMap<ConversationId, HashMap<MessageId, MessageState>>;
 
 /// In-memory message provider.
 pub(crate) struct InMemoryDbConversationProvider(Arc<Mutex<InMemoryDbStorage>>);
 impl InMemoryDbConversationProvider {
-    const MESSAGES_PER_BATCH: usize = 512;
+    /// Amount of messages yielded per [`BatchIterator::next`] call.
+    ///
+    /// Note: To balance function call overhead with memory pressure, a batch of about 1 MiB is recommended.
+    /// With an estimated message size of 512B (~500 chars) it results in 2048 messages.
+    const MESSAGES_PER_BATCH: usize = (1_usize << 20).strict_div(512);
 
     fn ensure_conversation_exists(
         storage: &InMemoryDbStorage,
@@ -743,26 +815,13 @@ impl ConversationProvider for InMemoryDbConversationProvider {
         Ok(())
     }
 
-    fn get_many_messages(
+    fn get_iterator(
         &self,
         conversation_type: ConversationType,
-        batch_index: usize,
-    ) -> Result<Vec<MessageState>, ProviderError> {
-        let overflow_error = || ProviderError::ConversionError("'batch_index' exceeds maximum".to_owned());
-
-        // Compute range.
-        let range = batch_index
-            .checked_mul(Self::MESSAGES_PER_BATCH)
-            .ok_or(overflow_error())?
-            ..batch_index
-                .checked_add(1)
-                .ok_or(overflow_error())?
-                .checked_mul(Self::MESSAGES_PER_BATCH)
-                .ok_or(overflow_error())?;
-
-        // Return all messages in range.
-        let storage = self.0.lock_unwrap();
-        Ok(storage
+    ) -> Result<Box<dyn BatchIterator<MessageState> + Send + Sync>, ProviderError> {
+        let messages = self
+            .0
+            .lock_unwrap()
             .conversations
             .iter()
             .filter_map(|(conversation_id, conversation)| {
@@ -773,9 +832,11 @@ impl ConversationProvider for InMemoryDbConversationProvider {
                 }
             })
             .flat_map(|conversation| conversation.values())
-            .get(range)
             .cloned()
-            .collect())
+            .collect::<Vec<_>>();
+        Ok(Box::new(
+            InMemoryDbBatchIterator::<_, { Self::MESSAGES_PER_BATCH }>(messages.into_iter()),
+        ))
     }
 
     fn get_messages_metadata(
@@ -815,12 +876,17 @@ impl ConversationProvider for InMemoryDbConversationProvider {
     }
 }
 
-type InMemoryDbPolls = BTreeMap<(ConversationId, PollId), Poll>;
+type InMemoryDbPolls = HashMap<(ConversationId, PollId), Poll>;
 
 /// In-memory poll provider.
 pub(crate) struct InMemoryDbPollProvider(Arc<Mutex<InMemoryDbStorage>>);
 impl InMemoryDbPollProvider {
-    const POLLS_PER_BATCH: usize = 100;
+    /// Amount of polls yielded per [`BatchIterator::next`] call.
+    ///
+    /// Note: To balance function call overhead with memory pressure, a batch of about 1 MiB is recommended.
+    /// With an estimated poll size of 512B, where the description holds ~500 characters, this will result in
+    /// 2048 polls.
+    const POLLS_PER_BATCH: usize = (1_usize << 20).strict_div(512);
 }
 impl PollProvider for InMemoryDbPollProvider {
     fn add(&mut self, polls: Vec<Poll>) -> Result<(), ProviderError> {
@@ -828,7 +894,7 @@ impl PollProvider for InMemoryDbPollProvider {
 
         for poll in &polls {
             // Check whether referred contact/group does not exists and bail if it's a distribution list.
-            match poll.conversation {
+            match poll.conversation_id {
                 ConversationId::Contact(identity) => {
                     if !storage.contacts.contains_key(&identity) {
                         return Err(ProviderError::ContractViolation(format!(
@@ -863,7 +929,7 @@ impl PollProvider for InMemoryDbPollProvider {
             }
 
             // Bail if the poll already exists.
-            if storage.polls.contains_key(&(poll.conversation, poll.id)) {
+            if storage.polls.contains_key(&(poll.conversation_id, poll.id)) {
                 return Err(ProviderError::ContractViolation(format!(
                     "Poll {} already exists",
                     poll.id
@@ -884,29 +950,20 @@ impl PollProvider for InMemoryDbPollProvider {
         }
 
         // Add all polls.
-        storage
-            .polls
-            .extend(polls.into_iter().map(|poll| ((poll.conversation, poll.id), poll)));
+        storage.polls.extend(
+            polls
+                .into_iter()
+                .map(|poll| ((poll.conversation_id, poll.id), poll)),
+        );
 
         Ok(())
     }
 
-    fn get_many(&self, batch_index: usize) -> Result<Vec<Poll>, ProviderError> {
-        let overflow_error = || ProviderError::ConversionError("'batch_index' exceeds maximum".to_owned());
-
-        // Compute range.
-        let range = batch_index
-            .checked_mul(Self::POLLS_PER_BATCH)
-            .ok_or(overflow_error())?
-            ..batch_index
-                .checked_add(1)
-                .ok_or(overflow_error())?
-                .checked_mul(Self::POLLS_PER_BATCH)
-                .ok_or(overflow_error())?;
-
-        // Return all polls for range.
+    fn get_iterator(&self) -> Result<Box<dyn BatchIterator<Poll> + Send + Sync>, ProviderError> {
         let storage = self.0.lock_unwrap();
-        Ok(storage.polls.values().get(range).cloned().collect())
+        Ok(Box::new(InMemoryDbBatchIterator::<_, { Self::POLLS_PER_BATCH }>(
+            storage.polls.values().cloned().collect::<Vec<_>>().into_iter(),
+        )))
     }
 }
 
@@ -961,7 +1018,7 @@ impl core::fmt::Debug for provider_type {
 impl core::fmt::Debug for InMemoryDbConversationProvider {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let storage = self.0.lock_unwrap();
-        let messages: usize = storage.conversations.values().map(BTreeMap::len).sum();
+        let messages: usize = storage.conversations.values().map(HashMap::len).sum();
         formatter
             .debug_struct("InMemoryDbConversationProvider")
             .field("conversations", &storage.conversations.len())
@@ -994,6 +1051,9 @@ pub struct InMemoryDbInit {
     /// Initial CSP E2E nonces.
     pub csp_nonces: Vec<HashedNonce>,
 
+    /// Initial D2D nonces.
+    pub d2d_nonces: Vec<HashedNonce>,
+
     /// Initial polls.
     pub polls: Vec<Poll>,
 
@@ -1020,7 +1080,7 @@ impl From<InMemoryDbInit> for InMemoryDb {
 
                 csp_e2e_nonce_storage: init.csp_nonces.into_iter().collect(),
 
-                d2x_nonce_storage: BTreeSet::new(),
+                d2d_nonce_storage: init.d2d_nonces.into_iter().collect(),
 
                 settings: init.settings,
 
@@ -1054,7 +1114,7 @@ impl From<InMemoryDbInit> for InMemoryDb {
                 conversations: init
                     .messages
                     .into_iter()
-                    .fold(BTreeMap::new(), |mut map, message| {
+                    .fold(HashMap::new(), |mut map, message| {
                         let _ = map
                             .entry(message.conversation_id)
                             .or_default()
@@ -1065,7 +1125,7 @@ impl From<InMemoryDbInit> for InMemoryDb {
                 polls: init
                     .polls
                     .into_iter()
-                    .map(|poll| ((poll.conversation, poll.id), poll))
+                    .map(|poll| ((poll.conversation_id, poll.id), poll))
                     .collect(),
             })),
         }
@@ -1083,6 +1143,7 @@ impl InMemoryDb {
             distribution_lists: Vec::new(),
             groups: Vec::new(),
             csp_nonces: Vec::new(),
+            d2d_nonces: Vec::new(),
             polls: Vec::new(),
             messages: Vec::new(),
         }
@@ -1124,6 +1185,7 @@ impl InMemoryDb {
             csp_nonces: Arc::new(Mutex::new(InMemoryDbCspE2eNonceProvider(Arc::clone(
                 &self.storage,
             )))),
+            d2d_nonces: Arc::new(Mutex::new(InMemoryDbD2xNonceProvider(Arc::clone(&self.storage)))),
             polls: Arc::new(Mutex::new(InMemoryDbPollProvider(Arc::clone(&self.storage)))),
             conversations: Arc::new(Mutex::new(InMemoryDbConversationProvider(Arc::clone(
                 &self.storage,

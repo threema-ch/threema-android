@@ -16,6 +16,7 @@ import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.provider.ContactsContract;
+import android.text.format.DateUtils;
 import android.widget.Toast;
 
 import org.koin.java.KoinJavaComponent;
@@ -31,21 +32,28 @@ import androidx.annotation.WorkerThread;
 import androidx.core.content.ContextCompat;
 import ch.threema.app.R;
 import ch.threema.app.ThreemaApplication;
+import ch.threema.app.profilepicture.RawProfilePicture;
 import ch.threema.app.services.FileService;
 import ch.threema.app.services.UserService;
 import ch.threema.data.models.ContactModel;
 import ch.threema.data.models.ContactModelData;
 import ch.threema.data.datatypes.AndroidContactLookupInfo;
 
+import static ch.threema.android.BitmapExtensionsKt.toJpegByteArray;
 import static ch.threema.android.PermissionExtensionsKt.checkGrantedPermission;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
-import static ch.threema.storage.models.ContactModel.DEFAULT_ANDROID_CONTACT_AVATAR_EXPIRY;
 
 public class AndroidContactUtil {
     private static final Logger logger = getThreemaLogger("AndroidContactUtil");
 
+    /**
+     * Timeout for profile pictures of linked contacts
+     */
+    private static final long DEFAULT_ANDROID_CONTACT_PROFILE_PICTURE_EXPIRY = DateUtils.DAY_IN_MILLIS * 14;
+
     private static AndroidContactUtil sInstance = null;
 
+    @Deprecated
     public static synchronized AndroidContactUtil getInstance() {
         if (sInstance == null) {
             sInstance = new AndroidContactUtil();
@@ -116,12 +124,16 @@ public class AndroidContactUtil {
         // contactUri will be null if permission is not granted
         Uri contactUri = getAndroidContactUri(contactModel, context);
         if (contactUri != null) {
-            Bitmap bitmap = AvatarConverterUtil.convert(ThreemaApplication.getAppContext(), contactUri);
+            Bitmap bitmap = AvatarConverterUtil.convert(context, contactUri);
 
             if (bitmap != null) {
                 try {
-                    fileService.writeAndroidDefinedProfilePicture(contactModel.getIdentity(), BitmapUtil.bitmapToByteArray(bitmap, Bitmap.CompressFormat.PNG, 100));
-                    contactModel.setLocalAvatarExpires(Instant.ofEpochMilli(System.currentTimeMillis() + DEFAULT_ANDROID_CONTACT_AVATAR_EXPIRY));
+                    var bytes = toJpegByteArray(bitmap, 100);
+                    if (bytes != null) {
+                        fileService.writeAndroidDefinedProfilePicture(contactModel.getIdentity(), RawProfilePicture.getFromBytes(bytes));
+                    }
+
+                    contactModel.setLocalProfilePictureExpires(Instant.now().plusMillis(DEFAULT_ANDROID_CONTACT_PROFILE_PICTURE_EXPIRY));
                     return;
                 } catch (Exception e) {
                     logger.error("Exception while writing android defined profile picture", e);
@@ -136,7 +148,7 @@ public class AndroidContactUtil {
                 logger.info("Removing android defined profile picture for identity {}", contactModel.getIdentity());
                 boolean success = fileService.removeAndroidDefinedProfilePicture(contactModel.getIdentity());
                 if (success) {
-                    contactModel.setLocalAvatarExpires(Instant.ofEpochMilli(System.currentTimeMillis() + DEFAULT_ANDROID_CONTACT_AVATAR_EXPIRY));
+                    contactModel.setLocalProfilePictureExpires(Instant.now().plusMillis(DEFAULT_ANDROID_CONTACT_PROFILE_PICTURE_EXPIRY));
                     return;
                 }
             }

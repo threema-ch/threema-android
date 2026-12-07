@@ -3,6 +3,8 @@ package ch.threema.app.multidevice
 import android.os.Build
 import androidx.annotation.AnyThread
 import androidx.annotation.WorkerThread
+import ch.threema.app.di.AppNotReadyException
+import ch.threema.app.di.EagerlyCreatedSessionAware
 import ch.threema.app.managers.ServiceManager
 import ch.threema.app.multidevice.linking.DeviceLinkingCancelledException
 import ch.threema.app.multidevice.linking.DeviceLinkingStatus
@@ -15,6 +17,7 @@ import ch.threema.app.tasks.DeviceLinkingController
 import ch.threema.app.tasks.FSRefreshStepsTask
 import ch.threema.app.tasks.TaskCreator
 import ch.threema.base.utils.getThreemaLogger
+import ch.threema.common.DispatcherProvider
 import ch.threema.common.toHexString
 import ch.threema.data.repositories.ServerMessageModelRepository
 import ch.threema.domain.models.IdentityState
@@ -42,14 +45,9 @@ import ch.threema.storage.models.ServerMessageModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 private val logger = getThreemaLogger("MultiDeviceManagerImpl")
@@ -66,22 +64,44 @@ class MultiDeviceManagerImpl(
     private val encryptedPreferenceStore: EncryptedPreferenceStore,
     private val serverMessageModelRepository: ServerMessageModelRepository,
     private val version: Version,
-) : MultiDeviceManager {
+    private val dispatcherProvider: DispatcherProvider,
+) : MultiDeviceManager, EagerlyCreatedSessionAware {
     private var reconnectHandle: ReconnectableServerConnection? = null
 
-    private var _persistedProperties: PersistedMultiDeviceProperties? = null
-    private var _properties = MutableSharedFlow<MultiDeviceProperties?>(
-        replay = 1,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    private var _properties: PropertiesWrapper? = null
+
+    private data class PropertiesWrapper(
+        val persistedProperties: PersistedMultiDeviceProperties?,
+        val properties: MultiDeviceProperties?,
     )
 
-    init {
-        CoroutineScope(Dispatchers.Default).launch {
-            _persistedProperties = loadProperties()
-                .also {
-                    _properties.emit(it?.let(::mapPersistedProperties))
-                }
+    override suspend fun onSessionStarted() {
+        val properties = loadProperties()
+        _properties = PropertiesWrapper(
+            persistedProperties = properties,
+            properties = properties?.let(::mapPersistedProperties),
+        )
+    }
+
+    private suspend fun loadProperties(): PersistedMultiDeviceProperties? {
+        val bytes = withContext(dispatcherProvider.io) {
+            encryptedPreferenceStore.getBytes(EncryptedPreferenceStore.PREFS_MD_PROPERTIES)
         }
+            ?: return null
+        return try {
+            PersistedMultiDeviceProperties.deserialize(bytes)
+        } catch (e: PersistedMultiDeviceProperties.DeserializeException) {
+            logger.error("Persisted properties are invalid. Remove properties.", e)
+            withContext(dispatcherProvider.io) {
+                encryptedPreferenceStore.remove(EncryptedPreferenceStore.PREFS_MD_PROPERTIES)
+            }
+            null
+        }
+    }
+
+    override suspend fun onSessionEnded() {
+        _properties = null
+        reconnectHandle = null
     }
 
     fun setReconnectHandle(reconnectHandle: ReconnectableServerConnection) {
@@ -94,15 +114,17 @@ class MultiDeviceManagerImpl(
      *  - update the value of [properties]
      */
     private var persistedProperties: PersistedMultiDeviceProperties?
+        get() = (_properties ?: throw AppNotReadyException()).persistedProperties
         set(value) {
-            _persistedProperties = value
+            _properties = PropertiesWrapper(
+                persistedProperties = value,
+                properties = value?.let(::mapPersistedProperties),
+            )
             saveProperties(value)
-            _properties.tryEmit(value?.let(::mapPersistedProperties))
         }
-        get() = _persistedProperties
 
     private val properties: MultiDeviceProperties?
-        get() = runBlocking { _properties.first() }
+        get() = (_properties ?: throw AppNotReadyException()).properties
 
     override val propertiesProvider: MultiDevicePropertyProvider = MultiDevicePropertyProvider {
         properties ?: throw NullPointerException("MultiDeviceProperties must not be null")
@@ -113,7 +135,8 @@ class MultiDeviceManagerImpl(
     }
 
     // TODO(ANDR-2519): Remove when md allows fs
-    override val isMdDisabledOrSupportsFs = !isMultiDeviceActive || IS_FS_SUPPORTED_WITH_MD
+    override val isMdDisabledOrSupportsFs: Boolean
+        get() = !isMultiDeviceActive || IS_FS_SUPPORTED_WITH_MD
 
     override val isMultiDeviceActive: Boolean
         get() = properties != null
@@ -210,7 +233,7 @@ class MultiDeviceManagerImpl(
 
     @AnyThread
     override suspend fun loadLinkedDevices(taskCreator: TaskCreator): Result<Map<DeviceId, DevicesInfo.AugmentedDeviceInfo>> =
-        withContext(Dispatchers.IO) {
+        withContext(dispatcherProvider.io) {
             if (isMultiDeviceActive) {
                 taskCreator.scheduleGetLinkedDevicesTask().await().toResult()
             } else {
@@ -401,42 +424,13 @@ class MultiDeviceManagerImpl(
         ).also { logger.trace("Device info created: {}", it) }
     }
 
-    private suspend fun loadProperties(): PersistedMultiDeviceProperties? {
-        return withContext(Dispatchers.IO) {
-            if (encryptedPreferenceStore.containsKey(EncryptedPreferenceStore.PREFS_MD_PROPERTIES)) {
-                val bytes = encryptedPreferenceStore.getBytes(EncryptedPreferenceStore.PREFS_MD_PROPERTIES)
-                    ?: return@withContext null
-
-                logger.trace("Properties size={}", bytes.size)
-                try {
-                    // return:
-                    PersistedMultiDeviceProperties.deserialize(bytes).also {
-                        logger.trace(
-                            "Deserialized persisted md properties: {} -> {}",
-                            bytes.toHexString(5),
-                            it,
-                        )
-                    }
-                } catch (e: PersistedMultiDeviceProperties.DeserializeException) {
-                    logger.error("Persisted properties are invalid. Remove properties.", e)
-                    encryptedPreferenceStore.remove(EncryptedPreferenceStore.PREFS_MD_PROPERTIES)
-                    // return:
-                    null
-                }
-            } else {
-                // return:
-                null
-            }
-        }
-    }
-
     /**
      * Store the properties in the preference store. If [properties] is null
      * any persisted property will be removed.
      */
     @AnyThread
     private fun saveProperties(properties: PersistedMultiDeviceProperties?) {
-        CoroutineScope(Dispatchers.IO).launch {
+        CoroutineScope(dispatcherProvider.io).launch {
             if (properties == null) {
                 logger.info("Delete md properties")
                 encryptedPreferenceStore.remove(EncryptedPreferenceStore.PREFS_MD_PROPERTIES)
@@ -452,13 +446,11 @@ class MultiDeviceManagerImpl(
     private fun updateServerInfo(serverInfo: InboundD2mMessage.ServerInfo) {
         this.serverInfo = serverInfo
         // TODO(ANDR-2580): Trigger whatever is required based on the server info
-        CoroutineScope(Dispatchers.Default).launch {
-            preferenceStore.save(
-                PreferenceStore.PREFS_MD_MEDIATOR_MAX_SLOTS,
-                serverInfo.maxDeviceSlots.toLong(),
-            )
-            updateRegistrationTime()
-        }
+        preferenceStore.save(
+            PreferenceStore.PREFS_MD_MEDIATOR_MAX_SLOTS,
+            serverInfo.maxDeviceSlots.toLong(),
+        )
+        updateRegistrationTime()
     }
 
     @AnyThread

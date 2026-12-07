@@ -30,12 +30,14 @@ import androidx.annotation.Nullable;
 import androidx.collection.SparseArrayCompat;
 import ch.threema.app.BuildConfig;
 import ch.threema.app.R;
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.app.eventbus.GlobalEventBuses;
 import ch.threema.app.eventbus.events.GroupEvent;
 import ch.threema.app.eventbus.events.MessageEvent;
 import ch.threema.app.glide.AvatarOptions;
 import ch.threema.app.managers.ServiceManager;
 import ch.threema.app.messagereceiver.GroupMessageReceiver;
+import ch.threema.app.multidevice.MultiDeviceManager;
 import ch.threema.app.preference.service.PreferenceService;
 import ch.threema.app.services.avatarcache.AvatarCacheService;
 import ch.threema.app.services.poll.PollService;
@@ -66,8 +68,11 @@ import ch.threema.domain.protocol.csp.messages.AbstractGroupMessage;
 import ch.threema.domain.taskmanager.TaskManager;
 import ch.threema.domain.taskmanager.TriggerSource;
 import ch.threema.storage.ChunkedSequence;
-import ch.threema.storage.DatabaseService;
+import ch.threema.storage.factories.GroupMemberModelFactory;
 import ch.threema.storage.factories.GroupMessageModelFactory;
+import ch.threema.storage.factories.GroupModelFactory;
+import ch.threema.storage.factories.IncomingGroupSyncRequestLogModelFactory;
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory;
 import ch.threema.storage.factories.RejectedGroupMessageFactory;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.group.GroupMemberModel;
@@ -80,16 +85,21 @@ import ch.threema.storage.models.access.GroupAccessModel;
 import static ch.threema.common.JavaCompat.areEqual;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
-public class GroupServiceImpl implements GroupService {
+public class GroupServiceImpl implements GroupService, JavaCompatSessionAware {
     private static final Logger logger = getThreemaLogger("GroupServiceImpl");
 
+    @NonNull
     private final Context context;
 
     // Services
-    private final @NonNull ServiceManager serviceManager;
     private final @NonNull UserService userService;
     private final @NonNull ContactService contactService;
-    private final @NonNull DatabaseService databaseService;
+    private final @NonNull GroupModelFactory groupModelFactory;
+    private final @NonNull GroupMessageModelFactory groupMessageModelFactory;
+    private final @NonNull GroupMemberModelFactory groupMemberModelFactory;
+    private final @NonNull RejectedGroupMessageFactory rejectedGroupMessageFactory;
+    private final @NonNull OutgoingGroupSyncRequestLogModelFactory outgoingGroupSyncRequestLogModelFactory;
+    private final @NonNull IncomingGroupSyncRequestLogModelFactory incomingGroupSyncRequestLogModelFactory;
     private final @NonNull AvatarCacheService avatarCacheService;
     private final @NonNull FileService fileService;
     private final @NonNull WallpaperService wallpaperService;
@@ -97,6 +107,8 @@ public class GroupServiceImpl implements GroupService {
     private final @NonNull ConversationTagService conversationTagService;
     private final @NonNull PreferenceService preferenceService;
     private final @NonNull GlobalEventBuses globalEventBuses;
+    private final @NonNull TaskManager taskManager;
+    private final @NonNull MultiDeviceManager multiDeviceManager;
 
     // Model repositories
     @NonNull
@@ -107,15 +119,18 @@ public class GroupServiceImpl implements GroupService {
     // TODO(ANDR-3755): Consolidate this cache
     private final SparseArrayCompat<Map<String, IdColor>> groupParticipantColorCache;
     private final SparseArrayCompat<GroupModelOld> groupModelCache;
-    private final SparseArrayCompat<String[]> groupIdentityCache;
-    private @Nullable TaskManager taskManager = null;
 
     public GroupServiceImpl(
         @NonNull Context context,
         @NonNull CacheService cacheService,
         @NonNull UserService userService,
         @NonNull ContactService contactService,
-        @NonNull DatabaseService databaseService,
+        @NonNull GroupModelFactory groupModelFactory,
+        @NonNull GroupMessageModelFactory groupMessageModelFactory,
+        @NonNull GroupMemberModelFactory groupMemberModelFactory,
+        @NonNull OutgoingGroupSyncRequestLogModelFactory outgoingGroupSyncRequestLogModelFactory,
+        @NonNull IncomingGroupSyncRequestLogModelFactory incomingGroupSyncRequestLogModelFactory,
+        @NonNull RejectedGroupMessageFactory rejectedGroupMessageFactory,
         @NonNull AvatarCacheService avatarCacheService,
         @NonNull FileService fileService,
         @NonNull WallpaperService wallpaperService,
@@ -124,28 +139,34 @@ public class GroupServiceImpl implements GroupService {
         @NonNull PreferenceService preferenceService,
         @NonNull ContactModelRepository contactModelRepository,
         @NonNull GroupModelRepository groupModelRepository,
-        @NonNull ServiceManager serviceManager,
-        @NonNull GlobalEventBuses globalEventBuses
+        @NonNull GlobalEventBuses globalEventBuses,
+        @NonNull TaskManager taskManager,
+        @NonNull MultiDeviceManager multiDeviceManager
     ) {
         this.context = context;
 
         this.userService = userService;
         this.contactService = contactService;
-        this.databaseService = databaseService;
+        this.groupModelFactory = groupModelFactory;
+        this.groupMessageModelFactory = groupMessageModelFactory;
+        this.groupMemberModelFactory = groupMemberModelFactory;
+        this.outgoingGroupSyncRequestLogModelFactory = outgoingGroupSyncRequestLogModelFactory;
+        this.incomingGroupSyncRequestLogModelFactory = incomingGroupSyncRequestLogModelFactory;
+        this.rejectedGroupMessageFactory = rejectedGroupMessageFactory;
         this.avatarCacheService = avatarCacheService;
         this.fileService = fileService;
         this.wallpaperService = wallpaperService;
         this.ringtoneService = ringtoneService;
         this.preferenceService = preferenceService;
         this.conversationTagService = conversationTagService;
-        this.serviceManager = serviceManager;
         this.globalEventBuses = globalEventBuses;
+        this.taskManager = taskManager;
+        this.multiDeviceManager = multiDeviceManager;
 
         this.contactModelRepository = contactModelRepository;
         this.groupModelRepository = groupModelRepository;
 
         this.groupModelCache = cacheService.getGroupModelCache();
-        this.groupIdentityCache = cacheService.getGroupIdentityCache();
         this.groupParticipantColorCache = cacheService.getGroupMemberColorCache();
     }
 
@@ -158,7 +179,7 @@ public class GroupServiceImpl implements GroupService {
     @Override
     @NonNull
     public List<GroupModelOld> getAll(GroupFilter filter) {
-        List<GroupModelOld> res = new ArrayList<>(this.databaseService.getGroupModelFactory().filter(filter));
+        List<GroupModelOld> res = new ArrayList<>(groupModelFactory.filter(filter));
 
         if (filter != null && !filter.includeLeftGroups()) {
             Iterator<GroupModelOld> iterator = res.iterator();
@@ -216,7 +237,7 @@ public class GroupServiceImpl implements GroupService {
 
         // Remove all files that belong to messages of this group
         try (ChunkedSequence<GroupMessageModel> messageModels =
-                 databaseService.getGroupMessageModelFactory().getByGroupId(groupModel.getDatabaseId())) {
+                 groupMessageModelFactory.getByGroupId(groupModel.getDatabaseId())) {
             for (GroupMessageModel messageModel : messageModels) {
                 var messageUid = messageModel.getUid();
                 if (messageUid != null) {
@@ -251,7 +272,7 @@ public class GroupServiceImpl implements GroupService {
 
         this.groupModelCache.remove((int) groupModel.getDatabaseId());
 
-        this.resetIdentityCache((int) groupModel.getDatabaseId());
+        this.resetGroupParticipantColorCache((int) groupModel.getDatabaseId());
     }
 
     /**
@@ -274,7 +295,6 @@ public class GroupServiceImpl implements GroupService {
         pollService.remove(createReceiver(groupModel));
 
         // Remove all messages
-        final GroupMessageModelFactory groupMessageModelFactory = databaseService.getGroupMessageModelFactory();
         try (ChunkedSequence<GroupMessageModel> messageModels = groupMessageModelFactory.getByGroupId(groupModel.getId())) {
             for (GroupMessageModel messageModel : messageModels) {
                 var messageUid = messageModel.getUid();
@@ -304,16 +324,16 @@ public class GroupServiceImpl implements GroupService {
         conversationService.removeFromCache(groupModel);
 
         // Delete group members
-        this.databaseService.getGroupMemberModelFactory().deleteByGroupId(groupModel.getId());
+        groupMemberModelFactory.deleteByGroupId(groupModel.getId());
 
         // Delete group fully from database
-        this.databaseService.getGroupModelFactory().delete(groupModel);
+        groupModelFactory.delete(groupModel);
 
         synchronized (this.groupModelCache) {
             this.groupModelCache.remove(groupModel.getId());
         }
 
-        this.resetIdentityCache(groupModel.getId());
+        this.resetGroupParticipantColorCache(groupModel.getId());
     }
 
     @Override
@@ -323,8 +343,8 @@ public class GroupServiceImpl implements GroupService {
         }
         //remove last request sync table
 
-        this.databaseService.getOutgoingGroupSyncRequestLogModelFactory().deleteAll();
-        this.databaseService.getIncomingGroupSyncRequestLogModelFactory().deleteAll();
+        outgoingGroupSyncRequestLogModelFactory.deleteAll();
+        incomingGroupSyncRequestLogModelFactory.deleteAll();
     }
 
 
@@ -336,7 +356,7 @@ public class GroupServiceImpl implements GroupService {
 
     @Override
     public void scheduleSyncRequest(@NonNull String groupCreator, @NonNull GroupId groupId) {
-        getTaskManager().schedule(new OutgoingGroupSyncRequestTask(
+        taskManager.schedule(new OutgoingGroupSyncRequestTask(
                 groupId, groupCreator, null
             )
         );
@@ -351,7 +371,7 @@ public class GroupServiceImpl implements GroupService {
                 type -> apiGroupId.toString().equals(type.getApiGroupId().toString()) && creatorIdentity.equals(type.getCreatorIdentity())
             );
             if (model == null) {
-                model = this.databaseService.getGroupModelFactory().getByApiGroupIdAndCreator(
+                model = groupModelFactory.getByApiGroupIdAndCreator(
                     apiGroupId.toString(),
                     creatorIdentity
                 );
@@ -394,7 +414,7 @@ public class GroupServiceImpl implements GroupService {
             if (existingGroupModel != null) {
                 return existingGroupModel;
             }
-            return this.cache(this.databaseService.getGroupModelFactory().getById(groupId));
+            return this.cache(groupModelFactory.getById(groupId));
         }
     }
 
@@ -425,7 +445,7 @@ public class GroupServiceImpl implements GroupService {
             }
 
             // try to read all missing models from database
-            final @NonNull List<GroupModelOld> groupModelsFromDb = databaseService.getGroupModelFactory().getByIds(groupIdsMissingInCache);
+            final @NonNull List<GroupModelOld> groupModelsFromDb = groupModelFactory.getByIds(groupIdsMissingInCache);
             results.addAll(groupModelsFromDb);
             for (GroupModelOld groupModel : groupModelsFromDb) {
                 groupModelCache.put(groupModel.getId(), groupModel);
@@ -436,8 +456,6 @@ public class GroupServiceImpl implements GroupService {
 
     @Override
     public void runRejectedMessagesRefreshSteps(@NonNull GroupModel groupModel) {
-        RejectedGroupMessageFactory rejectedGroupMessageFactory = databaseService.getRejectedGroupMessageFactory();
-        GroupMessageModelFactory groupMessageModelFactory = databaseService.getGroupMessageModelFactory();
         List<GroupMessageModel> updatedMessages;
 
         GroupModelData data = groupModel.liveData().getValue();
@@ -499,9 +517,6 @@ public class GroupServiceImpl implements GroupService {
         synchronized (groupModelCache) {
             groupModelCache.remove(groupModelId);
         }
-        synchronized (groupIdentityCache) {
-            groupIdentityCache.remove(groupModelId);
-        }
         synchronized (groupParticipantColorCache) {
             groupParticipantColorCache.remove(groupModelId);
         }
@@ -515,14 +530,7 @@ public class GroupServiceImpl implements GroupService {
         }
     }
 
-    /**
-     * remove the cache entry of the identities
-     */
-    private void resetIdentityCache(int groupModelId) {
-        synchronized (this.groupIdentityCache) {
-            this.groupIdentityCache.remove(groupModelId);
-        }
-
+    private void resetGroupParticipantColorCache(int groupModelId) {
         synchronized (this.groupParticipantColorCache) {
             this.groupParticipantColorCache.remove(groupModelId);
         }
@@ -583,9 +591,7 @@ public class GroupServiceImpl implements GroupService {
      */
     @NonNull
     private List<GroupMemberModel> getGroupMemberModels(@NonNull GroupModelOld groupModel) {
-        List<GroupMemberModel> groupMemberModels = databaseService
-            .getGroupMemberModelFactory()
-            .getByGroupId(groupModel.getId());
+        List<GroupMemberModel> groupMemberModels = groupMemberModelFactory.getByGroupId(groupModel.getId());
 
         // Remove own identity. Note that the user's identity should never be stored as member.
         // This is just a check to ensure correct behavior even if the member list is wrong.
@@ -678,11 +684,12 @@ public class GroupServiceImpl implements GroupService {
         return new GroupMessageReceiver(
             groupModel,
             this,
-            this.databaseService,
+            groupMessageModelFactory,
             this.userService,
             this.contactModelRepository,
             this.groupModelRepository,
-            this.serviceManager
+            taskManager,
+            multiDeviceManager
         );
     }
 
@@ -831,7 +838,7 @@ public class GroupServiceImpl implements GroupService {
         long groupDatabaseId = model.getDatabaseId();
         Map<String, IdColor> colors = groupParticipantColorCache.get((int) groupDatabaseId);
         if (colors == null || colors.isEmpty()) {
-            colors = databaseService.getGroupMemberModelFactory().getIDColors(groupDatabaseId);
+            colors = groupMemberModelFactory.getIDColors(groupDatabaseId);
             var groupData = model.getData();
             if (groupData != null) {
                 var creatorIdentity = groupData.groupIdentity.getCreatorIdentity();
@@ -859,7 +866,7 @@ public class GroupServiceImpl implements GroupService {
 
         identity = identity.toUpperCase();
 
-        final @NonNull List<Integer> memberGroupIds = this.databaseService.getGroupMemberModelFactory().getGroupIdsByIdentity(identity);
+        final @NonNull List<Integer> memberGroupIds = groupMemberModelFactory.getGroupIdsByIdentity(identity);
         final @NonNull List<Integer> groupIdsMissingInCache = new ArrayList<>();
         final @NonNull List<Integer> groupIds = new ArrayList<>(memberGroupIds);
 
@@ -879,7 +886,7 @@ public class GroupServiceImpl implements GroupService {
         }
 
         if (!groupIdsMissingInCache.isEmpty()) {
-            final @NonNull List<GroupModelOld> groups = this.databaseService.getGroupModelFactory().getByIds(groupIdsMissingInCache);
+            final @NonNull List<GroupModelOld> groups = groupModelFactory.getByIds(groupIdsMissingInCache);
             for (GroupModelOld groupModel : groups) {
                 final @Nullable GroupModelOld groupModelCached = cache(groupModel);
                 if (groupModelCached != null) {
@@ -961,7 +968,7 @@ public class GroupServiceImpl implements GroupService {
             groupModel.getCreatorIdentity(),
             groupModel.getApiGroupId().toLong()
         );
-        this.databaseService.getGroupModelFactory().setLastUpdate(groupIdentity, Instant.now());
+        groupModelFactory.setLastUpdate(groupIdentity, Instant.now());
         globalEventBuses.getGroups().emit(new GroupEvent.GroupUpdated(groupIdentity));
     }
 
@@ -988,15 +995,6 @@ public class GroupServiceImpl implements GroupService {
         }
     }
 
-    @NonNull
-    private TaskManager getTaskManager() {
-        if (taskManager == null) {
-            taskManager = serviceManager.getTaskManager();
-        }
-
-        return taskManager;
-    }
-
     @Override
     public GroupFeatureSupport getFeatureSupport(@NonNull GroupModelData groupModelData, @ThreemaFeature.Feature long feature) {
         Collection<ContactModel> members = getMembers(groupModelData);
@@ -1020,5 +1018,11 @@ public class GroupServiceImpl implements GroupService {
         groupModelRepository.getAll().stream().forEach(
             dbGroup -> dbGroup.setNotificationTriggerPolicyOverrideFromLocal(null)
         );
+    }
+
+    @Override
+    public void onSessionEndedJavaCompat() {
+        groupParticipantColorCache.clear();
+        groupModelCache.clear();
     }
 }

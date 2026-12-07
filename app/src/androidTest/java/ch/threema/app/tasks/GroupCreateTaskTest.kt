@@ -3,7 +3,7 @@ package ch.threema.app.tasks
 import ch.threema.KoinTestRule
 import ch.threema.app.DangerousTest
 import ch.threema.app.TestMultiDeviceManager
-import ch.threema.app.di.modules.sessionScopedModule
+import ch.threema.app.deviceTestModule
 import ch.threema.app.managers.ServiceManager
 import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.protocolsteps.ExpectedProfilePictureChange
@@ -12,6 +12,7 @@ import ch.threema.app.testutils.TestHelpers
 import ch.threema.app.testutils.TestHelpers.TestContact
 import ch.threema.app.testutils.clearDatabaseAndCaches
 import ch.threema.data.datatypes.AvailabilityStatus
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.datatypes.ConversationCategory
 import ch.threema.data.datatypes.ConversationSpamReportingState
 import ch.threema.data.datatypes.ConversationVisibility
@@ -66,7 +67,7 @@ class GroupCreateTaskTest {
         conversationCategory = ConversationCategory.DEFAULT,
         profilePictureBlobId = null,
         androidContactLookupInfo = null,
-        localAvatarExpires = null,
+        localProfilePictureExpires = null,
         isRestored = false,
         jobTitle = null,
         department = null,
@@ -105,16 +106,19 @@ class GroupCreateTaskTest {
 
     @get:Rule
     val koinTestRule = KoinTestRule(
-        modules = listOf(sessionScopedModule, instrumentedTestModule),
+        modules = listOf(
+            deviceTestModule,
+            instrumentedTestModule,
+        ),
     )
 
     @BeforeTest
     fun setup() {
-        clearDatabaseAndCaches(serviceManager)
+        clearDatabaseAndCaches()
 
         assert(myContact.identity == TestHelpers.ensureIdentity(serviceManager))
 
-        serviceManager.modelRepositories.contacts.persistNewContact(initialContactModelData)
+        serviceManager.modelRepositories.contacts.persistNewContact(initialContactModelData, ContactCreateReason.USER)
 
         try {
             val now = Instant.now()

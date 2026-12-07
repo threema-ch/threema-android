@@ -6,6 +6,7 @@ import static ch.threema.common.JavaCompat.isNullOrEmpty;
 import static ch.threema.storage.models.data.DisplayTag.DISPLAY_TAG_STARRED;
 
 import android.content.ContentValues;
+import android.database.Cursor;
 import android.database.sqlite.SQLiteException;
 
 import androidx.annotation.NonNull;
@@ -21,10 +22,13 @@ import java.util.Iterator;
 import java.util.List;
 
 import ch.threema.app.services.MessageService;
+
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
+
 import ch.threema.domain.protocol.csp.messages.fs.ForwardSecurityMode;
 import ch.threema.storage.CursorHelper;
 import ch.threema.storage.DatabaseProvider;
+import ch.threema.storage.MessagePageDirection;
 import ch.threema.storage.QueryBuilder;
 import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.MessageState;
@@ -34,6 +38,7 @@ import ch.threema.storage.models.data.MessageContentsType;
 import ch.threema.storage.models.data.media.FileDataModel;
 
 abstract class MessageModelFactory extends ModelFactory {
+
     private static final Logger logger = getThreemaLogger("MessageModelFactory");
 
     MessageModelFactory(DatabaseProvider databaseProvider, String tableName) {
@@ -270,5 +275,121 @@ abstract class MessageModelFactory extends ModelFactory {
                 + " WHERE (" + MessageModel.COLUMN_DISPLAY_TAGS + " & " + DISPLAY_TAG_STARRED + ") > 0",
             null
         ));
+    }
+
+    /**
+     * Build a cursor over one page of conversation messages, always ordered from newest to oldest.
+     *
+     * @param conversationColumn the column identifying the conversation, e.g. {@code identity} or {@code groupId}
+     * @param conversationValue  the conversation's value for that column
+     * @param boundId            the message id to page from, or {@code null} to start at the newest message
+     * @param inclusive          whether {@code boundId} itself is included
+     * @param limit              maximum number of rows to return
+     */
+    @NonNull
+    @WorkerThread
+    final Cursor queryConversationPageOlder(
+        @NonNull String conversationColumn,
+        @NonNull String conversationValue,
+        @Nullable Integer boundId,
+        boolean inclusive,
+        int limit
+    ) {
+        return queryConversationPage(
+            conversationColumn,
+            conversationValue,
+            boundId,
+            MessagePageDirection.OLDER,
+            inclusive,
+            limit
+        );
+    }
+
+    /**
+     * Build a cursor over one page of conversation messages, always ordered from newest to oldest.
+     *
+     * @param conversationColumn the column identifying the conversation, e.g. {@code identity} or {@code groupId}
+     * @param conversationValue  the conversation's value for that column
+     * @param boundId            the message id to page from
+     * @param inclusive          whether {@code boundId} itself is included
+     * @param limit              maximum number of rows to return
+     */
+    @NonNull
+    @WorkerThread
+    final Cursor queryConversationPageNewer(
+        @NonNull String conversationColumn,
+        @NonNull String conversationValue,
+        @NonNull Integer boundId,
+        boolean inclusive,
+        int limit
+    ) {
+        return queryConversationPage(
+            conversationColumn,
+            conversationValue,
+            boundId,
+            MessagePageDirection.NEWER,
+            inclusive,
+            limit
+        );
+    }
+
+    /**
+     * Build a cursor over one page of conversation messages, always ordered from newest to oldest.
+     *
+     * @param conversationColumn the column identifying the conversation, e.g. {@code identity} or {@code groupId}
+     * @param conversationValue  the conversation's value for that column
+     * @param boundId            the message id to page from, or {@code null} to start at the newest message
+     * @param direction          whether to walk towards older or newer messages
+     * @param inclusive          whether {@code boundId} itself is included
+     * @param limit              maximum number of rows to return
+     * @throws IllegalArgumentException when requesting a page with direction {@code NEWER} without a {@code boundId}
+     */
+    @NonNull
+    @WorkerThread
+    private Cursor queryConversationPage(
+        @NonNull String conversationColumn,
+        @NonNull String conversationValue,
+        @Nullable Integer boundId,
+        @NonNull MessagePageDirection direction,
+        boolean inclusive,
+        int limit
+    ) {
+        if (direction == MessagePageDirection.NEWER && boundId == null) {
+            throw new IllegalArgumentException("Field boundId must not be null when querying in direction NEWER");
+        }
+        final String table = getTableName();
+        if (boundId == null) {
+            return getReadableDatabase().rawQuery(
+                "SELECT * FROM `" + table + "`" +
+                    " WHERE `" + conversationColumn + "` = ?" +
+                    " AND `" + MessageModel.COLUMN_IS_SAVED + "` = 1" +
+                    " ORDER BY `" + MessageModel.COLUMN_ID + "` DESC LIMIT ?",
+                new String[]{conversationValue, String.valueOf(limit)}
+            );
+        }
+        if (direction == MessagePageDirection.OLDER) {
+            final String comparison = inclusive ? "<=" : "<";
+            return getReadableDatabase().rawQuery(
+                "SELECT * FROM `" + table + "`" +
+                    " WHERE `" + conversationColumn + "` = ?" +
+                    " AND `" + MessageModel.COLUMN_IS_SAVED + "` = 1" +
+                    " AND `" + MessageModel.COLUMN_ID + "` " + comparison + " ?" +
+                    " ORDER BY `" + MessageModel.COLUMN_ID + "` DESC LIMIT ?",
+                new String[]{conversationValue, String.valueOf(boundId), String.valueOf(limit)}
+            );
+        }
+        // NEWER: select ascending so that LIMIT keeps the rows *closest* to the bound, then flip the window back to
+        // newest-first in SQL so that callers always receive the same ordering regardless of direction.
+        final String comparison = inclusive ? ">=" : ">";
+        return getReadableDatabase().rawQuery(
+            "SELECT * FROM (" +
+                "SELECT * FROM `" + table + "`" +
+                " WHERE `" + conversationColumn + "` = ?" +
+                " AND `" + MessageModel.COLUMN_IS_SAVED + "` = 1" +
+                " AND `" + MessageModel.COLUMN_ID + "` " + comparison + " ?" +
+                " ORDER BY `" + MessageModel.COLUMN_ID + "` ASC LIMIT ?" +
+                ") ORDER BY `" + MessageModel.COLUMN_ID + "` DESC",
+            new String[]{conversationValue, String.valueOf(boundId), String.valueOf(limit)}
+        );
     }
 }

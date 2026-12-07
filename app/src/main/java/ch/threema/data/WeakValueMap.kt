@@ -66,4 +66,9 @@ class WeakValueMap<K, V> {
 
     @Synchronized
     fun isEmpty(): Boolean = this.map.isEmpty() || this.map.none { (_, value) -> value.get() != null }
+
+    @Synchronized
+    fun clear() {
+        map.clear()
+    }
 }

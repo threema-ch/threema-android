@@ -74,7 +74,7 @@ import ch.threema.app.asynctasks.AddContactRestrictionPolicy;
 import ch.threema.app.asynctasks.BasicAddOrUpdateContactBackgroundTask;
 import ch.threema.app.asynctasks.ContactResult;
 import ch.threema.app.asynctasks.LoadDecryptedMessageFileAsyncTask;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.CancelableHorizontalProgressDialog;
 import ch.threema.app.dialogs.ExpandableTextEntryDialog;
 import ch.threema.app.dialogs.GenericProgressDialog;
@@ -90,7 +90,6 @@ import ch.threema.app.home.HomeActivity;
 import ch.threema.app.messagereceiver.MessageReceiver;
 import ch.threema.app.messagereceiver.SendingPermissionValidationResult;
 import ch.threema.app.preference.service.PreferenceService;
-import ch.threema.app.startup.AppStartupAware;
 import ch.threema.app.ui.MediaItem;
 import ch.threema.app.ui.SingleToast;
 import ch.threema.app.ui.ThreemaSearchView;
@@ -110,9 +109,9 @@ import ch.threema.app.utils.executor.BackgroundExecutor;
 import static ch.threema.android.StyleAttributeExtensionsKt.getColorFromAttribute;
 import static ch.threema.android.ToastKt.showToast;
 import static ch.threema.android.UriExtensionsKt.isContentUri;
-import static ch.threema.app.startup.AppStartupUtilKt.waitUntilReady;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
+import ch.threema.data.datatypes.ContactCreateReason;
 import ch.threema.domain.models.AcquaintanceLevel;
 import ch.threema.domain.protocol.csp.messages.file.FileData;
 import ch.threema.domain.protocol.csp.messages.location.Poi;
@@ -127,7 +126,6 @@ import ch.threema.storage.models.data.MessageContentsType;
 import java.util.concurrent.CompletableFuture;
 
 import kotlin.Lazy;
-import kotlin.Unit;
 
 import static ch.threema.app.activities.SendMediaActivity.MAX_EDITABLE_FILES;
 import static ch.threema.app.fragments.composemessage.ComposeMessageFragment.MAX_FORWARDABLE_ITEMS;
@@ -140,14 +138,16 @@ import static ch.threema.common.JavaCompat.isNullOrBlank;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 import static ch.threema.common.LazyKt.lazy;
 
-public class RecipientListBaseActivity extends ThreemaToolbarActivity implements
+public class RecipientListBaseActivity extends ThreemaLegacyActivity implements
     CancelableHorizontalProgressDialog.ProgressDialogClickListener,
     ExpandableTextEntryDialog.ExpandableTextEntryDialogClickListener,
     TextWithCheckboxDialog.TextWithCheckboxDialogClickListener,
-    SearchView.OnQueryTextListener,
-    AppStartupAware {
+    SearchView.OnQueryTextListener {
 
     private static final Logger logger = getThreemaLogger("RecipientListBaseActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private final static int FRAGMENT_RECENT = 0;
     private final static int FRAGMENT_USERS = 1;
@@ -181,7 +181,7 @@ public class RecipientListBaseActivity extends ThreemaToolbarActivity implements
     private boolean isInternallyForwardingMediaFiles = false;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     @NonNull
     private final Lazy<BackgroundExecutor> backgroundExecutor = lazy(BackgroundExecutor::new);
@@ -246,11 +246,6 @@ public class RecipientListBaseActivity extends ThreemaToolbarActivity implements
         return true;
     }
 
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_recipientlist;
-    }
-
     @NonNull
     private SendingPermissionValidationResult validateSendingPermission(@Nullable Object recipientModel) {
         if (recipientModel == null) {
@@ -270,22 +265,6 @@ public class RecipientListBaseActivity extends ThreemaToolbarActivity implements
         originalMessageModels.clear();
         tabs.clear();
         captionText = null;
-    }
-
-    @Override
-    protected boolean initActivity(Bundle savedInstanceState) {
-        if (!super.initActivity(savedInstanceState)) {
-            return false;
-        }
-
-        if (ConfigUtils.isSerialLicensed() && !ConfigUtils.isSerialLicenseValid()) {
-            finish();
-            System.exit(0);
-        }
-
-        onNewIntent(getIntent());
-
-        return true;
     }
 
     private void setupUI() {
@@ -452,6 +431,11 @@ public class RecipientListBaseActivity extends ThreemaToolbarActivity implements
     protected void onNewIntent(@NonNull Intent intent) {
         logger.debug("onNewIntent");
         super.onNewIntent(intent);
+
+        if (!isAppReady()) {
+            finish();
+            return;
+        }
 
         resetValues();
         setIntent(intent);
@@ -684,7 +668,7 @@ public class RecipientListBaseActivity extends ThreemaToolbarActivity implements
                 // called from other app with multiple media payload
                 String type = intent.getType();
 
-                ArrayList<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                List<Uri> uris = getUrisFromExtraStream(intent);
                 if (uris != null) {
                     for (int i = 0; i < uris.size(); i++) {
                         if (i < MAX_FORWARDABLE_ITEMS) {
@@ -787,6 +771,38 @@ public class RecipientListBaseActivity extends ThreemaToolbarActivity implements
         return subject + " - " + text;
     }
 
+    /**
+     * Extract the uris contained in {@link Intent#EXTRA_STREAM} of the given {@code intent}.
+     * <p>
+     * The extra is provided by the sending app and is not guaranteed to contain uris at all,
+     * therefore every entry is converted defensively and entries that cannot be converted are
+     * skipped. Entries that are strings are parsed as uris, mirroring the handling of
+     * {@link Intent#ACTION_SEND}.
+     *
+     * @return the contained uris, or {@code null} if the extra is not a list
+     */
+    @Nullable
+    private static List<Uri> getUrisFromExtraStream(@NonNull Intent intent) {
+        final @Nullable Bundle extras = intent.getExtras();
+        final @Nullable Object extraStream = extras != null ? extras.get(Intent.EXTRA_STREAM) : null;
+        if (!(extraStream instanceof List)) {
+            logger.warn("Unexpected type of EXTRA_STREAM");
+            return null;
+        }
+
+        final List<Uri> uris = new ArrayList<>();
+        for (final @Nullable Object entry : (List<?>) extraStream) {
+            if (entry instanceof Uri) {
+                uris.add((Uri) entry);
+            } else if (entry instanceof CharSequence) {
+                uris.add(Uri.parse(entry.toString()));
+            } else if (entry != null) {
+                logger.warn("Ignoring unexpected entry in EXTRA_STREAM");
+            }
+        }
+        return uris;
+    }
+
     private void addMediaItemSharedFromOtherApp(String mimeType, @NonNull Uri uri, @Nullable String caption) {
         if (isContentUri(uri)) {
             try {
@@ -834,6 +850,7 @@ public class RecipientListBaseActivity extends ThreemaToolbarActivity implements
                     dependencies.getContactModelRepository(),
                     AddContactRestrictionPolicy.CHECK,
                     dependencies.getAppRestrictions(),
+                    ContactCreateReason.USER,
                     null
                 ) {
                     @Override
@@ -1171,7 +1188,7 @@ public class RecipientListBaseActivity extends ThreemaToolbarActivity implements
                     );
                     intent.putExtra(SendMediaActivity.EXTRA_MEDIA_ITEMS, mappedMediaItems);
                     intent.putExtra(AppConstants.INTENT_DATA_TEXT, combinedRecipientName);
-                    startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_SEND_MEDIA);
+                    startActivityForResult(intent, RequestCodes.ACTIVITY_ID_SEND_MEDIA);
 
                 } catch (Exception e) {
                     logger.error("Failed to forward media", e);
@@ -1338,7 +1355,7 @@ public class RecipientListBaseActivity extends ThreemaToolbarActivity implements
                                     Intent intent = IntentDataUtil.addMessageReceiversToIntent(new Intent(RecipientListBaseActivity.this, SendMediaActivity.class), recipientMessageReceivers.toArray(new MessageReceiver[0]));
                                     intent.putExtra(SendMediaActivity.EXTRA_MEDIA_ITEMS, (ArrayList<MediaItem>) mediaItems);
                                     intent.putExtra(AppConstants.INTENT_DATA_TEXT, combinedRecipientName);
-                                    startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_SEND_MEDIA);
+                                    startActivityForResult(intent, RequestCodes.ACTIVITY_ID_SEND_MEDIA);
 
                                 } else {
                                     // mixed media
@@ -1402,29 +1419,23 @@ public class RecipientListBaseActivity extends ThreemaToolbarActivity implements
     }
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
         if (dependencies.getIdentityProvider().getIdentityString() == null) {
             finish();
             return;
         }
 
-        // TODO(ANDR-4389): Improve the waiting mechanism
-        waitUntilReady(this, () -> {
-            initActivity(savedInstanceState);
-            handleDeviceInsets();
-            return Unit.INSTANCE;
-        });
-
         if (savedInstanceState != null) {
             queryText = savedInstanceState.getString(BUNDLE_QUERY_TEXT, null);
         }
+
+        setContentView(R.layout.activity_recipientlist);
+        onNewIntent(getIntent());
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == ACTIVITY_ID_SEND_MEDIA) {
+        if (requestCode == RequestCodes.ACTIVITY_ID_SEND_MEDIA) {
             if (resultCode == RESULT_OK) {
                 final @NonNull Intent intent;
                 if (!recipientMessageReceivers.isEmpty()) {

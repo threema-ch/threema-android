@@ -5,6 +5,7 @@ import ch.threema.app.BuildFlavor
 import ch.threema.app.services.license.LicenseService
 import ch.threema.base.ThreemaException
 import ch.threema.base.utils.getThreemaLogger
+import ch.threema.common.TimeProvider
 import ch.threema.data.IdentityProvider
 import ch.threema.data.datatypes.AvailabilityStatus
 import ch.threema.data.datatypes.ConversationCategory
@@ -31,7 +32,6 @@ import ch.threema.domain.stores.ContactStore
 import ch.threema.domain.taskmanager.ProtocolException
 import ch.threema.domain.types.IdentityString
 import java.io.IOException
-import java.time.Instant
 
 private val logger = getThreemaLogger("ValidContactsLookupSteps")
 
@@ -55,6 +55,7 @@ class ValidContactsLookupSteps(
     private val contactModelRepository: ContactModelRepository,
     private val licenseService: LicenseService<*>,
     private val apiConnector: APIConnector,
+    private val timeProvider: TimeProvider,
 ) {
 
     @WorkerThread
@@ -71,8 +72,6 @@ class ValidContactsLookupSteps(
             val result = checkLocally(
                 identity = identity,
                 myIdentity = myIdentity,
-                contactStore = contactStore,
-                contactModelRepository = contactModelRepository,
             )
 
             if (result != null) {
@@ -93,13 +92,13 @@ class ValidContactsLookupSteps(
                     logger.error("Work build without user credentials")
                     emptyMap()
                 } else {
-                    checkWorkAPI(unknownIdentities, apiConnector, credentials)
+                    checkWorkAPI(unknownIdentities, credentials)
                 }
             } else {
                 emptyMap()
             }
 
-        fetchIdentities(unknownIdentities, unknownWorkContacts, apiConnector)
+        fetchIdentities(unknownIdentities, unknownWorkContacts)
             .forEach { contactOrInit ->
                 contactOrInitMap[contactOrInit.identity] = contactOrInit
             }
@@ -114,8 +113,6 @@ class ValidContactsLookupSteps(
     private fun checkLocally(
         identity: IdentityString,
         myIdentity: IdentityString,
-        contactStore: ContactStore,
-        contactModelRepository: ContactModelRepository,
     ): ContactOrInit? {
         // Skip the user's identity
         if (identity == myIdentity) {
@@ -135,7 +132,7 @@ class ValidContactsLookupSteps(
         }
 
         // Check cache
-        val cachedContact = contactStore.getContactForIdentityIncludingCache(identity)
+        val cachedContact = contactStore.getCachedContact(identity)
         if (cachedContact is BasicContact) {
             // In case of a cached basic contact we have all the required information to skip fetching the contact from the server.
             return Init(
@@ -149,7 +146,6 @@ class ValidContactsLookupSteps(
     @WorkerThread
     private fun checkWorkAPI(
         unknownIdentities: Set<IdentityString>,
-        apiConnector: APIConnector,
         credentials: UserCredentials,
     ): Map<IdentityString, WorkContact> {
         val workContacts =
@@ -174,7 +170,6 @@ class ValidContactsLookupSteps(
     private fun fetchIdentities(
         unknownIdentities: Set<IdentityString>,
         unknownWorkContacts: Map<IdentityString, WorkContact>,
-        apiConnector: APIConnector,
     ): Set<ContactOrInit> {
         val fetchResults = try {
             apiConnector.fetchIdentities(unknownIdentities.toList())
@@ -192,7 +187,8 @@ class ValidContactsLookupSteps(
 
         val fetchedContacts: MutableSet<ContactOrInit> = fetchResults
             .map { fetchIdentityResult ->
-                fetchIdentityResult.toContactModelData(
+                combineToContactModelData(
+                    fetchIdentityResult = fetchIdentityResult,
                     workContact = unknownWorkContacts[fetchIdentityResult.identity],
                 )
             }
@@ -203,34 +199,7 @@ class ValidContactsLookupSteps(
                     Init(contactModelData)
                 }
             }
-            .map { contactOrInit ->
-                val predefinedContact = PredefinedContact.getPredefinedContact(contactOrInit.identity)
-                if (predefinedContact != null) {
-                    when (contactOrInit) {
-                        is Contact -> error("Contact or init cannot be a contact at this point")
-                        is SpecialContact -> error("Contact or init cannot be a special contact at this point")
-                        is Init -> {
-                            if (contactOrInit.contactModelData.publicKey.contentEquals(predefinedContact.publicKey)) {
-                                contactOrInit.copy(
-                                    contactModelData = contactOrInit.contactModelData.copy(
-                                        verificationLevel = VerificationLevel.FULLY_VERIFIED,
-                                        nickname = predefinedContact.nickname,
-                                    ),
-                                )
-                            } else {
-                                logger.warn("Predefined contact has different public key")
-                                PredefinedContactPublicKeyMismatch(contactOrInit.identity)
-                            }
-                        }
-
-                        is Invalid -> contactOrInit
-                        is UserContact -> error("Contact or init cannot be the user at this point")
-                        is PredefinedContactPublicKeyMismatch -> error("Contact or init cannot be a public key mismatch at this point")
-                    }
-                } else {
-                    contactOrInit
-                }
-            }
+            .map(::applyPredefinedContact)
             .toMutableSet()
 
         // Identities where we did not receive a response from the server are considered invalid
@@ -242,30 +211,51 @@ class ValidContactsLookupSteps(
         return fetchedContacts
     }
 
-    private fun FetchIdentityResult.toContactModelData(workContact: WorkContact?) = ContactModelData(
-        identity = identity,
-        publicKey = publicKey.also { fetchedPublicKey ->
+    private fun applyPredefinedContact(contactOrInit: ContactOrInit): ContactOrInit {
+        val predefinedContact = PredefinedContact.getPredefinedContact(contactOrInit.identity) ?: return contactOrInit
+        return when (contactOrInit) {
+            is Init ->
+                if (contactOrInit.contactModelData.publicKey.contentEquals(predefinedContact.publicKey)) {
+                    contactOrInit.copy(
+                        contactModelData = contactOrInit.contactModelData.copy(
+                            verificationLevel = VerificationLevel.FULLY_VERIFIED,
+                            nickname = predefinedContact.nickname,
+                        ),
+                    )
+                } else {
+                    logger.warn("Predefined contact {} has different public key", contactOrInit.identity)
+                    PredefinedContactPublicKeyMismatch(contactOrInit.identity)
+                }
+
+            is Invalid -> contactOrInit
+            else -> error("Unexpected contact or init at this point: ${contactOrInit::class.simpleName}")
+        }
+    }
+
+    private fun combineToContactModelData(fetchIdentityResult: FetchIdentityResult, workContact: WorkContact?) = ContactModelData(
+        identity = fetchIdentityResult.identity,
+        publicKey = fetchIdentityResult.publicKey.also { fetchedPublicKey ->
             require(workContact == null || fetchedPublicKey.contentEquals(workContact.publicKey)) {
-                "Public key mismatch for contact $identity"
+                "Public key mismatch for contact ${fetchIdentityResult.identity}"
             }
         },
-        createdAt = Instant.now(),
+        createdAt = timeProvider.get(),
         lastUpdateAt = null,
         firstName = workContact?.firstName ?: "",
         lastName = workContact?.lastName ?: "",
         nickname = null,
         verificationLevel = workContact.getVerificationLevel(),
         workVerificationLevel = workContact.getWorkVerificationLevel(),
-        identityType = getIdentityType(),
-        activityState = getActivityState(),
-        featureMask = featureMask.toULong(),
+        identityType = fetchIdentityResult.getIdentityType(),
+        activityState = fetchIdentityResult.getActivityState(),
+        featureMask = fetchIdentityResult.featureMask.toULong(),
         typingIndicatorPolicy = TypingIndicatorPolicy.DEFAULT,
         readReceiptPolicy = ReadReceiptPolicy.DEFAULT,
         syncState = ContactSyncState.INITIAL,
         acquaintanceLevel = AcquaintanceLevel.DIRECT,
         conversationVisibility = ConversationVisibility.NORMAL,
         conversationCategory = ConversationCategory.DEFAULT,
-        localAvatarExpires = null,
+        localProfilePictureExpires = null,
         androidContactLookupInfo = null,
         profilePictureBlobId = null,
         isRestored = false,

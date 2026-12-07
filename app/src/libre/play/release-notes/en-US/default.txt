@@ -1,2 +1,5 @@
-- New: Receive a notification when someone reacts to your message
-- Various improvements and bug fixes
+- Note: The 6.7.x version series is the last to support Android 7, 8, and 9
+- Adjusted the biometric app lock based on a finding from [an independent audit](https://threema.com/en/blog/app-audit-2026)
+- Fixed a bug that prevented users from sending files (pictures, videos, documents, voice messages) after a certain amount of time
+- Fixed a bug that prevented calls from appearing as the most recent activity in the chat overview
+- Improvements and additional bug fixes

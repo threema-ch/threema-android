@@ -12,6 +12,7 @@ import ch.threema.app.libthreema.extensions.setLibthreemaIdentityLinkPhoneNumber
 import ch.threema.app.libthreema.extensions.setLibthreemaUserProfilePicture
 import ch.threema.app.libthreema.extensions.setProfilePictureSharePolicy
 import ch.threema.app.preference.service.PreferenceService
+import ch.threema.app.services.FileService
 import ch.threema.app.services.ProfilePictureRecipientsService
 import ch.threema.app.services.UserService
 import ch.threema.base.utils.getThreemaLogger
@@ -27,6 +28,7 @@ private val logger = getThreemaLogger("UserProfileProvider")
 
 class UserProfileProvider(
     private val userService: UserService,
+    private val fileService: FileService,
     private val preferenceService: PreferenceService,
     private val profilePictureRecipientsService: ProfilePictureRecipientsService,
     override val guaranteedIdentityProvider: GuaranteedIdentityProvider,
@@ -34,7 +36,7 @@ class UserProfileProvider(
     override fun get(): LibthreemaUserProfile =
         withTimeMeasurement(logger, "get") {
             LibthreemaUserProfile(
-                nickname = userService.publicNickname ?: "",
+                nickname = userService.publicNickname,
                 profilePicture = userService.getLibthreemaUserProfilePicture(),
                 profilePictureSharePolicy = preferenceService.getProfilePictureSharePolicy(
                     profilePictureRecipientsService = profilePictureRecipientsService,
@@ -53,7 +55,7 @@ class UserProfileProvider(
     override fun set(userProfile: LibthreemaUserProfile): Unit =
         withTimeMeasurement(logger, "set") {
             userService.persistPublicNickname(userProfile.nickname.takeUnlessEmpty()?.let(::Nickname))
-            userService.setLibthreemaUserProfilePicture(userProfile.profilePicture)
+            fileService.setLibthreemaUserProfilePicture(guaranteedIdentityProvider.getIdentity(), userProfile.profilePicture)
             preferenceService.setProfilePictureSharePolicy(
                 policy = userProfile.profilePictureSharePolicy,
                 profilePictureRecipientsService = profilePictureRecipientsService,

@@ -5,7 +5,8 @@ import ch.threema.app.libthreema.conversion.toGroupModelData
 import ch.threema.app.libthreema.conversion.toLibthreemaGroup
 import ch.threema.app.libthreema.conversion.toLibthreemaGroupIdentity
 import ch.threema.app.libthreema.extensions.getLibthreemaGroupProfilePicture
-import ch.threema.app.libthreema.extensions.persistLibthreemaGroupProfilePicture
+import ch.threema.app.libthreema.extensions.setLibthreemaGroupProfilePicture
+import ch.threema.app.libthreema.provider.iterators.GroupIterator
 import ch.threema.app.services.FileService
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.base.utils.withTimeMeasurement
@@ -16,6 +17,7 @@ import ch.threema.domain.models.UserState
 import ch.threema.domain.types.IdentityString
 import ch.threema.libthreema.Group as LibthreemaGroup
 import ch.threema.libthreema.GroupIdentity as LibthreemaGroupIdentity
+import ch.threema.libthreema.GroupIterator as LibthreemaGroupIterator
 import ch.threema.libthreema.GroupMembershipFilter as LibthreemaGroupMembershipFilter
 import ch.threema.libthreema.GroupProvider as LibthreemaGroupProvider
 import ch.threema.libthreema.GroupUpdate as LibthreemaGroupUpdate
@@ -49,6 +51,11 @@ class GroupProvider(
                 .map(GroupIdentity::toLibthreemaGroupIdentity)
                 .toSet()
         }
+
+    override fun getIterator(): LibthreemaGroupIterator = GroupIterator(
+        groupModelRepository = groupModelRepository,
+        fileService = fileService,
+    )
 
     override fun getWithProfilePicture(identity: LibthreemaGroupIdentity): LibthreemaGroupWithProfilePicture? =
         withTimeMeasurement(logger, "getWithProfilePicture") {
@@ -116,7 +123,7 @@ class GroupProvider(
                 group.identity.toGroupIdentity() to profilePicture
             }
             for (groupModel in newGroupModels) {
-                fileService.persistLibthreemaGroupProfilePicture(
+                fileService.setLibthreemaGroupProfilePicture(
                     groupModel = groupModel,
                     profilePicture = profilePicturesByGroupIdentities[groupModel.groupIdentity],
                 )
@@ -127,6 +134,6 @@ class GroupProvider(
         withTimeMeasurement(logger, "setProfilePicture") {
             val groupModel = groupModelRepository.getByGroupIdentity(identity.toGroupIdentity())
                 ?: throw LibthreemaProviderException.ContractViolation("Cannot set profile picture of unknown group")
-            fileService.persistLibthreemaGroupProfilePicture(groupModel, profilePicture)
+            fileService.setLibthreemaGroupProfilePicture(groupModel, profilePicture)
         }
 }

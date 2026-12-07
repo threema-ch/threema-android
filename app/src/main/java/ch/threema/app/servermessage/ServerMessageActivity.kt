@@ -37,6 +37,9 @@ class ServerMessageActivity : ThreemaActivity() {
 
     public override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
         if (finishAndRestartLaterIfNotReady()) {
             return
         }

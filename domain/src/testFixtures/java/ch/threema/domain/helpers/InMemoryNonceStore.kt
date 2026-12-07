@@ -49,8 +49,8 @@ class InMemoryNonceStore(
         hashedNonces: MutableList<HashedNonce>,
     ) {
         val scopedNonces: List<HashedNonce> = getScopedHashedNonces(scope)
-        val from = Math.max(0, offset)
-        val to = Math.min(scopedNonces.size, from + chunkSize)
+        val from = offset.coerceIn(minimumValue = 0, maximumValue = scopedNonces.size)
+        val to = scopedNonces.size.coerceAtMost(from + chunkSize)
         hashedNonces.addAll(scopedNonces.subList(from, to))
     }
 

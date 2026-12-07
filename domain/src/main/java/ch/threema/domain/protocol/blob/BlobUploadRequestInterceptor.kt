@@ -34,6 +34,11 @@ class BlobUploadRequestInterceptor(
     private val serverAddressProvider: ServerAddressProvider,
     private val identityStore: IdentityStore,
     private val challengeResponseHelper: ChallengeResponseHelper,
+    /**
+     * Used for the auth token TTL and the legacy auth token fallback window.
+     * Must track real elapsed time, i.e., keep counting while the device is in deep sleep,
+     * since the auth token's server-side validity is based on real elapsed time.
+     */
     private val timeSource: TimeSource.WithComparableMarks,
     private val getLegacyAuthToken: () -> String?,
 ) : Interceptor {
@@ -72,7 +77,15 @@ class BlobUploadRequestInterceptor(
         val request = chain.request().buildNew {
             header(Http.Header.AUTHORIZATION, "ThreemaBlobToken $authToken")
         }
-        return chain.proceed(request)
+        val response = chain.proceed(request)
+
+        if (response.code == Http.StatusCode.FORBIDDEN || response.code == Http.StatusCode.UNAUTHORIZED) {
+            // The server rejected the token. Delete it, so that the next request fetches a fresh one.
+            // Note that we clear the cached token also in case of a 403 because the blob server does not yet return the correct code (401).
+            logger.warn("Blob token rejected by server with HTTP {}, invalidating cached token", response.code)
+            cachedAuthToken = null
+        }
+        return response
     }
 
     private fun proceedWithLegacyAuthentication(chain: Interceptor.Chain): Response {

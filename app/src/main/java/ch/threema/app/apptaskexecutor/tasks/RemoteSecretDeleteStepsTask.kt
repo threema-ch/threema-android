@@ -1,9 +1,8 @@
 package ch.threema.app.apptaskexecutor.tasks
 
-import ch.threema.app.di.injectNonBinding
 import ch.threema.app.services.UserService
 import ch.threema.app.services.license.LicenseService
-import ch.threema.app.startup.AppStartupMonitor
+import ch.threema.app.startup.awaitAppReady
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.toCryptographicByteArray
 import ch.threema.data.IdentityProvider
@@ -26,19 +25,16 @@ class RemoteSecretDeleteStepsTask(
     private val authenticationToken: RemoteSecretAuthenticationToken,
 ) : PersistableAppTask, KoinComponent {
 
-    private val appStartupMonitor: AppStartupMonitor by inject()
     private val masterKeyManager: MasterKeyManager by inject()
     private val identityProvider: IdentityProvider by inject()
-    private val serverAddressProvider: ServerAddressProvider by injectNonBinding()
-    private val userService: UserService by injectNonBinding()
-    private val licenseService: LicenseService<*> by injectNonBinding()
+    private val serverAddressProvider: ServerAddressProvider by inject()
+    private val userService: UserService by inject()
+    private val licenseService: LicenseService<*> by inject()
 
     override suspend fun run() {
         var attempt = 0
         while (true) {
-            // As app tasks may be run before the app has successfully started up, or might still try to run after the app has been locked,
-            // we need to wait here as this task has session-scoped dependencies.
-            appStartupMonitor.awaitAll()
+            awaitAppReady()
 
             attempt++
             try {

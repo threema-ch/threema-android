@@ -1,5 +1,6 @@
 package ch.threema.app.ui
 
+import android.net.Uri
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
@@ -14,7 +15,6 @@ import ch.threema.data.models.GroupModel
 import ch.threema.data.models.GroupModelData
 import ch.threema.data.repositories.ContactModelRepository
 import ch.threema.domain.types.IdentityString
-import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,10 +46,10 @@ class GroupDetailViewModel(
         this.group = group.liveData()
     }
 
-    var avatarFile: File?
-        get() = savedState[KEY_AVATAR_FILE]
-        set(avatarFile) {
-            savedState.set<File?>(KEY_AVATAR_FILE, avatarFile)
+    var avatarUri: Uri?
+        get() = savedState[KEY_AVATAR_URI]
+        set(avatarUri) {
+            savedState.set<Uri?>(KEY_AVATAR_URI, avatarUri)
         }
 
     var isAvatarRemoved: Boolean
@@ -142,7 +142,7 @@ class GroupDetailViewModel(
     }
 
     companion object {
-        private const val KEY_AVATAR_FILE = "avatar"
+        private const val KEY_AVATAR_URI = "avatar"
         private const val KEY_GROUP_NAME = "name"
         private const val KEY_GROUP_IDENTITIES = "contacts"
         private const val KEY_AVATAR_REMOVED = "isRemoved"

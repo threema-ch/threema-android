@@ -12,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NonceProviderTest {
@@ -19,7 +20,12 @@ class NonceProviderTest {
     private val myIdentity = "01234567"
 
     private val nonceStore = InMemoryNonceStore(myIdentity)
-    private val nonceFactory = NonceFactory(nonceStore)
+    private val nonceFactory = NonceFactory(
+        nonceStore = nonceStore,
+        nonceBytesProvider = { length ->
+            ByteArray(length) { it.toByte() }
+        },
+    )
 
     @Test
     fun `nonce provider correctly checks whether nonce exists`() {
@@ -71,14 +77,8 @@ class NonceProviderTest {
         assertTrue(nonceStore.exists(NonceScope.D2D, testNonce))
     }
 
-    /**
-     * This does intentionally not test whether the "last" batch correctly returns an empty list, as this is depending on the underlying
-     * NonceStore used in the NonceFactory. In the tests the [InMemoryNonceStore] is used which behaves differently than the
-     * [ch.threema.storage.DatabaseNonceStore] used in the "real world". Suitable tests exist in the tests for
-     * [ch.threema.storage.DatabaseNonceStore].
-     */
     @Test
-    fun `getMany returns many nonces from correct scope`() {
+    fun `getIterator returns many nonces from correct scope`() {
         val cspNoncesPt1 = (0..<32768).map { n ->
             HashedNonce(ByteArray(28) { 0x01 } + n.toByteArray(BIG_ENDIAN))
         }
@@ -97,19 +97,18 @@ class NonceProviderTest {
         }
         nonceStore.insertHashedNonces(NonceScope.D2D, d2dNoncesPt2)
 
-        val cspNonceProvider = createNonceProvider(NonceScope.CSP)
-        val cspProviderNoncesPt1 = cspNonceProvider.getMany(0u)
-        val cspProviderNoncesPt2 = cspNonceProvider.getMany(1u)
+        forAllNonceScopes { scope, nonceProvider ->
+            val expectedNonces = when (scope) {
+                NonceScope.CSP -> cspNoncesPt1 + cspNoncesPt2
+                NonceScope.D2D -> d2dNoncesPt1 + d2dNoncesPt2
+            }
 
-        assertSameNonces(cspNoncesPt1, cspProviderNoncesPt1)
-        assertSameNonces(cspNoncesPt2, cspProviderNoncesPt2)
+            val nonceIterator = nonceProvider.getIterator()
 
-        val d2dNonceProvider = createNonceProvider(NonceScope.D2D)
-        val d2dProviderNoncesPt1 = d2dNonceProvider.getMany(0u)
-        val d2dProviderNoncesPt2 = d2dNonceProvider.getMany(1u)
-
-        assertSameNonces(d2dNoncesPt1, d2dProviderNoncesPt1)
-        assertSameNonces(d2dNoncesPt2, d2dProviderNoncesPt2)
+            assertSameNonces(expectedNonces.take(32768), nonceIterator.next()!!)
+            assertSameNonces(expectedNonces.drop(32768), nonceIterator.next()!!)
+            assertNull(nonceIterator.next())
+        }
     }
 
     private fun assertSameNonces(hashedNonces: List<HashedNonce>, hashedLibthreemaNonces: List<HashedLibthreemaNonce>) {

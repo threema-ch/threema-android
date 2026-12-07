@@ -11,6 +11,8 @@ import ch.threema.app.GlobalAppState
 import ch.threema.app.connection.LifetimeServiceBroadcastReceiver
 import ch.threema.app.connection.ServerConnectionManager
 import ch.threema.app.connection.ServerConnectionManager.NoIdentityException
+import ch.threema.app.di.AppNotReadyException
+import ch.threema.app.di.EagerlyCreatedSessionAware
 import ch.threema.app.utils.IntentDataUtil
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.base.utils.withTimeMeasurement
@@ -44,14 +46,29 @@ class LifetimeServiceImpl(
     private val taskManager: TaskManager,
     private val globalAppState: GlobalAppState,
     private val timeSource: TimeSource.WithComparableMarks,
-    dispatcherProvider: DispatcherProvider,
-) : LifetimeService {
+    private val dispatcherProvider: DispatcherProvider,
+) : LifetimeService, EagerlyCreatedSessionAware {
 
-    private val coroutineScope = CoroutineScope(dispatcherProvider.worker)
+    private var _coroutineScope: CoroutineScope? = null
+    private val coroutineScope: CoroutineScope
+        get() = _coroutineScope ?: throw AppNotReadyException()
 
     private val isActiveFlow = MutableStateFlow(false)
 
-    init {
+    @Volatile
+    private var paused = false
+
+    private val connectionSlots = mutableMapOf<LifetimeService.SourceTag, ConnectionSlot>()
+
+    /**
+     * time until which the connection must stay active in any case
+     */
+    private var lingerUntil: ComparableTimeMark? = null
+
+    private val afterNextConnectionStopRunnables = mutableSetOf<Runnable>()
+
+    override suspend fun onSessionStarted() {
+        _coroutineScope = CoroutineScope(dispatcherProvider.worker)
         coroutineScope.launch {
             globalAppState.watchSpecialMode()
                 .map { it != null }
@@ -66,17 +83,15 @@ class LifetimeServiceImpl(
         }
     }
 
-    @Volatile
-    private var paused = false
-
-    private val connectionSlots = mutableMapOf<LifetimeService.SourceTag, ConnectionSlot>()
-
-    /**
-     * time until which the connection must stay active in any case
-     */
-    private var lingerUntil: ComparableTimeMark? = null
-
-    private val afterNextConnectionStopRunnables = mutableSetOf<Runnable>()
+    override suspend fun onSessionEnded() {
+        _coroutineScope?.cancel()
+        _coroutineScope = null
+        isActiveFlow.value = false
+        paused = false
+        lingerUntil = null
+        connectionSlots.clear()
+        afterNextConnectionStopRunnables.clear()
+    }
 
     /**
      * A reserved "connection slot".
@@ -85,6 +100,7 @@ class LifetimeServiceImpl(
 
     @Synchronized
     override fun acquireConnection(sourceTag: LifetimeService.SourceTag, unpauseable: Boolean) {
+        ensureSessionStarted()
         if (connectionSlots.containsKey(sourceTag)) {
             logger.warn("acquireConnection: tag {} already present in connectionSlots", sourceTag)
             return
@@ -98,6 +114,10 @@ class LifetimeServiceImpl(
 
     @Synchronized
     override fun releaseConnection(sourceTag: LifetimeService.SourceTag) {
+        if (!isSessionStarted()) {
+            return
+        }
+
         if (connectionSlots.isEmpty()) {
             logger.warn("releaseConnection: #slots is already 0! (source = {})", sourceTag)
             return
@@ -115,6 +135,10 @@ class LifetimeServiceImpl(
 
     @Synchronized
     override fun releaseConnectionLinger(sourceTag: LifetimeService.SourceTag, timeoutMs: Long) {
+        if (!isSessionStarted()) {
+            return
+        }
+
         val timeout = timeoutMs.milliseconds
         if (connectionSlots.isEmpty()) {
             logger.warn("releaseConnectionLinger: #slots is already 0! (source={})", sourceTag)
@@ -139,6 +163,7 @@ class LifetimeServiceImpl(
 
     @Synchronized
     override fun startConnectionIfNeeded() {
+        ensureSessionStarted()
         if (connectionSlots.isEmpty()) {
             logger.debug("refresh: No connection slots active")
             return
@@ -328,9 +353,14 @@ class LifetimeServiceImpl(
     override fun watchIsActive(): StateFlow<Boolean> =
         isActiveFlow
 
-    override fun destroy() {
-        coroutineScope.cancel()
+    private fun ensureSessionStarted() {
+        if (_coroutineScope == null) {
+            throw AppNotReadyException()
+        }
     }
+
+    private fun isSessionStarted() =
+        _coroutineScope != null
 
     companion object {
         private val MESSAGE_SEND_TIME = 30.seconds

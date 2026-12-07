@@ -1812,6 +1812,7 @@ mod tests {
                 distribution_lists: vec![],
                 user_profile: UserProfile::default(),
                 csp_nonces: vec![],
+                d2d_nonces: vec![],
                 polls: vec![],
                 messages: vec![],
             });

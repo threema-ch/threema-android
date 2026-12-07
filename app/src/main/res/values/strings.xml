@@ -536,6 +536,12 @@
     <string name="prefs_title_remove_wallpapers">Remove all wallpapers</string>
     <string name="really_remove_wallpapers">Do you really want to remove all wallpapers?</string>
     <string name="wallpapers_removed">Wallpapers removed</string>
+    <string name="prefs_sum_remove_duplicate_contact_names">Fixes the issue of names being incorrectly assigned multiple times</string>
+    <string name="prefs_title_remove_duplicate_contact_names">Contacts cleanup</string>
+    <!-- Confirmation dialog text shown before removing duplicate contact names. %1$s is a placeholder for the contact name that will be removed, %2$d is a placeholder for the number of contacts that share that name. -->
+    <string name="remove_duplicate_contact_names_warning">The name “%1$s” will be removed from %2$d contacts. The contacts will be kept and displayed using their nickname or Threema ID instead. This can help resolve issues caused by corrupted contact data. Do you want to continue?</string>
+    <string name="duplicate_contact_names_removed">Removed duplicate contact names</string>
+    <string name="no_duplicate_contact_names_found">No contacts with the same name were found</string>
     <string name="invalid_backup">Invalid backup data. Cannot restore.</string>
     <string name="invalid_zip_restore_failed">Restore failed. Invalid backup file: %1$s</string>
     <string name="revocation_explain">The password you enter here allows you to revoke your ID at
@@ -653,6 +659,8 @@
     <string name="confirm_your_pin">Confirm your PIN</string>
     <string name="too_many_incorrect_attempts">Too many incorrect attempts. Try again in %s seconds.</string>
     <string name="no_lockscreen_set">No system screen lock set.</string>
+    <!-- Error message shown in toast when the user tries to access a screen that requires biometric authentication, but no biometrics are available -->
+    <string name="error_biometrics_unavailable">No biometric system screen lock available.</string>
     <string name="on">on</string>
     <string name="off">off</string>
     <string name="new_wizard_select_country">Select your country</string>
@@ -1418,7 +1426,7 @@
     <string name="spam_report_dialog_block_checkbox">Also block this contact and delete chat</string>
     <string name="spam_report_dialog_title">Report %s</string>
     <string name="spam_successfully_reported">The ID has been reported as sending spam.</string>
-    <string name="spam_error_reporting">An error occurred while reporting spam: %s</string>
+    <string name="spam_error_reporting">An error occurred while reporting spam</string>
     <string name="spam_report_short">Report</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="wizard_incompatible_contact_sync_params">There are incompatible MDM parameters set. ${app_name_short} MDM parameter th_contact_sync cannot be set to true if user restriction DISALLOW_MODIFY_ACCOUNTS is set. Please contact your device administrator.</string>
@@ -1447,7 +1455,6 @@
     <string name="prefs_summary_hibernation_api_32">To prevent that ${app_name} gets paused by the system after longer inactivity, please disable the system setting “Remove permissions and free up space”.</string>
     <!-- ${app_name} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="prefs_summary_hibernation_api">To prevent that ${app_name} gets paused by the system after longer inactivity, please disable the system setting “Pause app activity if unused”.</string>
-    <string name="unable_to_fetch_configuration">Unable to fetch data from configuration server. Try again later.</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="rogue_device_warning"><![CDATA[A connection from a different device with the same ${app_name_short} ID has been detected. Have you recently used your ${app_name_short} ID on another device? <br><br> If you have, you can ignore this message. <br><br> If you haven\'t, your private key may be compromised. Please <a href="https://threema.com/faq/another_connection">follow our suggestions</a> to protect your device and data before creating a new ID.]]></string>
     <string name="fetch2_failure">Synchronization with the provisioning server failed.</string>
@@ -1590,6 +1597,10 @@
     <string name="problemsolver_title_android_version_deprecated">This Android version will soon no longer be supported</string>
     <!-- Details of warning message that informs the user that the version of Android they are using will soon no longer be supported. ${app_name} is a placeholder that should be kept as-is and not translated. -->
     <string name="problemsolver_explain_android_version_deprecated">You are using an Android device that no longer receives software updates. For security reasons, this Android version will soon no longer be supported by ${app_name}.</string>
+    <!-- Title of warning message that informs the user that their app is no longer supported. -->
+    <string name="problemsolver_title_android_version_retired">This app is no longer updated</string>
+    <!-- Details of warning message that informs the user that their app is no longer supported. ${company_name}, ${app_name} and ${app_name_short} are placeholders that need to be kept as-is and not translated. -->
+    <string name="problemsolver_explain_android_version_retired">You are using an outdated version of Android that is no longer supported by ${company_name} for security reasons. This means you will no longer receive updates for the ${app_name} app. To continue using ${app_name_short} with all its features, please upgrade to a current operating system version.</string>
     <string name="problemsolver_to_settings">To settings</string>
     <!-- Label on button to dismiss/hide a warning -->
     <string name="problemsolver_dismiss">Dismiss</string>

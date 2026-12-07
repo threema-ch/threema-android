@@ -1,11 +1,8 @@
 package ch.threema.app.preference.service
 
-import ch.threema.base.SessionScoped
-
 /**
  * This service handles all the settings, which need to be synchronized in the context of Multi-Device.
  */
-@SessionScoped
 interface SynchronizedSettingsService {
 
     fun isSyncContacts(): Boolean

@@ -7,10 +7,9 @@ import android.provider.ContactsContract
 import ch.threema.android.checkGrantedPermission
 import ch.threema.app.GlobalListeners
 import ch.threema.app.androidcontactsync.usecases.UpdateContactNameUseCase
-import ch.threema.app.di.awaitAppFullyReady
 import ch.threema.app.di.injectNonBinding
 import ch.threema.app.preference.service.SynchronizedSettingsService
-import ch.threema.app.services.SynchronizeContactsService
+import ch.threema.app.startup.awaitAppReady
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
 import ch.threema.data.repositories.ContactModelRepository
@@ -27,9 +26,9 @@ private val logger = getThreemaLogger("AndroidContactChangeMonitor")
 // TODO(ANDR-4752): Convert this to a proper monitor.
 class AndroidContactChangeMonitor(
     private val appContext: Context,
+    private val contactSyncService: ContactSyncService,
     dispatcherProvider: DispatcherProvider,
 ) : KoinComponent {
-    private val synchronizeContactsService: SynchronizeContactsService by injectNonBinding()
     private val synchronizedSettingsService: SynchronizedSettingsService by injectNonBinding()
     private val contactModelRepository: ContactModelRepository by injectNonBinding()
 
@@ -44,7 +43,7 @@ class AndroidContactChangeMonitor(
             }
 
             coroutineScope.launch {
-                awaitAppFullyReady()
+                awaitAppReady()
                 if (!mutex.tryLock()) {
                     return@launch
                 }
@@ -65,7 +64,7 @@ class AndroidContactChangeMonitor(
                 try {
                     logger.info("Starting to update all contact names from android contacts")
 
-                    if (synchronizeContactsService.isSynchronizationInProgress()) {
+                    if (contactSyncService.isSyncInProgress()) {
                         logger.warn("Aborting contact name change observer as a contact synchronization is currently in progress")
                         return
                     }

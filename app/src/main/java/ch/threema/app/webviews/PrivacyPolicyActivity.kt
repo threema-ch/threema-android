@@ -19,8 +19,8 @@ class PrivacyPolicyActivity : SimpleWebViewActivity() {
 
     private val webViewUrlProvider: WebViewUrlProvider by inject()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun initActivity(savedInstanceState: Bundle?) {
+        super.initActivity(savedInstanceState)
         if (intent.extras?.getBoolean(HIDE_CONNECTION_INDICATOR, false) == true) {
             connectionIndicator?.isInvisible = true
         }

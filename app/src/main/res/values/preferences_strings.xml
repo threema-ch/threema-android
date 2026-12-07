@@ -44,6 +44,7 @@
     <string name="preferences__last_online_status" translatable="false">last_online</string>
     <string name="preferences__video_size" translatable="false">pref_key_video_size</string>
     <string name="preferences__remove_wallpapers" translatable="false">pref_key_remove_wallpapers</string>
+    <string name="preferences__remove_duplicate_contact_names" translatable="false">pref_key_remove_duplicate_contact_names</string>
     <string name="preferences__individual_ringtones" translatable="false">pref_individual_ringtones</string>
     <string name="preferences__latest_version" translatable="false">pref_latest_version</string>
     <string name="preferences__build_version" translatable="false">pref_build_version</string>

@@ -2,6 +2,7 @@
 
 package ch.threema.app.services
 
+import ch.threema.app.di.SessionAware
 import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.tasks.TaskCreator
@@ -16,7 +17,7 @@ class ExcludedSyncIdentitiesServiceImpl(
     private val preferenceService: PreferenceService,
     private val multiDeviceManager: MultiDeviceManager,
     private val taskCreator: TaskCreator,
-) : ExcludedSyncIdentitiesService {
+) : ExcludedSyncIdentitiesService, SessionAware {
     private var excludedSyncIdentitiesCache: WeakReference<Set<IdentityString>> = WeakReference(null)
 
     @Synchronized
@@ -72,6 +73,10 @@ class ExcludedSyncIdentitiesServiceImpl(
     @Synchronized
     override fun isExcluded(identity: IdentityString): Boolean {
         return getAllExcludedIdentities().contains(identity)
+    }
+
+    override suspend fun onSessionEnded() {
+        excludedSyncIdentitiesCache.clear()
     }
 
     companion object {

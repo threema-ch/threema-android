@@ -33,7 +33,7 @@ internal class ReflectedOutgoingGroupEditMessageTask(
     private val groupModelRepository: GroupModelRepository by inject()
     private val commonEditMessageReceiveSteps: CommonEditMessageReceiveSteps by inject()
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         val userIdentity = identityProvider.requireIdentityString()
         val groupModel = requireGroupModel()
         val result = commonEditMessageReceiveSteps.run(

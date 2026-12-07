@@ -3,16 +3,17 @@ package ch.threema.data.storage
 import android.database.Cursor
 import android.database.sqlite.SQLiteException
 import androidx.core.database.getStringOrNull
-import androidx.sqlite.db.transaction
+import ch.threema.android.bindStringOrNull
+import ch.threema.android.buildContentValues
+import ch.threema.android.getInstant
 import ch.threema.android.map
+import ch.threema.android.runTransaction
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DatabaseHelpers.makePlaceholders
 import ch.threema.data.datatypes.EditHistoryType
 import ch.threema.data.storage.SqliteDatabaseBackend.Companion.MAX_VARIABLE_NUMBER
 import ch.threema.domain.types.MessageUid
 import ch.threema.storage.DatabaseProvider
-import ch.threema.storage.bindStringOrNull
-import ch.threema.storage.buildContentValues
 import ch.threema.storage.factories.ContactEditHistoryEntryModelFactory
 import ch.threema.storage.factories.GroupEditHistoryEntryModelFactory
 import ch.threema.storage.runQuery
@@ -80,7 +81,7 @@ class EditHistoryDaoImpl(
         )
         try {
             val results = mutableListOf<DbEditHistoryEntry>()
-            databaseProvider.writableDatabase.transaction {
+            databaseProvider.writableDatabase.runTransaction {
                 for (contactEntry in editHistoryEntriesContactMessages) {
                     with(insertContactEditHistoryStatement) {
                         clearBindings()
@@ -178,10 +179,10 @@ class EditHistoryDaoImpl(
 
     private fun convert(cursor: Cursor): DbEditHistoryEntry =
         DbEditHistoryEntry(
-            uid = cursor.getInt(getColumnIndexOrThrow(cursor, DbEditHistoryEntry.COLUMN_UID)),
-            messageUid = cursor.getString(getColumnIndexOrThrow(cursor, DbEditHistoryEntry.COLUMN_MESSAGE_UID)),
-            messageId = cursor.getInt(getColumnIndexOrThrow(cursor, DbEditHistoryEntry.COLUMN_MESSAGE_ID)),
-            text = cursor.getStringOrNull(getColumnIndexOrThrow(cursor, DbEditHistoryEntry.COLUMN_TEXT)),
-            createdAt = cursor.getInstant(getColumnIndexOrThrow(cursor, DbEditHistoryEntry.COLUMN_CREATED_AT)),
+            uid = cursor.getInt(cursor.getColumnIndexOrThrow(DbEditHistoryEntry.COLUMN_UID)),
+            messageUid = cursor.getString(cursor.getColumnIndexOrThrow(DbEditHistoryEntry.COLUMN_MESSAGE_UID)),
+            messageId = cursor.getInt(cursor.getColumnIndexOrThrow(DbEditHistoryEntry.COLUMN_MESSAGE_ID)),
+            text = cursor.getStringOrNull(cursor.getColumnIndexOrThrow(DbEditHistoryEntry.COLUMN_TEXT)),
+            createdAt = cursor.getInstant(cursor.getColumnIndexOrThrow(DbEditHistoryEntry.COLUMN_CREATED_AT)),
         )
 }

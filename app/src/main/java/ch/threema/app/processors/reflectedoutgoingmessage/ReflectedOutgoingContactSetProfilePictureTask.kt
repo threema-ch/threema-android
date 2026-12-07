@@ -17,7 +17,7 @@ internal class ReflectedOutgoingContactSetProfilePictureTask(
     type = CspE2eMessageType.CONTACT_SET_PROFILE_PICTURE,
     serviceManager = serviceManager,
 ) {
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         val identity = messageReceiver.contact.identity
         contactModelRepository.getByIdentity(identity)
             ?.setProfilePictureBlobId(message.blobId)

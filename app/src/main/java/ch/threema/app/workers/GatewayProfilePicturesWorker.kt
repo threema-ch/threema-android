@@ -4,17 +4,21 @@ import android.content.Context
 import androidx.annotation.WorkerThread
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import ch.threema.android.buildOneTimeWorkRequest
 import ch.threema.android.buildPeriodicWorkRequest
 import ch.threema.android.setConstraints
+import ch.threema.android.setInputData
 import ch.threema.app.BuildFlavor
 import ch.threema.app.GlobalAppState
-import ch.threema.app.di.awaitAppFullyReadyWithTimeout
+import ch.threema.app.profilepicture.RawProfilePicture
 import ch.threema.app.services.ApiService
 import ch.threema.app.services.ContactService
 import ch.threema.app.services.FileService
+import ch.threema.app.startup.awaitAppReadyWithTimeout
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.Http
 import ch.threema.common.HttpResponseException
@@ -35,8 +39,6 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import okhttp3.OkHttpClient
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("GatewayProfilePicturesWorker")
 
@@ -48,47 +50,57 @@ private val logger = getThreemaLogger("GatewayProfilePicturesWorker")
 class GatewayProfilePicturesWorker(
     context: Context,
     workerParams: WorkerParameters,
-) : CoroutineWorker(context, workerParams), KoinComponent {
-    private val timeProvider: TimeProvider by inject()
-    private val okHttpClient: OkHttpClient by inject()
-    private val contactService: ContactService by inject()
-    private val contactModelRepository: ContactModelRepository by inject()
-    private val fileService: FileService by inject()
-    private val apiService: ApiService by inject()
-    private val globalAppState: GlobalAppState by inject()
+    private val timeProvider: TimeProvider,
+    private val okHttpClient: OkHttpClient,
+    private val contactService: ContactService,
+    private val contactModelRepository: ContactModelRepository,
+    private val fileService: FileService,
+    private val apiService: ApiService,
+    private val globalAppState: GlobalAppState,
+) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
         if (globalAppState.specialMode != null) {
             return Result.retry()
         }
-        awaitAppFullyReadyWithTimeout(20.seconds)
+        awaitAppReadyWithTimeout(20.seconds)
             ?: return Result.retry()
 
-        logger.info("Running gateway profile picture worker")
+        val force = inputData.getBoolean(EXTRA_FORCE, false)
+        logger.info("Running gateway profile picture worker (force = {})", force)
 
         val gatewayContacts = contactModelRepository
             .getAll()
             .filter { contactModel -> contactModel.data?.isGatewayContact() == true }
 
-        val allSuccess = gatewayContacts.map { contactModel ->
-            val contactModelData = contactModel.data ?: return@map null
-            if (!contactModelData.isAvatarExpired(timeProvider.get(), EXPIRY_TOLERANCE)) {
-                logger.info("Gateway profile picture is not expired yet")
-                return@map null
+        var updated = 0
+        var unchanged = 0
+        var skipped = 0
+        var failed = 0
+
+        gatewayContacts.forEach { contactModel ->
+            val contactModelData = contactModel.data
+                ?: return@forEach
+            if (!force && !contactModelData.isProfilePictureExpired(timeProvider.get(), EXPIRY_TOLERANCE)) {
+                skipped++
+                return@forEach
             }
 
             try {
-                updateGatewayProfilePicture(contactModel)
-                true
+                if (updateGatewayProfilePicture(contactModel)) {
+                    updated++
+                } else {
+                    unchanged++
+                }
             } catch (e: IOException) {
                 logger.warn("Could not download the gateway profile picture. Retrying later.", e)
-                false
+                failed++
             }
         }
-            .filterNotNull()
-            .all { success -> success }
 
-        return if (allSuccess) {
+        logger.info("Gateway profile picture update done ({} updated, {} unchanged, {} skipped, {} failed)", updated, unchanged, skipped, failed)
+
+        return if (failed == 0) {
             Result.success()
         } else {
             Result.failure()
@@ -101,37 +113,31 @@ class GatewayProfilePicturesWorker(
      */
     @Throws(IOException::class)
     @WorkerThread
-    private fun updateGatewayProfilePicture(contactModel: ContactModel) {
-        if (contactModel.data?.isGatewayContact() != true) {
-            logger.warn("Aborting profile picture update for non-gateway contact")
-            return
-        }
-
+    private fun updateGatewayProfilePicture(contactModel: ContactModel): Boolean {
+        var updated = false
         val request = createRequest(contactModel.identity)
         try {
             okHttpClient.execute(request).use { response ->
                 val expires = response.getExpiration() ?: (timeProvider.get() + 1.days)
                 val newProfilePictureBytes = response.getSuccessBodyOrThrow().bytes()
 
-                if (!fileService.getUserDefinedProfilePictureStream(contactModel.identity)
-                        .contentEquals(newProfilePictureBytes)
-                ) {
+                if (!fileService.getUserDefinedProfilePicture(contactModel.identity).contentEquals(newProfilePictureBytes)) {
+                    val profilePicture = RawProfilePicture.getFromBytes(newProfilePictureBytes)
+
                     // Note that the profile picture of a gateway id is stored as user defined
                     // profile picture on purpose. This prevents that it is overwritten if the
                     // gateway would suddenly start distributing its own profile picture via csp
                     // messages.
                     contactService.setUserDefinedProfilePicture(
                         contactModel.identity,
-                        newProfilePictureBytes,
+                        profilePicture,
                         TriggerSource.LOCAL,
                     )
 
-                    logger.info("Refreshed profile picture for gateway contact")
-                } else {
-                    logger.info("Profile picture for gateway contact did not change")
+                    updated = true
                 }
 
-                contactModel.setLocalAvatarExpires(expires)
+                contactModel.setLocalProfilePictureExpires(expires)
             }
         } catch (e: HttpResponseException) {
             when (e.code) {
@@ -143,9 +149,10 @@ class GatewayProfilePicturesWorker(
                     // messages.
                     contactService.removeUserDefinedProfilePicture(contactModel.identity, TriggerSource.LOCAL)
 
-                    contactModel.setLocalAvatarExpires(timeProvider.get() + 1.days)
+                    contactModel.setLocalProfilePictureExpires(timeProvider.get() + 1.days)
 
                     logger.info("Removed profile picture")
+                    updated = true
                 }
 
                 Http.StatusCode.UNAUTHORIZED -> {
@@ -157,10 +164,7 @@ class GatewayProfilePicturesWorker(
                         apiService.invalidateAuthToken()
                     }
 
-                    throw IOException(
-                        "Could not get gateway profile picture due to missing authorization",
-                        e,
-                    )
+                    throw IOException("Could not get gateway profile picture due to missing authorization", e)
                 }
 
                 else -> {
@@ -168,6 +172,7 @@ class GatewayProfilePicturesWorker(
                 }
             }
         }
+        return updated
     }
 
     private fun createRequest(identity: IdentityString) =
@@ -183,18 +188,29 @@ class GatewayProfilePicturesWorker(
         private val workManager: WorkManager,
     ) {
         fun schedulePeriodicSync() {
-            val periodicWorkRequest = buildPeriodicWorkRequest<GatewayProfilePicturesWorker>(
-                repeatInterval = REFRESH_INTERVAL,
-            ) {
-                setConstraints {
-                    setRequiredNetworkType(NetworkType.CONNECTED)
-                }
-            }
-
             workManager.enqueueUniquePeriodicWork(
                 uniqueWorkName = WorkerNames.WORKER_GATEWAY_PROFILE_PICTURES,
                 existingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.KEEP,
-                request = periodicWorkRequest,
+                request = buildPeriodicWorkRequest<GatewayProfilePicturesWorker>(repeatInterval = REFRESH_INTERVAL) {
+                    setConstraints {
+                        setRequiredNetworkType(NetworkType.CONNECTED)
+                    }
+                },
+            )
+        }
+
+        fun scheduleOneTimeSync() {
+            workManager.enqueueUniqueWork(
+                uniqueWorkName = WorkerNames.WORKER_GATEWAY_PROFILE_PICTURES + "-force",
+                existingWorkPolicy = ExistingWorkPolicy.REPLACE,
+                request = buildOneTimeWorkRequest<GatewayProfilePicturesWorker> {
+                    setConstraints {
+                        setRequiredNetworkType(NetworkType.CONNECTED)
+                    }
+                    setInputData {
+                        putBoolean(EXTRA_FORCE, true)
+                    }
+                },
             )
         }
     }
@@ -202,5 +218,6 @@ class GatewayProfilePicturesWorker(
     companion object {
         private val REFRESH_INTERVAL = 24.hours
         private val EXPIRY_TOLERANCE = REFRESH_INTERVAL / 2
+        private const val EXTRA_FORCE = "force"
     }
 }

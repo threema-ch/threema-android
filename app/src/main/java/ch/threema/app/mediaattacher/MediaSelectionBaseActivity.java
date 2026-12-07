@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
 import androidx.annotation.UiThread;
@@ -54,10 +55,8 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager2.widget.ViewPager2;
 import ch.threema.app.R;
 import ch.threema.app.ThreemaApplication;
-import ch.threema.app.activities.BackPressHandler;
-import ch.threema.app.activities.EnterSerialActivity;
 import ch.threema.app.activities.ThreemaActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.ui.CheckableView;
 import ch.threema.app.ui.EmptyRecyclerView;
 import ch.threema.app.ui.EmptyView;
@@ -86,12 +85,11 @@ import static com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_
 import static com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_HIDDEN;
 
 abstract public class MediaSelectionBaseActivity extends ThreemaActivity implements View.OnClickListener,
-    MediaAttachAdapter.ItemClickListener,
-    BackPressHandler {
+    MediaAttachAdapter.ItemClickListener {
     private static final Logger logger = getThreemaLogger("MediaSelectionBaseActivity");
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     public static final String KEY_BOTTOM_SHEET_STATE = "bottom_sheet_state";
     public static final String KEY_PREVIEW_MODE = "preview_mode";
@@ -146,13 +144,10 @@ abstract public class MediaSelectionBaseActivity extends ThreemaActivity impleme
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (finishAndRestartLaterIfNotReady(this)) {
+        if (isFinishing()) {
             return;
         }
-
-        if (ConfigUtils.isSerialLicensed() && !ConfigUtils.isSerialLicenseValid()) {
-            startActivity(EnterSerialActivity.createIntent(this));
-            finish();
+        if (finishAndRestartLaterIfNotReady(this)) {
             return;
         }
 
@@ -211,6 +206,13 @@ abstract public class MediaSelectionBaseActivity extends ThreemaActivity impleme
             return false;
         });
         this.toolbar.setNavigationOnClickListener(v -> collapseBottomSheet());
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                MediaSelectionBaseActivity.this.handleOnBackPressed();
+            }
+        });
     }
 
     protected void setLayout() {
@@ -600,9 +602,7 @@ abstract public class MediaSelectionBaseActivity extends ThreemaActivity impleme
         startPreviewMode(position, 0);
     }
 
-    @Override
-    public void handleOnBackPressed() {
-        logger.debug("*** onBackPressed");
+    private void handleOnBackPressed() {
         synchronized (previewLock) {
             if (pagerContainer.getVisibility() == View.VISIBLE) {
                 if (isPreviewMode) {

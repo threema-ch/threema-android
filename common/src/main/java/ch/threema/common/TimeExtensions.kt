@@ -1,5 +1,6 @@
 package ch.threema.common
 
+import androidx.compose.runtime.Stable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -19,6 +20,7 @@ fun Instant.isSameDayAs(other: Instant, zoneId: ZoneId = ZoneId.systemDefault())
 /**
  *  If the duration exceeds one hour, a string in the form of `h:mm:ss` will be returned. If not, it will just return `mm:ss`.
  */
+@Stable
 fun Duration.toHMMSS(): String =
     toComponents { hours, minutes, seconds, _ ->
         when {

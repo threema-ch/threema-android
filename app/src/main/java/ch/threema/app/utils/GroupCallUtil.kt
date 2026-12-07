@@ -98,7 +98,7 @@ object GroupCallUtil {
         }
 
         // Check for internet connection
-        if (!serviceManager.deviceService.isOnline) {
+        if (!serviceManager.deviceService.isOnline()) {
             SimpleStringAlertDialog.newInstance(
                 R.string.internet_connection_required,
                 R.string.connection_error,

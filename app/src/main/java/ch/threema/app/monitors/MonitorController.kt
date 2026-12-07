@@ -1,6 +1,7 @@
 package ch.threema.app.monitors
 
 import androidx.annotation.VisibleForTesting
+import ch.threema.app.di.AppNotReadyException
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
 import ch.threema.logging.logAndReportError
@@ -33,6 +34,8 @@ class MonitorController(
                             try {
                                 monitor.run()
                                 logger.error("Monitor {} unexpectedly stopped", monitor.name)
+                            } catch (_: AppNotReadyException) {
+                                logger.error("Monitor {} encountered AppNotReadyException", monitor.name)
                             } catch (e: Throwable) {
                                 logger.logAndReportError("Monitor {} failed", monitor.name, e)
                             }

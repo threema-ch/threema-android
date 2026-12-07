@@ -6,33 +6,33 @@ import android.content.Context
 import androidx.core.content.getSystemService
 import ch.threema.android.getPendingIntentForBroadcast
 import ch.threema.app.GlobalAppState
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.services.LifetimeService
+import ch.threema.app.startup.AppStartupMonitor
 import ch.threema.app.utils.IntentDataUtil
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.TimeProvider
 import ch.threema.domain.protocol.connection.ConnectionState
 import kotlin.time.Duration.Companion.milliseconds
-import org.koin.core.component.KoinComponent
 
 private val logger = getThreemaLogger("LoggedInConnectionRequester")
 
 class LoggedInConnectionRequester(
     private val appContext: Context,
+    private val appStartupMonitor: AppStartupMonitor,
+    private val lifetimeService: LifetimeService,
+    private val serverConnectionManager: ServerConnectionManager,
     private val globalAppState: GlobalAppState,
     private val timeProvider: TimeProvider,
-) : KoinComponent {
-    private val serverConnectionManager: ServerConnectionManager? by injectNullableNonBinding()
-    private val lifetimeService: LifetimeService? by injectNullableNonBinding()
+) {
     private val alarmManager: AlarmManager?
         get() = appContext.getSystemService()
 
     private var requireLoggedInConnectionIntent: PendingIntent? = null
 
     fun requireLoggedInConnection(nextCheckMs: Int) {
-        logger.debug("requireLoggedInConnection")
-        val serverConnectionManager = serverConnectionManager ?: return
-        val lifetimeService = lifetimeService ?: return
+        if (!appStartupMonitor.isReady()) {
+            return
+        }
         val now = timeProvider.get()
 
         if (serverConnectionManager.connection.connectionState == ConnectionState.LOGGED_IN) {

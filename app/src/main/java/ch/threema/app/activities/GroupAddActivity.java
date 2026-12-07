@@ -16,6 +16,8 @@ import java.util.List;
 
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+
+import ch.threema.android.ToastDuration;
 import ch.threema.app.BuildConfig;
 import ch.threema.app.R;
 import ch.threema.app.dialogs.GenericAlertDialog;
@@ -28,11 +30,14 @@ import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.group.GroupModelOld;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
+import static ch.threema.app.startup.AppStartupUtilKt.isAppReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 
 public class GroupAddActivity extends MemberChooseActivity implements GenericAlertDialog.DialogClickListener {
     private static final Logger logger = getThreemaLogger("GroupAddActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String BUNDLE_EXISTING_MEMBERS = "ExMem";
     private static final String DIALOG_TAG_NO_MEMBERS = "NoMem";
@@ -42,28 +47,16 @@ public class GroupAddActivity extends MemberChooseActivity implements GenericAle
     private boolean appendMembers;
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-        if (!isSessionScopeReady()) {
-            finish();
-        }
-    }
-
-    @Override
-    protected boolean initActivity(Bundle savedInstanceState) {
-        if (!super.initActivity(savedInstanceState)) {
-            return false;
-        }
+    protected void initActivity(Bundle savedInstanceState) {
+        super.initActivity(savedInstanceState);
 
         if (dependencies.getAppRestrictions().isCreateGroupDisabled()) {
-            Toast.makeText(this, R.string.disabled_by_policy_short, Toast.LENGTH_LONG).show();
-            return false;
+            showToast(this, R.string.disabled_by_policy_short, ToastDuration.LONG);
+            finish();
+            return;
         }
 
         initData(savedInstanceState);
-
-        return true;
     }
 
     @Override
@@ -77,8 +70,7 @@ public class GroupAddActivity extends MemberChooseActivity implements GenericAle
         return appendMembers ? MODE_ADD_TO_GROUP : MODE_NEW_GROUP;
     }
 
-    @Override
-    protected void initData(@Nullable Bundle savedInstanceState) {
+    private void initData(@Nullable Bundle savedInstanceState) {
         this.appendMembers = false;
         this.excludedIdentities = new ArrayList<>();
         try {
@@ -139,14 +131,14 @@ public class GroupAddActivity extends MemberChooseActivity implements GenericAle
             // new group mode
             Intent nextIntent = new Intent(this, GroupAdd2Activity.class);
             IntentDataUtil.append(selectedContacts, nextIntent);
-            startActivityForResult(nextIntent, ThreemaActivity.ACTIVITY_ID_GROUP_ADD);
+            startActivityForResult(nextIntent, RequestCodes.ACTIVITY_ID_GROUP_ADD);
         }
     }
 
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == ThreemaActivity.ACTIVITY_ID_GROUP_ADD) {
+        if (requestCode == RequestCodes.ACTIVITY_ID_GROUP_ADD) {
             if (resultCode != RESULT_CANCELED) {
                 finish();
             }

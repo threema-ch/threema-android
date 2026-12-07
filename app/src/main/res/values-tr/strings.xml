@@ -522,6 +522,12 @@ ${app_name_short} uygulamasının içinden ${app_name_short} ID\'nizi yönetin.<
     <string name="prefs_title_remove_wallpapers">Tüm duvar kağıtlarını kaldır</string>
     <string name="really_remove_wallpapers">Tüm duvar kağıtlarını gerçekten kaldırmak istiyor musunuz?</string>
     <string name="wallpapers_removed">Duvar kağıtları kaldırıldı</string>
+    <string name="prefs_sum_remove_duplicate_contact_names">İsimlerin hatalı bir şekilde birden fazla kez atanması sorununu giderir</string>
+    <string name="prefs_title_remove_duplicate_contact_names">Kişileri Temizle</string>
+    <!-- Confirmation dialog text shown before removing duplicate contact names. %1$s is a placeholder for the contact name that will be removed, %2$d is a placeholder for the number of contacts that share that name. -->
+    <string name="remove_duplicate_contact_names_warning">“%1$s” adı, %2$d kişiden kaldırılacaktır. Söz konusu kişiler silinmeyecek; bunun yerine takma adları veya Threema Kimlikleri kullanılarak gösterilmeye devam edecektir. Bu işlem, bozuk kişi verilerinden kaynaklanan sorunların giderilmesine yardımcı olabilir. Devam etmek istiyor musunuz?</string>
+    <string name="duplicate_contact_names_removed">Yinelenen Kişileri Kaldır</string>
+    <string name="no_duplicate_contact_names_found">Aynı ada sahip hiçbir kişi bulunamadı</string>
     <string name="invalid_backup">Geçersiz yedekleme verisi. Geri yüklenemiyor.</string>
     <string name="invalid_zip_restore_failed">Geri yükleme başarısız oldu. Geçersiz yedekleme dosyası: %1$s</string>
     <string name="revocation_explain">Buraya girdiğiniz şifre, kaybetmeniz veya çalınması durumunda kimliğinizi https://myid.threema.ch/revoke adresinden iptal etmenizi sağlar.</string>
@@ -632,6 +638,8 @@ ${app_name_short} uygulamasının içinden ${app_name_short} ID\'nizi yönetin.<
     <string name="confirm_your_pin">PIN kodunu onaylayın</string>
     <string name="too_many_incorrect_attempts">Çok fazla yanlış deneme. %s saniye içinde tekrar deneyin.</string>
     <string name="no_lockscreen_set">Sistem ekran kilidi ayarlanmadı.</string>
+    <!-- Error message shown in toast when the user tries to access a screen that requires biometric authentication, but no biometrics are available -->
+    <string name="error_biometrics_unavailable">BiYometrik sistem ekran kilidi mevcut değil.</string>
     <string name="on">açık</string>
     <string name="off">kapalı</string>
     <string name="new_wizard_select_country">Ülkenizi seçin</string>
@@ -1386,7 +1394,7 @@ sunucularımıza güvenli bir şekilde iletildi. Kişisel anahtar hiçbir zaman 
     <string name="spam_report_dialog_block_checkbox">Ayrıca bu kişiyi engelle ve sohbeti sil</string>
     <string name="spam_report_dialog_title">%s bildir</string>
     <string name="spam_successfully_reported">Kimliğin istenmeyen mesaj gönderdiği bildirildi.</string>
-    <string name="spam_error_reporting">Şikayet edilirken hata oluştu: %s</string>
+    <string name="spam_error_reporting">Şikayet edilirken hata oluştu</string>
     <string name="spam_report_short">Bildir</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="wizard_incompatible_contact_sync_params">Uyumsuz MDM parametreleri seti var. Kullanıcı kısıtlaması DISALLOW_MODIFY_ACCOUNTS ayarlanmışsa, ${app_name_short} MDM parametresi th_contact_sync true olarak ayarlanamaz. Lütfen cihaz yöneticinize başvurun.</string>
@@ -1415,7 +1423,6 @@ sunucularımıza güvenli bir şekilde iletildi. Kişisel anahtar hiçbir zaman 
     <string name="prefs_summary_hibernation_api_32">${app_name}\'nın uzun süre kullanılmadığında sistem tarafından duraklatılmasını önlemek için lütfen \"İzinleri kaldır ve yer aç\" sistem ayarını devre dışı bırakın.</string>
     <!-- ${app_name} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="prefs_summary_hibernation_api">${app_name}\'nın uzun süre kullanılmadığında sistem tarafından duraklatılmasını önlemek için lütfen \"Kullanılmıyorsa uygulama etkinliğini duraklat\" sistem ayarını devre dışı bırakın.</string>
-    <string name="unable_to_fetch_configuration">Yapılandırma sunucusundan veri alınamıyor. Daha sonra tekrar deneyin</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="rogue_device_warning"><![CDATA[Aynı ${app_name_short} kimliğe sahip farklı bir cihazdan bağlantı tespit edildi. Yakın zamanda ${app_name_short} kimliğinizi başka bir cihazda kullandınız mı?<br><br>Evet ise, bu mesajı yok sayabilirsiniz.<br><br>Hayır ise, özel anahtarınız tehlikeye girebilir. Yeni bir kimlik oluşturmadan önce cihazınızı ve verilerinizi korumak için lütfen <a href="https://threema.com/faq/another_connection">önerilerimizi uygulayın</a>.]]></string>
     <string name="fetch2_failure">Konfigurasyon sunucusuyla eşitleme başarısız oldu.</string>
@@ -1558,6 +1565,10 @@ sunucularımıza güvenli bir şekilde iletildi. Kişisel anahtar hiçbir zaman 
     <string name="problemsolver_title_android_version_deprecated">Bu Android sürümü yakında artık desteklenmeyecek</string>
     <!-- Details of warning message that informs the user that the version of Android they are using will soon no longer be supported. ${app_name} is a placeholder that should be kept as-is and not translated. -->
     <string name="problemsolver_explain_android_version_deprecated">Artık yazılım güncellemesi almayan bir Android cihaz kullanıyorsunuz. Güvenlik nedenleriyle, bu Android sürümü kısa süre içinde ${app_name} tarafından desteklenmeyecektir.</string>
+    <!-- Title of warning message that informs the user that their app is no longer supported. -->
+    <string name="problemsolver_title_android_version_retired">Bu uygulama artık güncellenmiyor</string>
+    <!-- Details of warning message that informs the user that their app is no longer supported. ${company_name}, ${app_name} and ${app_name_short} are placeholders that need to be kept as-is and not translated. -->
+    <string name="problemsolver_explain_android_version_retired">Güvenlik nedenleriyle ${company_name} tarafından artık desteklenmeyen, eski bir Android sürümü kullanıyorsunuz. Bu durum, ${app_name} uygulaması için artık güncelleme almayacağınız anlamına gelir. ${app_name_short} uygulamasını tüm özellikleriyle kullanmaya devam edebilmek için lütfen işletim sistemi sürümünüzü güncel bir sürüme yükseltin.</string>
     <string name="problemsolver_to_settings">Ayarlara</string>
     <!-- Label on button to dismiss/hide a warning -->
     <string name="problemsolver_dismiss">Reddet</string>

@@ -2,10 +2,10 @@ package ch.threema.domain.models;
 
 import androidx.annotation.NonNull;
 import ch.threema.base.ThreemaException;
+import ch.threema.common.ByteArrayExtensionsKt;
 import ch.threema.domain.protocol.csp.ProtocolDefines;
 
 import java.io.Serializable;
-import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
@@ -61,7 +61,7 @@ public class GroupId implements Serializable {
      * @see GroupId#toUnsignedNumberString
      */
     public long toLong() {
-        return ByteBuffer.wrap(value).order(ByteOrder.LITTLE_ENDIAN).getLong();
+        return ByteArrayExtensionsKt.toLong(value, ByteOrder.LITTLE_ENDIAN);
     }
 
     /**

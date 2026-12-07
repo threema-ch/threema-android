@@ -15,7 +15,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import ch.threema.app.R;
 import ch.threema.app.emojis.EmojiUtil;
-import ch.threema.app.managers.ServiceManager;
 import ch.threema.app.multidevice.MultiDeviceManager;
 import ch.threema.app.services.BlockedIdentitiesService;
 import ch.threema.app.services.ContactService;
@@ -31,10 +30,6 @@ import ch.threema.app.tasks.OutgoingPollSetupMessageTask;
 import ch.threema.app.tasks.OutgoingPollVoteContactMessageTask;
 import ch.threema.app.tasks.OutgoingTextMessageTask;
 import ch.threema.app.tasks.OutgoingTypingIndicatorMessageTask;
-import ch.threema.app.tasks.OutgoingVoipCallAnswerMessageTask;
-import ch.threema.app.tasks.OutgoingVoipCallHangupMessageTask;
-import ch.threema.app.tasks.OutgoingVoipCallOfferMessageTask;
-import ch.threema.app.tasks.OutgoingVoipCallRingingMessageTask;
 import ch.threema.app.tasks.OutgoingVoipICECandidateMessageTask;
 import ch.threema.app.utils.MessageUtil;
 import ch.threema.app.utils.NameUtil;
@@ -59,10 +54,6 @@ import ch.threema.domain.protocol.csp.ProtocolDefines;
 import ch.threema.domain.protocol.csp.messages.poll.PollData;
 import ch.threema.domain.protocol.csp.messages.poll.PollId;
 import ch.threema.domain.protocol.csp.messages.poll.PollVote;
-import ch.threema.domain.protocol.csp.messages.voip.VoipCallAnswerData;
-import ch.threema.domain.protocol.csp.messages.voip.VoipCallHangupData;
-import ch.threema.domain.protocol.csp.messages.voip.VoipCallOfferData;
-import ch.threema.domain.protocol.csp.messages.voip.VoipCallRingingData;
 import ch.threema.domain.protocol.csp.messages.voip.VoipICECandidatesData;
 import ch.threema.domain.stores.IdentityStore;
 import ch.threema.domain.taskmanager.ActiveTaskCodec;
@@ -70,7 +61,7 @@ import ch.threema.domain.taskmanager.Task;
 import ch.threema.domain.taskmanager.TaskManager;
 import ch.threema.domain.taskmanager.TriggerSource;
 import ch.threema.protobuf.csp.e2e.Reaction;
-import ch.threema.storage.DatabaseService;
+import ch.threema.storage.factories.ContactMessageModelFactory;
 import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.ContactMessageModel;
@@ -84,48 +75,48 @@ public class ContactMessageReceiver implements MessageReceiver<ContactMessageMod
 
     private static final Logger logger = getThreemaLogger("ContactMessageReceiver");
 
-    private final ContactModel contact;
+    private final @NonNull ContactModel contact;
     private final @Nullable ch.threema.data.models.ContactModel contactModel;
     private final @NonNull ContactModelRepository contactModelRepository;
-    private final ContactService contactService;
-    private final @NonNull ServiceManager serviceManager;
-    private final DatabaseService databaseService;
-    private final IdentityStore identityStore;
-    private final BlockedIdentitiesService blockedIdentitiesService;
+    private final @NonNull ContactService contactService;
+    private final @NonNull ContactMessageModelFactory contactMessageModelFactory;
+    private final @NonNull IdentityStore identityStore;
+    private final @NonNull BlockedIdentitiesService blockedIdentitiesService;
     private final @NonNull TaskManager taskManager;
     private final @NonNull MultiDeviceManager multiDeviceManager;
 
     public ContactMessageReceiver(
-        ContactModel contact,
-        ContactService contactService,
-        @NonNull ServiceManager serviceManager,
-        DatabaseService databaseService,
-        IdentityStore identityStore,
+        @NonNull ContactModel contact,
+        @NonNull ContactService contactService,
+        @NonNull TaskManager taskManager,
+        @NonNull ContactMessageModelFactory contactMessageModelFactory,
+        @NonNull IdentityStore identityStore,
         @NonNull BlockedIdentitiesService blockedIdentitiesService,
-        @NonNull ContactModelRepository contactModelRepository
+        @NonNull ContactModelRepository contactModelRepository,
+        @NonNull MultiDeviceManager multiDeviceManager
     ) {
         this.contact = contact;
         this.contactService = contactService;
-        this.serviceManager = serviceManager;
-        this.databaseService = databaseService;
+        this.taskManager = taskManager;
+        this.contactMessageModelFactory = contactMessageModelFactory;
         this.identityStore = identityStore;
         this.blockedIdentitiesService = blockedIdentitiesService;
-        this.taskManager = serviceManager.getTaskManager();
-        this.multiDeviceManager = serviceManager.getMultiDeviceManager();
+        this.multiDeviceManager = multiDeviceManager;
         this.contactModelRepository = contactModelRepository;
 
-        contactModel = (contact != null) ? contactModelRepository.getByIdentity(contact.getIdentity()) : null;
+        contactModel = contactModelRepository.getByIdentity(contact.getIdentity());
     }
 
     protected ContactMessageReceiver(@NonNull ContactMessageReceiver contactMessageReceiver) {
         this(
             contactMessageReceiver.contact,
             contactMessageReceiver.contactService,
-            contactMessageReceiver.serviceManager,
-            contactMessageReceiver.databaseService,
+            contactMessageReceiver.taskManager,
+            contactMessageReceiver.contactMessageModelFactory,
             contactMessageReceiver.identityStore,
             contactMessageReceiver.blockedIdentitiesService,
-            contactMessageReceiver.contactModelRepository
+            contactMessageReceiver.contactModelRepository,
+            contactMessageReceiver.multiDeviceManager
         );
     }
 
@@ -167,7 +158,7 @@ public class ContactMessageReceiver implements MessageReceiver<ContactMessageMod
 
     @Override
     public void saveLocalModel(ContactMessageModel save) {
-        databaseService.getContactMessageModelFactory().createOrUpdate(save);
+        contactMessageModelFactory.createOrUpdate(save);
     }
 
     @Override
@@ -367,32 +358,6 @@ public class ContactMessageReceiver implements MessageReceiver<ContactMessageMod
     }
 
     /**
-     * Send a voip call offer message to the receiver.
-     *
-     * @param callOfferData the call offer data
-     */
-    public void sendVoipCallOfferMessage(@NonNull VoipCallOfferData callOfferData) {
-        scheduleTask(
-            new OutgoingVoipCallOfferMessageTask(
-                callOfferData, contact.getIdentity()
-            )
-        );
-    }
-
-    /**
-     * Send a voip call answer message to the receiver.
-     *
-     * @param callAnswerData the call answer data
-     */
-    public void sendVoipCallAnswerMessage(@NonNull VoipCallAnswerData callAnswerData) {
-        scheduleTask(
-            new OutgoingVoipCallAnswerMessageTask(
-                callAnswerData, contact.getIdentity()
-            )
-        );
-    }
-
-    /**
      * Send a voip ICE candidates message to the receiver.
      *
      * @param voipICECandidatesData the voip ICE candidate data
@@ -401,32 +366,6 @@ public class ContactMessageReceiver implements MessageReceiver<ContactMessageMod
         scheduleTask(
             new OutgoingVoipICECandidateMessageTask(
                 voipICECandidatesData, contact.getIdentity()
-            )
-        );
-    }
-
-    /**
-     * Send a voip call hangup message to the receiver.
-     *
-     * @param callHangupData the call hangup data
-     */
-    public void sendVoipCallHangupMessage(@NonNull VoipCallHangupData callHangupData) {
-        scheduleTask(
-            new OutgoingVoipCallHangupMessageTask(
-                callHangupData, contact.getIdentity()
-            )
-        );
-    }
-
-    /**
-     * Send a voip call ringing message to the receiver.
-     *
-     * @param callRingingData the call ringing data
-     */
-    public void sendVoipCallRingingMessage(@NonNull VoipCallRingingData callRingingData) {
-        scheduleTask(
-            new OutgoingVoipCallRingingMessageTask(
-                callRingingData, contact.getIdentity()
             )
         );
     }
@@ -522,45 +461,35 @@ public class ContactMessageReceiver implements MessageReceiver<ContactMessageMod
     @Override
     @NonNull
     public List<ContactMessageModel> loadMessages(MessageService.MessageFilter filter) {
-        return databaseService.getContactMessageModelFactory().find(
+        return contactMessageModelFactory.find(
             contact.getIdentity(),
             filter
         );
     }
 
-    /**
-     * Check if there is a call among the latest calls with the given call id.
-     *
-     * @param callId the call id
-     * @param limit  the maximum number of latest calls
-     * @return {@code true} if there is a call with the given id within the latest calls, {@code false} otherwise
-     */
-    public boolean hasVoipCallStatus(long callId, int limit) {
-        return databaseService.getContactMessageModelFactory().hasVoipStatusForCallId(contact.getIdentity(), callId, limit);
-    }
-
     @Override
     public long getMessagesCount() {
-        return databaseService.getContactMessageModelFactory().countMessages(
+        return contactMessageModelFactory.countMessages(
             contact.getIdentity());
     }
 
     @Override
     public long getUnreadMessagesCount() {
-        return databaseService.getContactMessageModelFactory().countUnreadMessages(
+        return contactMessageModelFactory.countUnreadMessages(
             contact.getIdentity());
     }
 
     @NonNull
     @Override
     public List<ContactMessageModel> getUnreadMessages() {
-        return databaseService.getContactMessageModelFactory().getUnreadMessages(contact.getIdentity());
+        return contactMessageModelFactory.getUnreadMessages(contact.getIdentity());
     }
 
     public ContactMessageModel getLastMessage() {
-        return databaseService.getContactMessageModelFactory().getLastMessage(contact.getIdentity());
+        return contactMessageModelFactory.getLastMessage(contact.getIdentity());
     }
 
+    @NonNull
     public ContactModel getContact() {
         return contact;
     }

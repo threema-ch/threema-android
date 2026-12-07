@@ -4,9 +4,9 @@ import androidx.lifecycle.lifecycleScope
 import ch.threema.app.R
 import ch.threema.app.activities.DistributionListAddActivity
 import ch.threema.app.adapters.DistributionListAdapter
-import ch.threema.app.di.awaitAppFullyReady
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.DistributionListService
+import ch.threema.app.startup.awaitAppReady
 import ch.threema.common.DispatcherProvider
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,7 +31,7 @@ class DistributionListFragment : RecipientListFragment() {
 
     override fun createListAdapter(checkedItemPositions: ArrayList<Int>?) {
         lifecycleScope.launch {
-            awaitAppFullyReady()
+            awaitAppReady()
 
             val distributionListModels = withContext(dispatcherProvider.io) {
                 distributionListService.getAll(

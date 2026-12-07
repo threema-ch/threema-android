@@ -497,6 +497,7 @@ http://www.7-zip.org または https://itunes.apple.com/us/app/the-unarchiver/id
     <string name="prefs_title_remove_wallpapers">すべての壁紙を削除する</string>
     <string name="really_remove_wallpapers">本当にすべての壁紙を削除しますか？</string>
     <string name="wallpapers_removed">壁紙は削除されました</string>
+    <!-- Confirmation dialog text shown before removing duplicate contact names. %1$s is a placeholder for the contact name that will be removed, %2$d is a placeholder for the number of contacts that share that name. -->
     <string name="invalid_backup">バックアップデータが無効です。復元できませんでした。</string>
     <string name="invalid_zip_restore_failed">復元は失敗しました。無効なバックアップファイル: %1$s</string>
     <string name="revocation_explain">ID を紛失したり、盗難された場合に、ここに入力したパスワードを
@@ -608,6 +609,7 @@ https://myid.threema.ch/revoke に入力することで ID を削除すること
     <string name="confirm_your_pin">PINをもう一度入力</string>
     <string name="too_many_incorrect_attempts">不適切な試行が多すぎます。%s秒後にもう一度試してください。</string>
     <string name="no_lockscreen_set">システムの画面ロックが設定されていません。</string>
+    <!-- Error message shown in toast when the user tries to access a screen that requires biometric authentication, but no biometrics are available -->
     <string name="on">オン</string>
     <string name="off">オフ</string>
     <string name="new_wizard_select_country">あなたの国を選択</string>
@@ -1326,7 +1328,7 @@ https://myid.threema.ch/revoke に入力することで ID を削除すること
     <string name="spam_report_dialog_block_checkbox">また、この連絡先をブロックし、トークも削除する</string>
     <string name="spam_report_dialog_title">報告 %s</string>
     <string name="spam_successfully_reported">このIDはスパム送信者として報告されています。</string>
-    <string name="spam_error_reporting">スパム報告中のエラー: %s</string>
+    <string name="spam_error_reporting">スパム報告中のエラー</string>
     <string name="spam_report_short">報告</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="wizard_incompatible_contact_sync_params">互換性のないMDMパラメーター設定があります。ユーザー制限 DISALLOW_MODIFY_ACCOUNTS が設定されている場合、${app_name_short} MDMパラメーター th_contact_sync を true に設定できません。あなたのデバイスの管理者に問い合わせてみてください。</string>
@@ -1354,7 +1356,6 @@ https://myid.threema.ch/revoke に入力することで ID を削除すること
     <string name="prefs_summary_hibernation_api_32">長期の不使用後に、${app_name}がシステムによって中断されるのを防ぐために、システム設定の「権限を削除して空き容量を増やす」を無効にしてください。</string>
     <!-- ${app_name} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="prefs_summary_hibernation_api">長期の不使用後に、${app_name}がシステムによって中断されるのを防ぐために、システム設定の「使用していないアプリを一時停止する」を無効にしてください。</string>
-    <string name="unable_to_fetch_configuration">設定サーバーからデータを取得できません。後でもう一度お試しください。</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="rogue_device_warning"><![CDATA[異なるデバイスからの接続が、同じ${app_name_short} IDで検出されました。最近、別の端末であなたの${app_name_short} IDを使用しましたか？<br><br>もし使用したのであれば、このメッセージは無視してください。<br><br>もし使用していないのであれば、あなたのプライベートキーが不正利用されている可能性があります。新しいIDを作成する前に、<a href="https://threema.com/faq/another_connection">私たちの提案に従って</a>、あなたの端末とデータを保護してください。]]></string>
     <string name="fetch2_failure">プロビジョニングサーバーとの同期に失敗しました。</string>
@@ -1479,6 +1480,8 @@ https://myid.threema.ch/revoke に入力することで ID を削除すること
     <string name="problemsolver_explain_app_battery_usgae_optimized">このアプリは、${app_name_short} Pushが機能するために必要なサーバーへの恒常的な接続を維持することが許可されていません。アプリがバックグラウンドにあるときに新しいメッセージの通知が届かない可能性があります。これを修正するには、\"アプリのバッテリー使用量\"をタップし、\"制限なし\"を選択してください。</string>
     <!-- Title of warning message that informs the user that the version of Android they are using will soon no longer be supported. -->
     <!-- Details of warning message that informs the user that the version of Android they are using will soon no longer be supported. ${app_name} is a placeholder that should be kept as-is and not translated. -->
+    <!-- Title of warning message that informs the user that their app is no longer supported. -->
+    <!-- Details of warning message that informs the user that their app is no longer supported. ${company_name}, ${app_name} and ${app_name_short} are placeholders that need to be kept as-is and not translated. -->
     <string name="problemsolver_to_settings">設定へ</string>
     <!-- Label on button to dismiss/hide a warning -->
     <string name="prefs_advanced_options">高度なオプション</string>

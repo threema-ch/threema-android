@@ -19,8 +19,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import ch.threema.android.LifecycleAwareAsyncTask;
 import ch.threema.app.R;
-import ch.threema.app.activities.ThreemaAppCompatActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.activities.ThreemaActivity;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.GenericAlertDialog;
 import ch.threema.app.dialogs.GenericProgressDialog;
 import ch.threema.app.dialogs.WizardDialog;
@@ -34,31 +34,34 @@ import ch.threema.base.ThreemaException;
 
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
+import static ch.threema.app.startup.AppStartupUtilKt.isAppReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
-public class WizardFingerPrintActivity extends ThreemaAppCompatActivity
+public class WizardFingerPrintActivity extends ThreemaActivity
     implements WizardDialog.WizardDialogCallback, GenericAlertDialog.DialogClickListener {
 
     private static final Logger logger = getThreemaLogger("WizardFingerPrintActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     public static final int PROGRESS_MAX = 100;
     private static final String DIALOG_TAG_CREATE_ID = "ci";
     private static final String DIALOG_TAG_CREATE_ERROR = "ni";
-    private static final String DIALOG_TAG_FINGERPRINT_INFO = "fi";
     private ProgressBar swipeProgress;
     private ImageView fingerView;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        if (!isSessionScopeReady()) {
+        if (isFinishing()) {
+            return;
+        }
+        if (!isAppReady()) {
             finish();
             return;
         }
@@ -123,7 +126,7 @@ public class WizardFingerPrintActivity extends ThreemaAppCompatActivity
                         dependencies.getUserService().createIdentity(bytes);
                         dependencies.getPreferenceService().resetIDBackupCount();
                         dependencies.getPreferenceService().setLastIDBackupReminderTimestamp(Instant.now());
-                        dependencies.getNotificationPreferenceService().setWizardRunning(true);
+                        dependencies.getPreferenceService().setOnboardingWizardRunning(true);
                     }
                 } catch (final ThreemaException e) {
                     logger.error("Exception", e);

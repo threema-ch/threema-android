@@ -1,5 +1,4 @@
 //! Example for updating an availability status.
-#![expect(unused_crate_dependencies, reason = "Example triggered false positive")]
 use clap::{ArgAction, Args, Parser};
 use libthreema::{
     cli::config::{MinimalIdentityConfig, MinimalIdentityConfigOptions},

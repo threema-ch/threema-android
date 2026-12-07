@@ -38,6 +38,7 @@ public class VoiceActionService extends SearchActionVerificationClientService {
     private MessageService messageService;
     private LifetimeService lifetimeService;
     private NotificationService notificationService;
+    private ConversationService conversationService;
     private ContactService contactService;
     private LockAppService lockAppService;
 
@@ -129,7 +130,7 @@ public class VoiceActionService extends SearchActionVerificationClientService {
             @Override
             public void onCompleted() {
                 logger.debug("Audio message sent");
-                messageService.markConversationAsRead(messageReceiver, notificationService);
+                messageService.markConversationAsRead(messageReceiver, conversationService, notificationService);
                 lifetimeService.releaseConnectionLinger(TAG, CONNECTION_LINGER_MS);
             }
         });
@@ -153,7 +154,7 @@ public class VoiceActionService extends SearchActionVerificationClientService {
                     if (!sendAudioMessage(messageReceiver, intent, message) && message != null && !message.isEmpty()) {
                         try {
                             messageService.sendText(message, messageReceiver);
-                            messageService.markConversationAsRead(messageReceiver, notificationService);
+                            messageService.markConversationAsRead(messageReceiver, conversationService, notificationService);
 
                             logger.debug("Message sent to: {}", identity);
                         } catch (Exception e) {
@@ -174,6 +175,7 @@ public class VoiceActionService extends SearchActionVerificationClientService {
                 this.messageService = serviceManager.getMessageService();
                 this.lifetimeService = serviceManager.getLifetimeService();
                 this.notificationService = serviceManager.getNotificationService();
+                this.conversationService = serviceManager.getConversationService();
                 this.contactService = serviceManager.getContactService();
                 this.lockAppService = serviceManager.getLockAppService();
             } catch (Exception e) {

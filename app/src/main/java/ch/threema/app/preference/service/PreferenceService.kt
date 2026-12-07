@@ -108,6 +108,10 @@ interface PreferenceService {
         }
     }
 
+    fun setOnboardingWizardRunning(running: Boolean)
+
+    fun isOnboardingWizardRunning(): Boolean
+
     fun getTheme(): Theme
 
     fun setTheme(theme: Theme)
@@ -511,9 +515,9 @@ interface PreferenceService {
 
     fun setLastLegacyDataBackupTimestamp(timestamp: Instant?)
 
-    fun getLocalDataBackupPassword(): LocalDataBackupPassword?
+    suspend fun getLocalDataBackupPassword(): LocalDataBackupPassword?
 
-    fun setLocalDataBackupPassword(localDataBackupPassword: LocalDataBackupPassword?)
+    suspend fun setLocalDataBackupPassword(localDataBackupPassword: LocalDataBackupPassword?)
 
     fun getLastLocalDataBackupInfo(): LastLocalDataBackupInfo?
 

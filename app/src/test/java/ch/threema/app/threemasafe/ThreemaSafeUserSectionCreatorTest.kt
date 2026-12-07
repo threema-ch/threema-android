@@ -1,8 +1,8 @@
 package ch.threema.app.threemasafe
 
 import android.graphics.Bitmap
+import ch.threema.android.decodeToBitmap
 import ch.threema.android.toJpegByteArray
-import ch.threema.android.toPngByteArray
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.FileService
 import ch.threema.app.services.ProfilePictureRecipientsService
@@ -19,7 +19,9 @@ import io.mockk.mockkStatic
 import io.mockk.runs
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import java.io.InputStream
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -56,13 +58,21 @@ class ThreemaSafeUserSectionCreatorTest {
         every { userServiceMock.linkedEmail } returns ""
         every { fileServiceMock.getUserDefinedProfilePicture(any()) } returns null
         every { preferenceServiceMock.getProfilePicRelease() } returns PreferenceService.PROFILEPIC_RELEASE_NOBODY
-        every { profilePictureRecipientsServiceMock.all } returns emptyArray()
+        every { profilePictureRecipientsServiceMock.getAll() } returns emptyArray()
+    }
+
+    @BeforeTest
+    fun setUp() {
+        mockkStatic(Bitmap::toJpegByteArray)
+        mockkStatic(BitmapUtil::class)
+        mockkStatic(InputStream::decodeToBitmap)
     }
 
     @AfterTest
     fun tearDown() {
-        unmockkStatic(Bitmap::toPngByteArray)
+        unmockkStatic(Bitmap::toJpegByteArray)
         unmockkStatic(BitmapUtil::class)
+        unmockkStatic(InputStream::decodeToBitmap)
     }
 
     // --- private key ---
@@ -125,9 +135,10 @@ class ThreemaSafeUserSectionCreatorTest {
             every { width } returns 100
             every { height } returns 100
         }
-        every { fileServiceMock.getUserDefinedProfilePicture(any()) } returns bitmapMock
-        mockkStatic(Bitmap::toPngByteArray)
-        every { any<Bitmap>().toPngByteArray(any()) } throws RuntimeException("failed")
+        val inputStreamMock = mockk<InputStream>()
+        every { inputStreamMock.decodeToBitmap() } returns bitmapMock
+        every { fileServiceMock.getUserDefinedProfilePicture(any()) } returns inputStreamMock
+        every { any<Bitmap>().toJpegByteArray(any()) } throws RuntimeException("failed")
 
         val section = creator().create()
 
@@ -142,11 +153,11 @@ class ThreemaSafeUserSectionCreatorTest {
             every { width } returns 200
             every { height } returns 200
         }
-        every { fileServiceMock.getUserDefinedProfilePicture(any()) } returns bitmapMock
+        val inputStreamMock = mockk<InputStream>()
+        every { inputStreamMock.decodeToBitmap() } returns bitmapMock
+        every { fileServiceMock.getUserDefinedProfilePicture(any()) } returns inputStreamMock
         val encodedBytes = byteArrayOf(1, 2, 3)
-        mockkStatic(Bitmap::toJpegByteArray)
         every { bitmapMock.toJpegByteArray(60) } returns encodedBytes
-        mockkStatic(BitmapUtil::class)
         every { BitmapUtil.bitmapToByteArray(bitmapMock, Bitmap.CompressFormat.JPEG, 60) } returns encodedBytes
 
         val section = creator().create()
@@ -169,10 +180,10 @@ class ThreemaSafeUserSectionCreatorTest {
         val resizedBitmapMock = mockk<Bitmap> {
             every { recycle() } just runs
         }
-        every { fileServiceMock.getUserDefinedProfilePicture(any()) } returns bitmapMock
+        val inputStreamMock = mockk<InputStream>()
+        every { inputStreamMock.decodeToBitmap() } returns bitmapMock
+        every { fileServiceMock.getUserDefinedProfilePicture(any()) } returns inputStreamMock
         val encodedBytes = byteArrayOf(4, 5, 6)
-        mockkStatic(Bitmap::toJpegByteArray)
-        mockkStatic(BitmapUtil::class)
         every { BitmapUtil.resizeBitmap(bitmapMock, 400, 400) } returns resizedBitmapMock
         every { resizedBitmapMock.toJpegByteArray(60) } returns encodedBytes
         every { BitmapUtil.bitmapToByteArray(resizedBitmapMock, Bitmap.CompressFormat.JPEG, 60) } returns encodedBytes
@@ -203,7 +214,7 @@ class ThreemaSafeUserSectionCreatorTest {
     fun `create should map profile pic release allow list`() {
         setupDefaults()
         every { preferenceServiceMock.getProfilePicRelease() } returns PreferenceService.PROFILEPIC_RELEASE_ALLOW_LIST
-        every { profilePictureRecipientsServiceMock.all } returns arrayOf("01234567", "76543210")
+        every { profilePictureRecipientsServiceMock.getAll() } returns arrayOf("01234567", "76543210")
 
         val section = creator().create()
 
@@ -226,7 +237,7 @@ class ThreemaSafeUserSectionCreatorTest {
     fun `create should map profile pic release none if allow list is empty`() {
         setupDefaults()
         every { preferenceServiceMock.getProfilePicRelease() } returns PreferenceService.PROFILEPIC_RELEASE_ALLOW_LIST
-        every { profilePictureRecipientsServiceMock.all } returns emptyArray<String>()
+        every { profilePictureRecipientsServiceMock.getAll() } returns emptyArray<String>()
 
         val section = creator().create()
 

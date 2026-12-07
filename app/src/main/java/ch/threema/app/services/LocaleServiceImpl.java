@@ -13,18 +13,18 @@ import java.util.Locale;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
 public class LocaleServiceImpl implements LocaleService {
-    private final Context context;
+    private final Context appContext;
     private String countryIsoCode;
     private PhoneNumberUtil phoneNumberUtil;
 
-    public LocaleServiceImpl(Context context) {
-        this.context = context;
+    public LocaleServiceImpl(Context appContext) {
+        this.appContext = appContext;
     }
 
     public String getCountryIsoCode() {
         if (this.countryIsoCode == null) {
             try {
-                TelephonyManager tm = (TelephonyManager) this.context.getSystemService(Context.TELEPHONY_SERVICE);
+                TelephonyManager tm = (TelephonyManager) appContext.getSystemService(Context.TELEPHONY_SERVICE);
                 this.countryIsoCode = tm.getSimCountryIso().toUpperCase(Locale.US);
             } catch (Exception x) {
                 //do nothing

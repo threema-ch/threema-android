@@ -23,7 +23,7 @@ class OutgoingFileMessageTask(
     private val receiverType: Int,
     private val recipientIdentities: Set<IdentityString>,
     private val thumbnailBlobId: ByteArray?,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     private val myIdentity by lazy { userService.identity }
 
     private val isMultiDeviceActive by lazy { multiDeviceManager.isMultiDeviceActive }

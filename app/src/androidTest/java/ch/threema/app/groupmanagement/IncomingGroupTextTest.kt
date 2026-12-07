@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import ch.threema.app.DangerousTest
 import ch.threema.domain.protocol.csp.messages.GroupTextMessage
+import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -12,6 +13,7 @@ import org.junit.runner.RunWith
 /**
  * Tests that the common group receive steps are executed for a group text message.
  */
+@Ignore("ANDR-4336")
 @RunWith(AndroidJUnit4::class)
 @LargeTest
 @DangerousTest

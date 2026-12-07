@@ -5,7 +5,7 @@ package ch.threema.app.backuprestore.libthreema
  * The progress UI assumes that the steps will appear in this order.
  * It should match the order defined by libthreema.
  *
- * @See ch.threema.libthreema.DataBackupCreateStateUpdate
+ * @see ch.threema.libthreema.DataBackupCreateStateUpdate
  * @see ch.threema.app.backupcenter.usecases.GetBackupProgressUseCase
  */
 enum class BackupStep {
@@ -14,6 +14,7 @@ enum class BackupStep {
     DistributionLists,
     Groups,
     CspNonces,
+    D2dNonces,
     Polls,
     Messages,
     Finalizing,

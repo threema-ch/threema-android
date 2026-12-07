@@ -441,7 +441,7 @@ public class VideoEditView extends FrameLayout implements VideoTimelineThumbnail
                             if (offsetLeft < 0) {
                                 offsetLeft = 0;
                             } else if (x > (right - touchTargetWidth)) {
-                                offsetLeft = right - this.timelineGridLayout.getLeft() - touchTargetWidth;
+                                offsetLeft = Math.max(0, right - this.timelineGridLayout.getLeft() - touchTargetWidth);
                             }
 
                             clippedStartTimeMs = getVideoPositionFromTimelinePosition(offsetLeft);
@@ -462,7 +462,7 @@ public class VideoEditView extends FrameLayout implements VideoTimelineThumbnail
                             if (offsetRight < 0) {
                                 offsetRight = 0;
                             } else if (x < (left + touchTargetWidth)) {
-                                offsetRight = this.timelineGridLayout.getRight() - (left + touchTargetWidth);
+                                offsetRight = Math.max(0, this.timelineGridLayout.getRight() - (left + touchTargetWidth));
                             }
 
                             clippedEndTimeMs = getVideoPositionFromTimelinePosition(timelineGridLayout.getWidth() - offsetRight);
@@ -662,7 +662,11 @@ public class VideoEditView extends FrameLayout implements VideoTimelineThumbnail
                 videoPlayer.clearMediaItems();
             }
 
-            videoPlayer.setMediaSource(clippingSource);
+            try {
+                videoPlayer.setMediaSource(clippingSource);
+            } catch (Exception e) {
+                logger.error("Failed to set media source", e);
+            }
             videoPlayer.setPlayWhenReady(false);
             videoPlayer.prepare();
             if (videoItem.isMuted()) {
@@ -695,7 +699,6 @@ public class VideoEditView extends FrameLayout implements VideoTimelineThumbnail
 
         if (videoFileSize > 0L && videoItem != null && videoItem.getDurationMs() > 0) {
             long croppedDurationMs = endTime - startTime;
-
             long size = videoFileSize * croppedDurationMs / videoItem.getDurationMs();
             sizeTextView.setText(Formatter.formatFileSize(context, size));
         } else {
@@ -748,7 +751,8 @@ public class VideoEditView extends FrameLayout implements VideoTimelineThumbnail
         if (videoCurrentPosition >= videoItem.getDurationMs()) {
             return width;
         }
-        return (int) (videoCurrentPosition * width / videoItem.getDurationMs());
+        int timelinePosition = (int) (videoCurrentPosition * width / videoItem.getDurationMs());
+        return Math.max(0, Math.min(timelinePosition, this.timelineGridLayout.getWidth()));
     }
 
     @Override
@@ -806,6 +810,13 @@ public class VideoEditView extends FrameLayout implements VideoTimelineThumbnail
                     width :
                     getTimelinePositionFromVideoPosition(endTimeMs);
                 offsetRight = width - endTimePosition;
+                if (width > touchTargetWidth) {
+                    int gap = width - offsetLeft - offsetRight;
+                    if (gap < touchTargetWidth) {
+                        offsetRight = Math.max(0, width - offsetLeft - touchTargetWidth);
+                        videoItem.setEndTimeMs(getVideoPositionFromTimelinePosition(width - offsetRight));
+                    }
+                }
                 updateStartAndEnd(videoItem.getStartTimeMs(), videoItem.getEndTimeMs());
             }
         });

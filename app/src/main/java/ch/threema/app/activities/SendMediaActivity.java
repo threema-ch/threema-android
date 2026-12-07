@@ -3,7 +3,6 @@ package ch.threema.app.activities;
 import static ch.threema.android.ToastKt.showToast;
 import static ch.threema.android.UriExtensionsKt.isFileUri;
 import static ch.threema.app.adapters.SendMediaPreviewAdapter.VIEW_TYPE_NORMAL;
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
 import static ch.threema.app.preference.service.PreferenceService.IMAGE_SCALE_SEND_AS_FILE;
 import static ch.threema.app.preference.service.PreferenceService.VIDEO_SIZE_DEFAULT;
 import static ch.threema.app.preference.service.PreferenceService.VIDEO_SIZE_MEDIUM;
@@ -24,7 +23,6 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
-import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -56,6 +54,7 @@ import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.view.ContextThemeWrapper;
 import androidx.appcompat.widget.PopupMenu;
 import androidx.core.app.ActivityCompat;
+import androidx.core.content.IntentCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.MenuCompat;
 import androidx.core.view.ViewCompat;
@@ -75,6 +74,7 @@ import org.slf4j.Logger;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 
@@ -88,7 +88,7 @@ import ch.threema.app.ThreemaApplication;
 import ch.threema.app.adapters.SendMediaAdapter;
 import ch.threema.app.adapters.SendMediaPreviewAdapter;
 import ch.threema.app.camera.CameraActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.CallbackTextEntryDialog;
 import ch.threema.app.dialogs.GenericAlertDialog;
 import ch.threema.app.drafts.DraftUpdateTextWatcher;
@@ -108,6 +108,7 @@ import ch.threema.app.ui.MediaItem;
 import ch.threema.app.ui.RootViewDeferringInsetsCallback;
 import ch.threema.app.ui.SendButton;
 import ch.threema.android.textwatchers.SimpleTextWatcher;
+import ch.threema.app.ui.SoftKeyboardUtil;
 import ch.threema.app.ui.TranslateDeferringInsetsAnimationCallback;
 import ch.threema.app.ui.ViewExtensionsKt;
 import ch.threema.app.utils.AnimationUtil;
@@ -130,14 +131,14 @@ import ch.threema.data.models.GroupModel;
 import ch.threema.domain.protocol.csp.messages.file.FileData;
 import kotlin.Unit;
 
-public class SendMediaActivity extends ThreemaToolbarActivity implements
+public class SendMediaActivity extends ThreemaLegacyActivity implements
     GenericAlertDialog.DialogClickListener,
-    ThreemaToolbarActivity.OnSoftKeyboardChangedListener,
+    SoftKeyboardUtil.OnSoftKeyboardChangedListener,
     MediaAdapterListener,
     BackPressHandler {
     private static final Logger logger = getThreemaLogger("SendMediaActivity");
-
     {
+        logScreenVisibility(this, logger);
         // Always use night mode for this activity. Note that setting it here avoids the activity being recreated.
         getDelegate().setLocalNightMode(AppCompatDelegate.MODE_NIGHT_YES);
     }
@@ -155,19 +156,20 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
 
     private static final String DIALOG_TAG_QUIT_CONFIRM = "qc";
     private static final long IMAGE_ANIMATION_DURATION_MS = 180;
-    private static final int PERMISSION_REQUEST_CAMERA = 100;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private MediaAdapterManager mediaAdapterManager;
     private SendMediaAdapter sendMediaAdapter;
     private SendMediaPreviewAdapter sendMediaPreviewAdapter;
     private RecyclerView recyclerView;
     private ViewPager2 viewPager;
+    @Nullable
     private ArrayList<MessageReceiver> messageReceivers;
     @Nullable
     private DraftUpdateTextWatcher draftUpdateTextWatcher;
+    private SoftKeyboardUtil softKeyboardUtil;
     private File tempFile = null;
     private ComposeEditText captionEditText;
     private LinearLayout activityParentLayout;
@@ -223,30 +225,14 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
     });
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        foregroundContainer = null;
+    protected void initActivity(Bundle savedInstanceState) {
+        softKeyboardUtil = SoftKeyboardUtil.createAndRegister(this);
 
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-        if (!isSessionScopeReady()) {
-            finish();
-        }
-    }
-
-    @Override
-    protected boolean initActivity(Bundle savedInstanceState) {
-        if (!super.initActivity(savedInstanceState)) {
-            return false;
-        }
-
+        setContentView(R.layout.activity_send_media);
         this.foregroundContainer = findViewById(R.id.foreground_container);
         this.viewPager = findViewById(R.id.view_pager);
 
         final ActionBar actionBar = getSupportActionBar();
-        if (actionBar == null) {
-            finish();
-            return false;
-        }
         actionBar.setDisplayHomeAsUpEnabled(true);
 
         this.activityParentLayout = findViewById(R.id.activity_parent);
@@ -255,6 +241,11 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
         this.pickFromCamera = intent.getBooleanExtra(AppConstants.INTENT_DATA_PICK_FROM_CAMERA, false);
         this.useExternalCamera = intent.getBooleanExtra(EXTRA_USE_EXTERNAL_CAMERA, false);
         this.messageReceivers = IntentDataUtil.getMessageReceiversFromIntent(intent);
+        if (this.messageReceivers == null || this.messageReceivers.isEmpty()) {
+            logger.error("No message receivers found");
+            finish();
+            return;
+        }
         // check if we previously filtered media in MediaAttachActivity to reuse the filter when adding additional media items
         this.lastMediaFilter = IntentDataUtil.getLastMediaFilterFromIntent(intent);
 
@@ -275,16 +266,18 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
         setResult(RESULT_CANCELED);
 
         boolean allReceiverChatsAreHidden = true;
-        for (MessageReceiver messageReceiver : messageReceivers) {
-
-            @NonNull SendingPermissionValidationResult validationResult = messageReceiver.validateSendingPermission();
+        final Iterator<MessageReceiver> messageReceiverIterator = messageReceivers.iterator();
+        while (messageReceiverIterator.hasNext()) {
+            final MessageReceiver messageReceiver = messageReceiverIterator.next();
+            final @NonNull SendingPermissionValidationResult validationResult = messageReceiver.validateSendingPermission();
 
             if (validationResult.isDenied()) {
-                messageReceivers.remove(messageReceiver);
+                messageReceiverIterator.remove();
                 @Nullable Integer errorStringRes = ((SendingPermissionValidationResult.Denied) validationResult).getErrorResId();
                 if (errorStringRes != null) {
                     showToast(getApplicationContext(), errorStringRes);
                 }
+                continue;
             }
             if (allReceiverChatsAreHidden && messageReceiver.getConversationCategory() == ConversationCategory.DEFAULT) {
                 allReceiverChatsAreHidden = false;
@@ -293,7 +286,7 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
 
         if (this.messageReceivers.isEmpty()) {
             finish();
-            return false;
+            return;
         }
 
         this.mediaAdapterManager = new MediaAdapterManager(this);
@@ -460,6 +453,7 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
         }
 
         SendButton sendButton = findViewById(R.id.send_button);
+        sendButton.setSend();
         sendButton.setOnClickListener(new DebouncedOnClickListener(500) {
             @Override
             public void onDebouncedClick(View v) {
@@ -499,11 +493,9 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
             }
         });
 
-        if (dependencies.getPreferenceService().useDefaultEmojiStyle()) {
-            addOnSoftKeyboardChangedListener(this);
+        if (dependencies.getPreferenceService().useDefaultEmojiStyle() && softKeyboardUtil != null) {
+            softKeyboardUtil.addOnSoftKeyboardChangedListener(this);
         }
-
-        return true;
     }
 
     @Override
@@ -528,7 +520,7 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
         rootInsetsDeferringCallback = new RootViewDeferringInsetsCallback(
             tag,
             emojiPicker,
-            this,
+            softKeyboardUtil,
             WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
         );
         final LinearLayout bottomControlsContainer = findViewById(R.id.bottom_controls_container);
@@ -579,20 +571,19 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
     }
 
     private void showEmojiPicker() {
-
-        if (emojiPicker == null) {
+        if (emojiPicker == null || softKeyboardUtil == null) {
             return;
         }
 
-        if (isSoftKeyboardOpen() && !emojiPicker.isShown()) {
+        if (softKeyboardUtil.isSoftKeyboardOpen() && !emojiPicker.isShown()) {
             if (rootInsetsDeferringCallback != null && keyboardAnimationInsetsCallback != null) {
                 rootInsetsDeferringCallback.openingEmojiPicker = true;
                 keyboardAnimationInsetsCallback.skipNextAnimation = true;
             }
 
-            runOnSoftKeyboardClose(() -> {
+            softKeyboardUtil.runOnSoftKeyboardClose(() -> {
                 if (emojiPicker != null) {
-                    emojiPicker.show(loadStoredSoftKeyboardHeight());
+                    emojiPicker.show(softKeyboardUtil.loadStoredSoftKeyboardHeight());
                     removeVerticalInsetsFromBottomControlsContainer();
                 }
             });
@@ -606,10 +597,10 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
                     rootInsetsDeferringCallback.openingEmojiPicker = true;
                     keyboardAnimationInsetsCallback.skipNextAnimation = true;
                 }
-                openSoftKeyboard(captionEditText);
+                EditTextUtil.focusWindowAndShowSoftKeyboard(captionEditText);
             }
         } else {
-            emojiPicker.show(loadStoredSoftKeyboardHeight());
+            emojiPicker.show(softKeyboardUtil.loadStoredSoftKeyboardHeight());
             removeVerticalInsetsFromBottomControlsContainer();
         }
     }
@@ -741,7 +732,7 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
         if (!useExternalCamera) {
             // use internal camera
             cameraIntent = CameraActivity.createIntent(this, cameraFilePath, videoFilePath);
-            requestCode = ThreemaActivity.ACTIVITY_ID_PICK_CAMERA_INTERNAL;
+            requestCode = RequestCodes.ACTIVITY_ID_PICK_CAMERA_INTERNAL;
         } else {
             // use external camera
             PackageManager packageManager = getPackageManager();
@@ -756,7 +747,7 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
             cameraIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
             cameraIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProviderUtil.getUriForFile(this, cameraFile));
             cameraIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            requestCode = ThreemaActivity.ACTIVITY_ID_PICK_CAMERA_EXTERNAL;
+            requestCode = RequestCodes.ACTIVITY_ID_PICK_CAMERA_EXTERNAL;
         }
 
         try {
@@ -789,7 +780,7 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
         if (lastMediaFilter != null) {
             IntentDataUtil.addLastMediaFilterToIntent(intent, this.lastMediaFilter);
         }
-        startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_PICK_MEDIA);
+        startActivityForResult(intent, RequestCodes.ACTIVITY_ID_PICK_MEDIA);
     }
 
     @Override
@@ -800,11 +791,6 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
     @Override
     public void onItemCountChanged(int newSize) {
         itemCountText.setText(getString(R.string.num_items_sected, Integer.toString(newSize)));
-    }
-
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_send_media;
     }
 
     @Override
@@ -962,10 +948,13 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
         if (resultCode == Activity.RESULT_OK) {
             hasChanges = true;
             switch (requestCode) {
-                case ThreemaActivity.ACTIVITY_ID_CROP_IMAGE:
-                case ThreemaActivity.ACTIVITY_ID_PAINT:
+                case RequestCodes.ACTIVITY_ID_CROP_IMAGE:
+                case RequestCodes.ACTIVITY_ID_PAINT:
+                    final Uri uri = requestCode == RequestCodes.ACTIVITY_ID_CROP_IMAGE
+                        ? IntentCompat.getParcelableExtra(intent, MediaStore.EXTRA_OUTPUT, Uri.class)
+                        : Uri.fromFile(tempFile);
                     mediaAdapterManager.runWhenCurrentItemAvailable((mediaItem) -> {
-                        mediaItem.setUri(Uri.fromFile(tempFile));
+                        mediaItem.setUri(uri);
                         mediaItem.setRotation(0);
                         mediaItem.setExifRotation(0);
                         mediaItem.setFlip(BitmapUtil.FLIP_NONE);
@@ -974,8 +963,8 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
                         mediaAdapterManager.updateCurrent(NOTIFY_BOTH_ADAPTERS);
                     });
                     break;
-                case ThreemaActivity.ACTIVITY_ID_PICK_CAMERA_EXTERNAL:
-                case ThreemaActivity.ACTIVITY_ID_PICK_CAMERA_INTERNAL:
+                case RequestCodes.ACTIVITY_ID_PICK_CAMERA_EXTERNAL:
+                case RequestCodes.ACTIVITY_ID_PICK_CAMERA_INTERNAL:
                     if (intent != null && intent.getBooleanExtra(CameraActivity.EXTRA_VIDEO_RESULT, false)) {
                         // it's a video file
                         if (!isNullOrEmpty(this.videoFilePath)) {
@@ -1005,7 +994,7 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
                         finish();
                     }
                     break;
-                case ThreemaActivity.ACTIVITY_ID_PICK_MEDIA:
+                case RequestCodes.ACTIVITY_ID_PICK_MEDIA:
                     ArrayList<MediaItem> mediaItemsList = intent.getParcelableArrayListExtra(EXTRA_MEDIA_ITEMS);
                     if (mediaItemsList != null) {
                         addItemsByMediaItem(mediaItemsList, false);
@@ -1019,7 +1008,7 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
             if (resultCode != Activity.RESULT_CANCELED) {
                 logger.warn("Received result with resultCode={} for requestCode={}", resultCode, requestCode);
 
-                if (requestCode == ACTIVITY_ID_PICK_CAMERA_INTERNAL || requestCode == ACTIVITY_ID_PICK_CAMERA_EXTERNAL) {
+                if (requestCode == RequestCodes.ACTIVITY_ID_PICK_CAMERA_INTERNAL || requestCode == RequestCodes.ACTIVITY_ID_PICK_CAMERA_EXTERNAL) {
                     showToast(this, R.string.an_error_occurred);
                 }
             }
@@ -1104,17 +1093,12 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
             tempFile = dependencies.getFileService().createShareableTempFile(".crop", ".png");
 
             CropImageActivity.CropImageParameters cropImageParameters =
-                new CropImageActivity.CropImageParameters(
-                    /* sourceUri = */
-                    imageUri,
-                    /* saveUri = */
-                    FileProviderUtil.getUriForFile(this, tempFile)
-                );
+                new CropImageActivity.CropImageParameters(imageUri);
             cropImageParameters.setFlip(currentItem.getFlip());
             cropImageParameters.setRotation(currentItem.getRotation());
 
             Intent intent = CropImageActivity.createIntent(this, cropImageParameters);
-            startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_CROP_IMAGE);
+            startActivityForResult(intent, RequestCodes.ACTIVITY_ID_CROP_IMAGE);
             overridePendingTransition(R.anim.medium_fade_in, R.anim.medium_fade_out);
         } catch (IOException e) {
             logger.debug("Unable to create temp file for crop");
@@ -1132,7 +1116,7 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
             tempFile = dependencies.getFileService().createTempFile(".edit", ".png");
 
             Intent intent = ImagePaintActivity.getImageEditIntent(this, currentItem, tempFile);
-            startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_PAINT);
+            startActivityForResult(intent, RequestCodes.ACTIVITY_ID_PAINT);
             overridePendingTransition(0, R.anim.slow_fade_out);
         } catch (IOException e) {
             logger.debug("Unable to create temp file for edit");
@@ -1303,10 +1287,6 @@ public class SendMediaActivity extends ThreemaToolbarActivity implements
         if (emojiPicker != null && emojiPicker.isShown()) {
             emojiPicker.onKeyboardShown();
         }
-    }
-
-    @Override
-    public void onKeyboardHidden() {
     }
 
     @PreferenceService.VideoSize

@@ -5,10 +5,12 @@ import android.net.Uri
 import androidx.core.net.toFile
 import androidx.documentfile.provider.DocumentFile
 import ch.threema.android.isFileUri
-import ch.threema.android.toTreeUriDocumentFile
+import ch.threema.app.BuildFlavor
+import ch.threema.app.libthreema.extensions.getLibthreemaFlavorType
 import ch.threema.app.libthreema.provider.ContactProvider
 import ch.threema.app.libthreema.provider.ConversationProvider
 import ch.threema.app.libthreema.provider.CspNonceProvider
+import ch.threema.app.libthreema.provider.D2dNonceProvider
 import ch.threema.app.libthreema.provider.DistributionListProvider
 import ch.threema.app.libthreema.provider.GroupProvider
 import ch.threema.app.libthreema.provider.PollProvider
@@ -20,13 +22,17 @@ import ch.threema.base.utils.getThreemaLogger
 import ch.threema.base.utils.withTimeMeasurement
 import ch.threema.common.DispatcherProvider
 import ch.threema.common.byteSize
+import ch.threema.common.deleteOrThrow
 import ch.threema.domain.stores.IdentityStore
 import ch.threema.libthreema.DataBackupCreateInit
 import ch.threema.libthreema.DataBackupCreateTask
 import ch.threema.libthreema.DataBackupProviders
 import ch.threema.libthreema.IdentityData
+import ch.threema.logging.logAndReportError
 import java.io.File
+import java.io.IOException
 import kotlin.String
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -72,14 +78,19 @@ class BackupCreateJob private constructor(
         }
         backupWriteJob.invokeOnCompletion { throwable ->
             // Delete temporary backup file as this is not needed anymore
-            runCatching {
-                temporaryBackupFile.delete()
-            }.onFailure { throwable -> logger.warn("Could not delete temporary file", throwable) }
+            try {
+                temporaryBackupFile.deleteOrThrow()
+            } catch (e: IOException) {
+                logger.warn("Could not delete temporary file", e)
+            }
 
             if (throwable == null) {
                 if (!_backupFinished.isCompleted) {
                     _backupFinished.completeExceptionally(IllegalStateException("Backup write job finished without 'done' event"))
                 }
+            } else if (throwable is CancellationException) {
+                _backupFinished.cancel(throwable)
+                backupCreateStateManager.updateState(BackupCreateState.Initial)
             } else {
                 _backupFinished.completeExceptionally(throwable)
             }
@@ -102,12 +113,17 @@ class BackupCreateJob private constructor(
         event: BackupWriter.BackupWriteEvent.Finished,
     ): BackupCreateState = when (event) {
         is BackupWriter.BackupWriteEvent.Finished.Failure.InitialFileNotEmpty -> {
-            logger.error("Backup creation failed because file was not empty initially")
+            logger.logAndReportError("Backup creation failed because file was not empty initially")
             BackupCreateState.Done.Failure
         }
 
         is BackupWriter.BackupWriteEvent.Finished.Failure.UnexpectedError -> {
-            logger.error("Backup creation failed unexpectedly", event.exception)
+            // I/O errors (e.g. a full disk) are caused by the environment, not by a bug in the app, so they are logged but not reported.
+            if (event.exception is IOException) {
+                logger.error("Backup creation failed unexpectedly", event.exception)
+            } else {
+                logger.logAndReportError("Backup creation failed unexpectedly", event.exception)
+            }
             BackupCreateState.Done.Failure
         }
 
@@ -116,17 +132,17 @@ class BackupCreateJob private constructor(
             val filename = backupCreateTask.getFilename()
             logger.info("Backup creation successful; copying file to backup uri ({})", fileSize)
             try {
-                withTimeMeasurement(logger, "copyToBackupUri") {
-                    temporaryBackupFile.copyToBackupUri(
-                        backupUri = backupCreateParameters.backupUri,
+                withTimeMeasurement(logger, "copyToBackupDirectory") {
+                    temporaryBackupFile.copyToBackupDirectory(
+                        backupDirectoryUri = backupCreateParameters.backupDirectoryUri,
                         filename = filename,
                     )
                 }
                 BackupCreateState.Done.Success(
                     fileSize = fileSize,
                     filename = filename,
-                    fileLocation = getFileLocation(backupCreateParameters.backupUri),
                     includeMedia = backupCreateParameters.includeMedia,
+                    directoryUri = backupCreateParameters.backupDirectoryUri,
                 )
             } catch (e: Exception) {
                 logger.error("Could not copy temporary file to final file", e)
@@ -135,14 +151,13 @@ class BackupCreateJob private constructor(
         }
     }
 
-    private fun getFileLocation(backupUri: Uri): String? =
-        backupUri.toTreeUriDocumentFile(appContext)?.name
-
-    private fun File.copyToBackupUri(backupUri: Uri, filename: String) {
-        val finalBackupFile = if (backupUri.isFileUri()) {
-            DocumentFile.fromFile(File(backupUri.toFile(), filename))
+    // TODO(ANDR-5202): The file should first be copied to the directory and then renamed to the final filename,
+    //  to ensure that we don't end up with a partially copied file in case the app crashes.
+    private fun File.copyToBackupDirectory(backupDirectoryUri: Uri, filename: String) {
+        val finalBackupFile = if (backupDirectoryUri.isFileUri()) {
+            DocumentFile.fromFile(File(backupDirectoryUri.toFile(), filename))
         } else {
-            val directory = DocumentFile.fromTreeUri(appContext, backupUri)
+            val directory = DocumentFile.fromTreeUri(appContext, backupDirectoryUri)
             if (directory != null && directory.exists()) {
                 directory.createFile(MimeUtil.MIME_TYPE_DEFAULT, filename)
                     ?: error("Could not create final backup file")
@@ -166,8 +181,8 @@ class BackupCreateJob private constructor(
         is BackupCreateState.Done.Success -> BackupCreateResult.Success(
             fileSize = fileSize,
             filename = filename,
-            fileLocation = fileLocation,
             includesMedia = includeMedia,
+            directoryUri = directoryUri,
         )
         is BackupCreateState.Done.Failure -> BackupCreateResult.Failure
     }
@@ -180,6 +195,7 @@ class BackupCreateJob private constructor(
         private val userProfileProvider: UserProfileProvider,
         private val settingsProvider: SettingsProvider,
         private val cspNonceProvider: CspNonceProvider,
+        private val d2dNonceProvider: D2dNonceProvider,
         private val contactProvider: ContactProvider,
         private val groupProvider: GroupProvider,
         private val distributionListProvider: DistributionListProvider,
@@ -221,13 +237,15 @@ class BackupCreateJob private constructor(
             DataBackupCreateInit(
                 password = backupPassword,
                 identityData = createIdentityData(),
+                flavor = BuildFlavor.getLibthreemaFlavorType(),
                 providers = DataBackupProviders(
                     userProfile = userProfileProvider,
                     settings = settingsProvider,
-                    cspNonces = cspNonceProvider,
                     contacts = contactProvider,
                     groups = groupProvider,
                     distributionLists = distributionListProvider,
+                    cspNonces = cspNonceProvider,
+                    d2dNonces = d2dNonceProvider,
                     polls = pollProvider,
                     conversations = conversationProvider,
                 ),

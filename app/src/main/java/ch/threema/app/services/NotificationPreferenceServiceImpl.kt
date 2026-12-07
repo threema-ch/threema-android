@@ -16,12 +16,6 @@ class NotificationPreferenceServiceImpl(
     override fun isMasterKeyNewMessageNotifications(): Boolean =
         preferenceStore.getBoolean(getKeyName(R.string.preferences__masterkey_notification_newmsg), defaultValue = true)
 
-    override fun setWizardRunning(running: Boolean) =
-        preferenceStore.save(getKeyName(R.string.preferences__wizard_running), running)
-
-    override fun getWizardRunning(): Boolean =
-        preferenceStore.getBoolean(getKeyName(R.string.preferences__wizard_running))
-
     override fun getLegacyNotificationSound(): Uri? =
         preferenceStore.getRingtoneUri(R.string.preferences__notification_sound)
 

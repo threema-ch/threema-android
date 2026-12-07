@@ -3,14 +3,10 @@ package ch.threema.app.activities;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Window;
 import android.widget.Toast;
-
-import com.google.android.material.snackbar.BaseTransientBottomBar;
-import com.google.android.material.snackbar.Snackbar;
 
 import org.koin.java.KoinJavaComponent;
 import org.slf4j.Logger;
@@ -24,7 +20,6 @@ import androidx.annotation.StringRes;
 import androidx.fragment.app.DialogFragment;
 
 import ch.threema.android.permissions.CameraPermissionContract;
-import ch.threema.android.permissions.ContactPermissionsContract;
 import ch.threema.app.AppConstants;
 import ch.threema.app.BuildConfig;
 import ch.threema.app.BuildFlavor;
@@ -40,7 +35,7 @@ import ch.threema.app.asynctasks.Failed;
 import ch.threema.app.asynctasks.PolicyViolation;
 import ch.threema.app.camera.QRScannerActivity;
 import ch.threema.app.contactdetails.ContactDetailActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.GenericAlertDialog;
 import ch.threema.app.dialogs.GenericProgressDialog;
 import ch.threema.app.dialogs.NewContactDialog;
@@ -57,6 +52,7 @@ import ch.threema.app.webclient.services.WebSessionQRCodeParserImpl;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
 import ch.threema.common.Base64;
+import ch.threema.data.datatypes.ContactCreateReason;
 import ch.threema.domain.models.AcquaintanceLevel;
 import kotlin.Unit;
 
@@ -74,9 +70,12 @@ public class AddContactActivity extends ThreemaActivity implements GenericAlertD
     public static final String EXTRA_QR_RESULT = "qr_result";
 
     private static final Logger logger = getThreemaLogger("AddContactActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private final BackgroundExecutor backgroundExecutor = new BackgroundExecutor();
 
@@ -101,7 +100,9 @@ public class AddContactActivity extends ThreemaActivity implements GenericAlertD
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
+        if (isFinishing()) {
+            return;
+        }
         if (!dependencies.getIdentityProvider().hasIdentity()) {
             finish();
             return;
@@ -240,6 +241,7 @@ public class AddContactActivity extends ThreemaActivity implements GenericAlertD
                 dependencies.getContactModelRepository(),
                 AddContactRestrictionPolicy.CHECK,
                 dependencies.getAppRestrictions(),
+                ContactCreateReason.USER,
                 publicKey
             ) {
                 @Override

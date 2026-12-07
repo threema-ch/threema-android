@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Bundle
 import ch.threema.app.BuildFlavor
 import ch.threema.app.R
-import ch.threema.app.services.license.LicenseService
 import ch.threema.app.services.license.LicenseServiceUser
 import ch.threema.app.work.LegacyWorkPropertiesUpdater
 import ch.threema.app.work.MdmSource
@@ -38,6 +37,7 @@ class AppRestrictionServiceImplTest : AutoCloseKoinTest() {
         val workMDMSettings = WorkMDMSettings()
         val service = AppRestrictionServiceImpl(
             appContext = mockContext(),
+            licenseService = mockk(),
             mdmSettingsStore = mockk {
                 every { getWorkMDMSettings() } returns workMDMSettings
             },
@@ -70,6 +70,7 @@ class AppRestrictionServiceImplTest : AutoCloseKoinTest() {
         val mockContext = mockContext()
         val service = AppRestrictionServiceImpl(
             appContext = mockContext,
+            licenseService = mockk(),
             mdmSettingsStore = mockk {
                 every { getWorkMDMSettings() } returns WorkMDMSettings(
                     override = false,
@@ -111,6 +112,7 @@ class AppRestrictionServiceImplTest : AutoCloseKoinTest() {
         }
         val service = AppRestrictionServiceImpl(
             appContext = mockContext(),
+            licenseService = mockk(),
             mdmSettingsStore = mockk {
                 every { getWorkMDMSettings() } returns WorkMDMSettings(
                     override = true,
@@ -157,6 +159,7 @@ class AppRestrictionServiceImplTest : AutoCloseKoinTest() {
         val applyAppRestrictionsWorkerSchedulerMock = mockk<ApplyAppRestrictionsWorker.Scheduler>(relaxed = true)
         val service = AppRestrictionServiceImpl(
             appContext = mockContext(),
+            licenseService = mockk(),
             mdmSettingsStore = mdmSettingsStore,
             applyAppRestrictionsWorkerScheduler = applyAppRestrictionsWorkerSchedulerMock,
             getExternalMdmParameters = { mockBundle() },
@@ -173,6 +176,7 @@ class AppRestrictionServiceImplTest : AutoCloseKoinTest() {
         val settings = WorkMDMSettings()
         val service = AppRestrictionServiceImpl(
             appContext = mockContext(),
+            licenseService = mockk(),
             mdmSettingsStore = mockk {
                 every { getWorkMDMSettings() } returns settings
             },
@@ -199,6 +203,7 @@ class AppRestrictionServiceImplTest : AutoCloseKoinTest() {
         )
         val service = AppRestrictionServiceImpl(
             appContext = mockContext(),
+            licenseService = mockk(),
             mdmSettingsStore = mockk {
                 every { getWorkMDMSettings() } returns settings
             },
@@ -237,6 +242,7 @@ class AppRestrictionServiceImplTest : AutoCloseKoinTest() {
 
         val service = AppRestrictionServiceImpl(
             appContext = mockContext(),
+            licenseService = mockk(),
             mdmSettingsStore = mdmSettingsStoreMock,
             applyAppRestrictionsWorkerScheduler = mockk(relaxed = true),
             getExternalMdmParameters = { bundleMock },
@@ -318,6 +324,7 @@ class AppRestrictionServiceImplTest : AutoCloseKoinTest() {
         }
         val service = AppRestrictionServiceImpl(
             appContext = mockContext(),
+            licenseService = mockk(),
             mdmSettingsStore = mockk {
                 every { getWorkMDMSettings() } returns WorkMDMSettings(
                     override = true,
@@ -370,7 +377,6 @@ class AppRestrictionServiceImplTest : AutoCloseKoinTest() {
                 password = "Password1",
             )
         }
-        declare<LicenseService<*>> { licenseServiceMock }
         val applicationRestrictions = mockBundle().apply {
             putString("th_license_username", "John")
             putString("th_license_password", "Password2")
@@ -379,6 +385,7 @@ class AppRestrictionServiceImplTest : AutoCloseKoinTest() {
         declare<LegacyWorkPropertiesUpdater> { legacyWorkPropertiesUpdaterMock }
         val service = AppRestrictionServiceImpl(
             appContext = mockContext(),
+            licenseService = licenseServiceMock,
             mdmSettingsStore = mockk {
                 every { getWorkMDMSettings() } returns WorkMDMSettings(
                     override = true,

@@ -13,7 +13,7 @@ import ch.threema.app.services.notification.NotificationService
 import ch.threema.app.utils.executor.CoroutineBackgroundExecutor
 import ch.threema.app.wallpapers.WallpaperService
 import ch.threema.data.repositories.ContactModelRepository
-import ch.threema.domain.stores.DHSessionStore
+import ch.threema.domain.stores.DHSessionStoreProvider
 import ch.threema.storage.factories.ContactModelFactory
 
 /**
@@ -29,7 +29,7 @@ class DeleteAllContactsHelper(
     private val wallpaperService: WallpaperService,
     private val fileService: FileService,
     private val excludedSyncIdentitiesService: ExcludedSyncIdentitiesService,
-    private val dhSessionStore: DHSessionStore,
+    private val dhSessionStoreProvider: DHSessionStoreProvider,
     private val notificationService: NotificationService,
     private val contactModelFactory: ContactModelFactory,
     private val coroutineBackgroundExecutor: CoroutineBackgroundExecutor,
@@ -50,7 +50,7 @@ class DeleteAllContactsHelper(
                 wallpaperService,
                 fileService,
                 excludedSyncIdentitiesService,
-                dhSessionStore,
+                dhSessionStoreProvider.dhSessionStore,
                 notificationService,
                 contactModelFactory,
             ),

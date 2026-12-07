@@ -1,0 +1,73 @@
+### This file contains rules regarding third-party libraries and SDKs. These rules apply to all
+### release builds (including sandbox)
+
+# Protobuf
+-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite {
+  <fields>;
+}
+
+# SQLCipher
+-keep,includedescriptorclasses class net.zetetic.database.sqlcipher.** { *; }
+-keep,includedescriptorclasses interface net.zetetic.database.sqlcipher.** { *; }
+
+# JNA library classes are needed for Uniffi Bindings, used by libthreema
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }
+
+# Subclasses of PreferenceFragmentCompat are only referenced through XML, so we need to
+# explicitly keep them.
+-keep public class * extends androidx.preference.PreferenceFragmentCompat
+
+# The BottomSheetBehavior's peekHeight is accessed by ObjectAnimator by name,
+# as part of Device Linking.
+-keep class com.google.android.material.bottomsheet.BottomSheetBehavior {
+  void setPeekHeight(***);
+  *** getPeekHeight();
+}
+
+# HMS
+-keep class com.huawei.updatesdk.** { *; }
+-keep class com.huawei.hms.** { *; }
+-keep class com.huawei.android.sdk.drm.** { *; }
+-dontwarn android.telephony.HwTelephonyManager
+-dontwarn com.huawei.android.os.BuildEx$VERSION
+-dontwarn com.huawei.android.telephony.ServiceStateEx
+-dontwarn com.huawei.hianalytics.process.HiAnalyticsConfig$Builder
+-dontwarn com.huawei.hianalytics.process.HiAnalyticsConfig
+-dontwarn com.huawei.hianalytics.process.HiAnalyticsInstance$Builder
+-dontwarn com.huawei.hianalytics.process.HiAnalyticsInstance
+-dontwarn com.huawei.hianalytics.process.HiAnalyticsManager
+-dontwarn com.huawei.hianalytics.util.HiAnalyticTools
+-dontwarn com.huawei.libcore.io.ExternalStorageFile
+-dontwarn com.huawei.libcore.io.ExternalStorageFileInputStream
+-dontwarn com.huawei.libcore.io.ExternalStorageFileOutputStream
+-dontwarn com.huawei.libcore.io.ExternalStorageRandomAccessFile
+
+# Msgpack
+-keep class org.msgpack.core.** { *; }
+-keep class org.msgpack.value.** { *; }
+
+# SLF4J
+-keep class org.slf4j.**
+
+# WebRTC
+-keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }
+-dontwarn org.jni_zero.JniZeroJni
+
+# We don't use Firebase Analytics, so it's safe to remove it
+-dontwarn com.google.firebase.analytics.connector.AnalyticsConnector
+
+# Various warnings that we ignore
+-dontwarn build.IgnoreJava8API
+-dontwarn java.awt.Component
+-dontwarn java.awt.GraphicsEnvironment
+-dontwarn java.awt.HeadlessException
+-dontwarn java.awt.Window
+-dontwarn java.beans.ConstructorProperties
+-dontwarn java.beans.Transient
+-dontwarn org.bouncycastle.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+-dontwarn sun.nio.ch.DirectBuffer
+-dontwarn sun.security.x509.X509Key

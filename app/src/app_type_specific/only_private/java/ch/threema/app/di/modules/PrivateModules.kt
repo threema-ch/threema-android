@@ -9,7 +9,9 @@ import ch.threema.app.utils.DoNotDisturbUtil
 import ch.threema.app.utils.PrivateDoNotDisturbUtil
 import ch.threema.app.work.LegacyWorkPropertiesUpdater
 import ch.threema.app.work.NoOpLegacyWorkPropertiesUpdater
+import ch.threema.app.work.NoOpWorkContactPersister
 import ch.threema.app.work.NoOpWorkSync
+import ch.threema.app.work.WorkContactPersister
 import ch.threema.app.work.WorkSync
 import ch.threema.app.work.workproperties.NoOpWorkPropertiesClient
 import ch.threema.app.work.workproperties.WorkPropertiesClient
@@ -32,6 +34,10 @@ val onlyPrivateModule = module {
             identityProvider = get(),
             timeProvider = get(),
         )
+    }
+
+    factory<WorkContactPersister> {
+        NoOpWorkContactPersister()
     }
 
     factory<WorkSync> {

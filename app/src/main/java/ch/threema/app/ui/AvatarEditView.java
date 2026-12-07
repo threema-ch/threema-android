@@ -37,6 +37,7 @@ import androidx.appcompat.view.menu.MenuBuilder;
 import androidx.appcompat.view.menu.MenuPopupHelper;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.IntentCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.DefaultLifecycleObserver;
@@ -81,7 +82,6 @@ import ch.threema.app.utils.AvatarConverterUtil;
 import ch.threema.app.utils.BitmapUtil;
 import ch.threema.app.utils.ConfigUtils;
 import ch.threema.app.utils.ContactUtil;
-import ch.threema.app.utils.FileProviderUtil;
 import ch.threema.app.utils.FileUtil;
 import ch.threema.app.utils.MimeUtil;
 import ch.threema.app.utils.RuntimeUtil;
@@ -535,18 +535,9 @@ public class AvatarEditView extends FrameLayout implements DefaultLifecycleObser
     }
 
     private void doCrop(File srcFile) {
-        try {
-            viewModel.setCroppedFile(fileService.createShareableTempFile(".avatar", ".jpg"));
-        } catch (Exception e) {
-            logger.error("Exception", e);
-        }
-
         Intent intent = CropImageActivity.createIntent(
             getContext(),
-            CropImageActivity.CropImageParameters.getProfilePictureParameters(
-                Uri.fromFile(srcFile),
-                FileProviderUtil.getUriForFile(getContext(), viewModel.getCroppedFile())
-            )
+            CropImageActivity.CropImageParameters.getProfilePictureParameters(Uri.fromFile(srcFile))
         );
 
         if (getFragment() != null) {
@@ -607,16 +598,17 @@ public class AvatarEditView extends FrameLayout implements DefaultLifecycleObser
                     break;
                 case REQUEST_CODE_CROP:
                     Bitmap bitmap = null;
-                    if (viewModel.getCroppedFile() != null && viewModel.getCroppedFile().exists() && viewModel.getCroppedFile().length() > 0) {
-                        bitmap = BitmapUtil.safeGetBitmapFromUri(getActivity(), Uri.fromFile(viewModel.getCroppedFile()), ProtocolDefines.PROFILE_PICTURE_HEIGHT_PX, true, true, false);
+                    Uri croppedImageUri = IntentCompat.getParcelableExtra(intent, MediaStore.EXTRA_OUTPUT, Uri.class);
+                    if (croppedImageUri != null) {
+                        bitmap = BitmapUtil.safeGetBitmapFromUri(getActivity(), croppedImageUri, ProtocolDefines.PROFILE_PICTURE_HEIGHT_PX, true, true, false);
                         if (bitmap != null) {
                             if (listenerRef.get() != null) {
-                                listenerRef.get().onAvatarSet(viewModel.getCroppedFile());
+                                listenerRef.get().onAvatarSet(croppedImageUri);
                             } else {
                                 String identity = viewModel.getContactIdentity();
                                 if (identity != null) {
                                     try {
-                                        CheckedProfilePicture profilePicture = CheckedProfilePicture.getOrConvertFromFile(viewModel.getCroppedFile());
+                                        CheckedProfilePicture profilePicture = CheckedProfilePicture.getOrConvertFromUri(getContext(), croppedImageUri);
                                         if (profilePicture == null) {
                                             logger.error("Could not get profile picture in correct format");
                                             return;
@@ -627,7 +619,7 @@ public class AvatarEditView extends FrameLayout implements DefaultLifecycleObser
                                         } else {
                                             contactService.setUserDefinedProfilePicture(
                                                 identity,
-                                                profilePicture.getBytes(),
+                                                profilePicture,
                                                 TriggerSource.LOCAL
                                             );
                                         }
@@ -833,10 +825,9 @@ public class AvatarEditView extends FrameLayout implements DefaultLifecycleObser
         loadAvatarForGroupModel(groupModel);
     }
 
-    public void setAvatarFile(File avatarFile) {
-        if (avatarFile != null && avatarFile.exists() && avatarFile.length() > 0) {
-            this.viewModel.setCroppedFile(avatarFile);
-            Bitmap bitmap = BitmapUtil.safeGetBitmapFromUri(getActivity(), Uri.fromFile(viewModel.getCroppedFile()), ProtocolDefines.PROFILE_PICTURE_HEIGHT_PX, true, true, false);
+    public void setAvatarUri(Uri avatarUri) {
+        if (avatarUri != null) {
+            Bitmap bitmap = BitmapUtil.safeGetBitmapFromUri(getActivity(), avatarUri, ProtocolDefines.PROFILE_PICTURE_HEIGHT_PX, true, true, false);
             if (bitmap != null) {
                 setAvatarBitmap(bitmap);
             }
@@ -915,7 +906,7 @@ public class AvatarEditView extends FrameLayout implements DefaultLifecycleObser
     }
 
     public interface AvatarEditListener {
-        void onAvatarSet(File avatarFile);
+        void onAvatarSet(Uri avatarUri);
 
         void onAvatarRemoved();
     }

@@ -3,6 +3,7 @@ package ch.threema.app.glide
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat
+import ch.threema.android.decodeToBitmap
 import ch.threema.android.transform
 import ch.threema.app.R
 import ch.threema.app.services.FileService
@@ -81,7 +82,9 @@ class GroupAvatarFetcher(
         returnDefaultAvatarIfNone: Boolean,
         backgroundColor: Int,
     ): Bitmap? {
-        var groupImage: Bitmap? = fileService.getGroupProfilePictureBitmap(groupModel.getDatabaseId())
+        var groupImage: Bitmap? = fileService.getGroupProfilePicture(groupModel.getDatabaseId())
+            ?.enforceJpegIfNotGateway(groupModel.groupIdentity.creatorIdentity)
+            ?.decodeToBitmap()
         if (groupImage != null && !highRes) {
             return groupImage.transform { groupImage ->
                 AvatarConverterUtil.convert(context.resources, groupImage)

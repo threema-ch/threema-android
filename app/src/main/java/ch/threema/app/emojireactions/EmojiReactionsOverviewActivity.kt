@@ -22,7 +22,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import ch.threema.android.disableExitTransition
 import ch.threema.app.R
-import ch.threema.app.activities.ThreemaToolbarActivity
+import ch.threema.app.activities.ThreemaLegacyActivity
 import ch.threema.app.emojis.EmojiTextView
 import ch.threema.app.services.MessageService
 import ch.threema.app.services.UserService
@@ -45,7 +45,7 @@ import org.koin.core.parameter.parametersOf
 
 private val logger = getThreemaLogger("EmojiReactionsOverviewActivity")
 
-class EmojiReactionsOverviewActivity : ThreemaToolbarActivity() {
+class EmojiReactionsOverviewActivity : ThreemaLegacyActivity() {
     init {
         logScreenVisibility(logger)
     }
@@ -68,13 +68,9 @@ class EmojiReactionsOverviewActivity : ThreemaToolbarActivity() {
         val isMyReaction: Boolean,
     )
 
-    override fun getLayoutResource(): Int = R.layout.activity_emojireactions_overview
-
     @SuppressLint("ClickableViewAccessibility")
-    override fun initActivity(savedInstanceState: Bundle?): Boolean {
-        if (!super.initActivity(savedInstanceState)) {
-            return false
-        }
+    override fun initActivity(savedInstanceState: Bundle?) {
+        setContentView(R.layout.activity_emojireactions_overview)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
@@ -89,7 +85,8 @@ class EmojiReactionsOverviewActivity : ThreemaToolbarActivity() {
                         "Closing emoji overview for unsupported message model type of {}",
                         message::class.java.simpleName,
                     )
-                    return false
+                    finish()
+                    return
                 }
 
             initialItem = intent.getStringExtra(EXTRA_INITIAL_EMOJI)
@@ -117,12 +114,11 @@ class EmojiReactionsOverviewActivity : ThreemaToolbarActivity() {
         } ?: run {
             logger.error("No message model found")
             finish()
-            return false
         }
-        return true
     }
 
     override fun handleDeviceInsets() {
+        super.handleDeviceInsets()
         ViewCompat.setOnApplyWindowInsetsListener(
             findViewById(R.id.status_bar_background),
         ) { view: View, windowInsets: WindowInsetsCompat ->

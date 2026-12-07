@@ -93,7 +93,7 @@ public class RateDialog extends ThreemaDialogFragment {
         }
 
         preferenceService = serviceManager.getPreferenceService();
-        serverAddressProvider = serviceManager.getServerAddressProviderService().getServerAddressProvider();
+        serverAddressProvider = serviceManager.getServerAddressProvider();
         okHttpClient = serviceManager.getOkHttpClient();
 
         if (callback == null) {

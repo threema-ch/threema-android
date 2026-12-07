@@ -27,8 +27,8 @@ import ch.threema.storage.DatabaseCreationProvider;
 import ch.threema.storage.DatabaseExtensionsKt;
 import ch.threema.storage.DatabaseProvider;
 import ch.threema.storage.QueryBuilder;
-import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.GroupMessageModel;
+import ch.threema.storage.models.MessageModel;
 import ch.threema.data.models.GroupModel;
 import ch.threema.storage.models.MessageState;
 import ch.threema.storage.models.MessageType;
@@ -41,6 +41,7 @@ import static ch.threema.common.JsonExtensionsKt.parseJsonObjectAsStringMap;
 import static ch.threema.storage.models.data.DisplayTag.DISPLAY_TAG_STARRED;
 
 public class GroupMessageModelFactory extends MessageModelFactory {
+
     public GroupMessageModelFactory(DatabaseProvider databaseProvider) {
         super(databaseProvider, GroupMessageModel.TABLE);
     }
@@ -312,6 +313,33 @@ public class GroupMessageModelFactory extends MessageModelFactory {
         ));
     }
 
+    /**
+     * The id of the oldest unread message of this conversation, or {@code null} if there is none.
+     */
+    @Nullable
+    public Integer getFirstUnreadMessageId(int groupId) {
+        Cursor cursor = getReadableDatabase().rawQuery(
+            "SELECT MIN(" + GroupMessageModel.COLUMN_ID + ") FROM " + this.getTableName()
+                + " WHERE " + GroupMessageModel.COLUMN_GROUP_ID + "=?"
+                + " AND " + GroupMessageModel.COLUMN_OUTBOX + "=0"
+                + " AND " + GroupMessageModel.COLUMN_IS_SAVED + "=1"
+                + " AND " + GroupMessageModel.COLUMN_IS_READ + "=0"
+                + " AND " + GroupMessageModel.COLUMN_IS_STATUS_MESSAGE + "=0",
+            new String[]{
+                String.valueOf(groupId)
+            }
+        );
+        if (cursor != null) {
+            try (cursor) {
+                // An empty match makes MIN() return a single NULL row.
+                if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                    return cursor.getInt(0);
+                }
+            }
+        }
+        return null;
+    }
+
     public List<GroupMessageModel> getUnreadMessages(int groupId) {
         return convertList(getReadableDatabase().query(this.getTableName(),
             null,
@@ -468,14 +496,14 @@ public class GroupMessageModelFactory extends MessageModelFactory {
     }
 
     /**
-     * Read message models from the database into the given list.
+     * Read message models from the database into the given list, ordered from oldest to newest.
      *
      * @param messageModels the list where the message models are appended to
      * @param count         the number of message models that are read
      * @param offset        the offset where the message models are started to be read
      */
     public void loadMessageModelsIntoList(List<GroupMessageModel> messageModels, int count, int offset) {
-        String query = "SELECT * FROM `" + getTableName() + "` LIMIT ? OFFSET ?";
+        String query = "SELECT * FROM `" + getTableName() + "` ORDER BY `" + MessageModel.COLUMN_ID + "` ASC LIMIT ? OFFSET ?";
         String[] queryArgs = new String[]{String.valueOf(count), String.valueOf(offset)};
         try (Cursor cursor = getReadableDatabase().query(query, queryArgs)) {
             while (cursor.moveToNext()) {
@@ -572,6 +600,49 @@ public class GroupMessageModelFactory extends MessageModelFactory {
             }
         }
         return false;
+    }
+
+
+    /**
+     * Load one older page of this conversation's messages, ordered newest first.
+     */
+    @NonNull
+    public List<GroupMessageModel> getConversationPageOlder(
+        @NonNull String groupDatabaseId,
+        @Nullable Integer boundId,
+        boolean inclusive,
+        int limit
+    ) {
+        return convertList(
+            queryConversationPageOlder(
+                GroupMessageModel.COLUMN_GROUP_ID,
+                groupDatabaseId,
+                boundId,
+                inclusive,
+                limit
+            )
+        );
+    }
+
+    /**
+     * Load one newer page of this conversation's messages, ordered newest first.
+     */
+    @NonNull
+    public List<GroupMessageModel> getConversationPageNewer(
+        @NonNull String groupDatabaseId,
+        @NonNull Integer boundId,
+        boolean inclusive,
+        int limit
+    ) {
+        return convertList(
+            queryConversationPageNewer(
+                GroupMessageModel.COLUMN_GROUP_ID,
+                groupDatabaseId,
+                boundId,
+                inclusive,
+                limit
+            )
+        );
     }
 
     public static class Creator implements DatabaseCreationProvider {

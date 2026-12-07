@@ -64,6 +64,7 @@
         android:id="@+id/no_search_results"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
         android:gravity="center"
         android:text="@string/emoji_search_no_result"
         android:visibility="gone"

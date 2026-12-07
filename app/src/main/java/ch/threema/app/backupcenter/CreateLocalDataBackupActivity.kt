@@ -11,7 +11,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,13 +48,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -67,6 +63,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -83,10 +80,11 @@ import ch.threema.app.BuildFlavor
 import ch.threema.app.R
 import ch.threema.app.activities.AppLockExempt
 import ch.threema.app.activities.DisableBatteryOptimizationsActivity
-import ch.threema.app.activities.ThreemaComposeActivity
+import ch.threema.app.activities.ThreemaActivity
 import ch.threema.app.backupcenter.CreateLocalDataBackupViewState.Step3InProgress.Status
 import ch.threema.app.backupcenter.models.LocalDataBackupPassword
 import ch.threema.app.compose.common.BlockScreenCapture
+import ch.threema.app.compose.common.ClickableRowWithChevron
 import ch.threema.app.compose.common.ScreenContentContainer
 import ch.threema.app.compose.common.appbars.AppBar
 import ch.threema.app.compose.common.appbars.NavigationIcon
@@ -118,7 +116,7 @@ import org.koin.androidx.compose.koinViewModel
 
 private val logger = getThreemaLogger("CreateLocalDataBackupActivity")
 
-class CreateLocalDataBackupActivity : ThreemaComposeActivity(), AppLockExempt {
+class CreateLocalDataBackupActivity : ThreemaActivity(), AppLockExempt {
     init {
         logScreenVisibility(logger)
     }
@@ -127,6 +125,9 @@ class CreateLocalDataBackupActivity : ThreemaComposeActivity(), AppLockExempt {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
 
         @Suppress("SimplifyBooleanWithConstants", "KotlinConstantConditions")
         if (!BuildConfig.CROSS_PLATFORM_BACKUPS_ENABLED || appRestrictions.isBackupsDisabled() || appRestrictions.isDataBackupsDisabled()) {
@@ -163,6 +164,10 @@ class CreateLocalDataBackupActivity : ThreemaComposeActivity(), AppLockExempt {
                     }
                     CreateLocalDataBackupViewModelEvent.Finish -> {
                         finish()
+                    }
+                    CreateLocalDataBackupViewModelEvent.GoToDataBackup -> {
+                        val intent = LocalDataBackupActivity.createIntent(this)
+                        startActivity(intent)
                     }
                 }
             }
@@ -203,7 +208,6 @@ private fun CreateLocalDataBackupScreen(
             onConfirmAbortDialog = viewModel::onConfirmAbortDialog,
             onClickTryAgain = viewModel::onClickTryAgain,
             onClickSelectDirectory = viewModel::onClickSelectDirectory,
-            onRequestNewPassword = viewModel::onRequestNewPassword,
             onClickContactSupport = onClickContactSupport,
         )
     }
@@ -223,7 +227,6 @@ private fun CreateLocalDataBackupScreenContent(
     onClickTryAgain: () -> Unit,
     onClickContactSupport: () -> Unit,
     onClickSelectDirectory: () -> Unit,
-    onRequestNewPassword: () -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
@@ -266,46 +269,28 @@ private fun CreateLocalDataBackupScreenContent(
             scrollState = rememberStateSpecificScrollState(state),
             modifier = Modifier.padding(bottom = GridUnit.x2),
         ) {
-            when (state.step) {
-                is CreateLocalDataBackupViewState.Step1ConfirmKey,
-                is CreateLocalDataBackupViewState.Step1RecoveryKey,
-                -> {
-                    StepHeader(
-                        iconRes = R.drawable.ic_key_filled,
-                        iconModifier = Modifier.rotate(112f),
-                        stepNumber = 1,
-                        title = stringResource(R.string.local_data_backup_confirm_your_key_title),
-                    )
-                }
-                is CreateLocalDataBackupViewState.Step2 -> {
-                    StepHeader(
-                        iconRes = R.drawable.ic_settings_filled,
-                        stepNumber = 2,
-                        title = stringResource(R.string.local_data_backup_backup_settings_title),
-                    )
-                }
-                is CreateLocalDataBackupViewState.Step3InProgress -> {
-                    StepHeader(
-                        iconRes = R.drawable.ic_download_for_offline,
-                        stepNumber = 3,
-                        title = stringResource(R.string.local_data_backup_creating_backup_title),
-                    )
-                }
-                is CreateLocalDataBackupViewState.Step3Error -> {
-                    StepHeader(
-                        iconRes = R.drawable.ic_error_rounded,
-                        stepNumber = 3,
-                        title = stringResource(R.string.local_data_backup_backup_failed_title),
-                    )
-                }
-                is CreateLocalDataBackupViewState.Step3Done -> {
-                    StepHeader(
-                        iconRes = R.drawable.ic_check_circle,
-                        stepNumber = 3,
-                        title = stringResource(R.string.local_data_backup_backup_complete_title),
-                    )
-                }
-            }
+            StepHeader(
+                iconRes = when (state.step) {
+                    is CreateLocalDataBackupViewState.Step1ConfirmKey,
+                    is CreateLocalDataBackupViewState.Step1RecoveryKey,
+                    -> R.drawable.ic_key_filled
+                    is CreateLocalDataBackupViewState.Step2 -> R.drawable.ic_settings_filled
+                    is CreateLocalDataBackupViewState.Step3InProgress -> R.drawable.ic_download_for_offline
+                    is CreateLocalDataBackupViewState.Step3Error -> R.drawable.ic_error_rounded
+                    is CreateLocalDataBackupViewState.Step3Done -> R.drawable.ic_check_circle
+                },
+                title = when (state.step) {
+                    is CreateLocalDataBackupViewState.Step1ConfirmKey,
+                    is CreateLocalDataBackupViewState.Step1RecoveryKey,
+                    -> stringResource(R.string.local_data_backup_confirm_your_key_title)
+                    is CreateLocalDataBackupViewState.Step2 -> stringResource(R.string.local_data_backup_backup_settings_title)
+                    is CreateLocalDataBackupViewState.Step3InProgress -> stringResource(R.string.local_data_backup_creating_backup_title)
+                    is CreateLocalDataBackupViewState.Step3Error -> stringResource(R.string.local_data_backup_backup_failed_title)
+                    is CreateLocalDataBackupViewState.Step3Done -> stringResource(R.string.local_data_backup_backup_complete_title)
+                },
+                currentStep = state.currentStepNumber,
+                lastStep = state.lastStepNumber,
+            )
 
             SpacerVertical(GridUnit.x2)
 
@@ -322,10 +307,10 @@ private fun CreateLocalDataBackupScreenContent(
                 )
                 is CreateLocalDataBackupViewState.Step2 -> Step2Content(
                     state = step,
+                    isFirstBackup = state.isFirstBackup,
                     onChangeIncludeMedia = onChangeIncludeMedia,
                     onClickProceed = onClickProceed,
                     onClickSelectDirectory = onClickSelectDirectory,
-                    onRequestNewPassword = onRequestNewPassword,
                 )
                 is CreateLocalDataBackupViewState.Step3InProgress -> {
                     if (step.showAbortDialog) {
@@ -435,8 +420,8 @@ private fun Headline(
 @Composable
 private fun StepHeader(
     @DrawableRes iconRes: Int,
-    iconModifier: Modifier = Modifier,
-    stepNumber: Int,
+    currentStep: Int,
+    lastStep: Int,
     title: String,
 ) {
     Column(
@@ -449,8 +434,7 @@ private fun StepHeader(
             modifier = Modifier
                 .background(color = MaterialTheme.colorScheme.primary, shape = CircleShape)
                 .padding(12.dp)
-                .size(24.dp)
-                .then(iconModifier),
+                .size(24.dp),
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onPrimary,
@@ -459,7 +443,7 @@ private fun StepHeader(
         SpacerVertical(GridUnit.x1_5)
 
         ThemedText(
-            text = stringResource(R.string.local_data_backup_step_title, stepNumber, 3).uppercase(),
+            text = stringResource(R.string.local_data_backup_step_title, currentStep, lastStep).uppercase(),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
             color = BrandGreyColors.dynamicGrey700,
@@ -523,6 +507,7 @@ private fun PasswordChunk(
         modifier = modifier,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Normal,
+        fontFamily = FontFamily.Monospace,
         textAlign = TextAlign.Center,
         maxLines = 1,
         autoSize = TextAutoSize.StepBased(
@@ -649,6 +634,7 @@ private fun KeyConfirmationBox(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
                     textStyle = TextStyle.Default.copy(
                         color = MaterialTheme.colorScheme.onSurface,
+                        fontFamily = FontFamily.Monospace,
                     ),
                 )
             }
@@ -692,63 +678,43 @@ private fun KeyMatchBadge() {
 @Composable
 private fun ColumnScope.Step2Content(
     state: CreateLocalDataBackupViewState.Step2,
+    isFirstBackup: Boolean,
     onChangeIncludeMedia: (Boolean) -> Unit,
     onClickProceed: () -> Unit,
     onClickSelectDirectory: () -> Unit,
-    onRequestNewPassword: () -> Unit,
 ) {
-    var showNewPasswordDialog by rememberSaveable {
-        mutableStateOf(false)
-    }
-
-    if (showNewPasswordDialog) {
-        NewPasswordDialog(
-            onConfirm = {
-                showNewPasswordDialog = false
-                onRequestNewPassword()
-            },
-            onDismiss = {
-                showNewPasswordDialog = false
-            },
-        )
-    }
-
     val horizontalPaddingModifier = Modifier.padding(horizontal = GridUnit.x3)
 
     Headline(
         modifier = horizontalPaddingModifier,
-        headline = if (state.isFirstBackup) {
+        headline = if (isFirstBackup) {
             stringResource(R.string.local_data_backup_backup_settings_first_time_headline)
         } else {
             stringResource(R.string.local_data_backup_backup_settings_headline)
         },
     )
 
-    if (!state.isFirstBackup) {
-        SpacerVertical(GridUnit.x4)
+    SpacerVertical(GridUnit.x4)
 
-        SectionLabel(
-            modifier = horizontalPaddingModifier,
-            label = stringResource(R.string.local_data_backup_encryption_with_label),
+    SectionLabel(
+        modifier = horizontalPaddingModifier,
+        label = stringResource(R.string.local_data_backup_save_to_label),
+    )
+
+    SpacerVertical(GridUnit.x2)
+
+    RoundedCornerSurface(
+        modifier = horizontalPaddingModifier.fillMaxWidth(),
+    ) {
+        ClickableRowWithChevron(
+            modifier = Modifier.padding(
+                horizontal = GridUnit.x2,
+                vertical = GridUnit.x1,
+            ),
+            title = stringResource(R.string.local_data_backup_target_folder),
+            subtitle = state.backupLocationName,
+            onClick = onClickSelectDirectory,
         )
-
-        SpacerVertical(GridUnit.x2)
-
-        RoundedCornerSurface(
-            modifier = horizontalPaddingModifier.fillMaxWidth(),
-        ) {
-            ClickableRowWithChevron(
-                modifier = Modifier.padding(
-                    horizontal = GridUnit.x2,
-                    vertical = GridUnit.x1,
-                ),
-                title = stringResource(R.string.local_data_backup_recovery_key),
-                subtitle = state.passwordSnippet,
-                onClick = {
-                    showNewPasswordDialog = true
-                },
-            )
-        }
     }
 
     SpacerVertical(GridUnit.x4)
@@ -771,29 +737,6 @@ private fun ColumnScope.Step2Content(
             iconRes = R.drawable.ic_chat_bubble_filled,
             title = stringResource(R.string.local_data_backup_data_type_messages_title),
             subtitle = stringResource(R.string.local_data_backup_data_type_messages_subtitle),
-        )
-    }
-
-    SpacerVertical(GridUnit.x4)
-
-    SectionLabel(
-        modifier = horizontalPaddingModifier,
-        label = stringResource(R.string.local_data_backup_save_to_label),
-    )
-
-    SpacerVertical(GridUnit.x2)
-
-    RoundedCornerSurface(
-        modifier = horizontalPaddingModifier.fillMaxWidth(),
-    ) {
-        ClickableRowWithChevron(
-            modifier = Modifier.padding(
-                horizontal = GridUnit.x2,
-                vertical = GridUnit.x1,
-            ),
-            title = stringResource(R.string.local_data_backup_target_folder),
-            subtitle = state.backupLocationName,
-            onClick = onClickSelectDirectory,
         )
     }
 
@@ -877,73 +820,6 @@ private fun ColumnScope.Step2Content(
         onClick = onClickProceed,
         text = stringResource(R.string.local_data_backup_start_backup_button),
     )
-}
-
-@Composable
-private fun NewPasswordDialog(
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-            ) {
-                Text(text = stringResource(R.string.local_data_backup_new_password_dialog_confirm_button))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-            ) {
-                Text(text = stringResource(R.string.cancel))
-            }
-        },
-        title = {
-            Text(stringResource(R.string.local_data_backup_new_password_dialog_title))
-        },
-        text = {
-            Text(stringResource(R.string.local_data_backup_new_password_dialog_message))
-        },
-    )
-}
-
-@Composable
-private fun ClickableRowWithChevron(
-    modifier: Modifier,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .clickable(
-                onClick = onClick,
-                role = Role.Button,
-            )
-            .then(modifier),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-        ) {
-            ThemedText(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            ThemedText(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = BrandGreyColors.dynamicGrey700,
-            )
-        }
-        Icon(
-            painter = painterResource(R.drawable.ic_keyboard_arrow_right),
-            contentDescription = null,
-            tint = BrandGreyColors.dynamicGrey400,
-        )
-    }
 }
 
 @Composable
@@ -1261,7 +1137,7 @@ private fun ColumnScope.Step3DoneContent(
 @PreviewLightDark
 @Composable
 @PreviewWrapper(wrapper = ThreemaPreviewWrapper::class)
-private fun BackupCenterScreenContent_Step1RecoveryKey_Screen() {
+private fun CreateLocalDataBackupScreenContent_Step1RecoveryKey_Preview() {
     CreateLocalDataBackupScreenContent(
         step = CreateLocalDataBackupViewState.Step1RecoveryKey(
             password = LocalDataBackupPassword("ABC1DEF2G4H5I67JKLMN890OPQRSTUVW".repeat(2)),
@@ -1273,6 +1149,7 @@ private fun BackupCenterScreenContent_Step1RecoveryKey_Screen() {
 private fun CreateLocalDataBackupScreenContent(step: CreateLocalDataBackupViewState.Step) {
     CreateLocalDataBackupScreenContent(
         state = CreateLocalDataBackupViewState(
+            isFirstBackup = true,
             step = step,
         ),
         onClickBack = {},
@@ -1285,14 +1162,13 @@ private fun CreateLocalDataBackupScreenContent(step: CreateLocalDataBackupViewSt
         onClickTryAgain = {},
         onClickContactSupport = {},
         onClickSelectDirectory = {},
-        onRequestNewPassword = {},
     )
 }
 
 @PreviewLightDark
 @Composable
 @PreviewWrapper(wrapper = ThreemaPreviewWrapper::class)
-private fun BackupCenterScreenContent_Step1ConfirmKey_Screen() {
+private fun CreateLocalDataBackupScreenContent_Step1ConfirmKey_Preview() {
     CreateLocalDataBackupScreenContent(
         step = CreateLocalDataBackupViewState.Step1ConfirmKey(
             expectedInput = "A1B2",
@@ -1303,13 +1179,11 @@ private fun BackupCenterScreenContent_Step1ConfirmKey_Screen() {
 @PreviewLightDark
 @Composable
 @PreviewWrapper(wrapper = ThreemaPreviewWrapper::class)
-private fun BackupCenterScreenContent_Step2IncludeMediaOn_Screen() {
+private fun CreateLocalDataBackupScreenContent_Step2IncludeMediaOn_Preview() {
     CreateLocalDataBackupScreenContent(
         step = CreateLocalDataBackupViewState.Step2(
-            isFirstBackup = true,
             includeMedia = true,
             backupLocationName = "Documents",
-            passwordSnippet = "ABCD…1234",
         ),
     )
 }
@@ -1317,13 +1191,11 @@ private fun BackupCenterScreenContent_Step2IncludeMediaOn_Screen() {
 @PreviewLightDark
 @Composable
 @PreviewWrapper(wrapper = ThreemaPreviewWrapper::class)
-private fun BackupCenterScreenContent_Step2IncludeMediaOff_Screen() {
+private fun CreateLocalDataBackupScreenContent_Step2IncludeMediaOff_Preview() {
     CreateLocalDataBackupScreenContent(
         step = CreateLocalDataBackupViewState.Step2(
-            isFirstBackup = true,
             includeMedia = false,
             backupLocationName = "Documents",
-            passwordSnippet = "ABCD…1234",
         ),
     )
 }
@@ -1331,7 +1203,7 @@ private fun BackupCenterScreenContent_Step2IncludeMediaOff_Screen() {
 @PreviewLightDark
 @Composable
 @PreviewWrapper(wrapper = ThreemaPreviewWrapper::class)
-private fun BackupCenterScreenContent_Step3InProgress_Screen() {
+private fun CreateLocalDataBackupScreenContent_Step3InProgress_Preview() {
     CreateLocalDataBackupScreenContent(
         step = CreateLocalDataBackupViewState.Step3InProgress(
             progress = CreateLocalDataBackupViewState.Step3InProgress.Progress(
@@ -1348,7 +1220,7 @@ private fun BackupCenterScreenContent_Step3InProgress_Screen() {
 @PreviewLightDark
 @Composable
 @PreviewWrapper(wrapper = ThreemaPreviewWrapper::class)
-private fun BackupCenterScreenContent_Step3InProgressWithAbortDialog_Screen() {
+private fun CreateLocalDataBackupScreenContent_Step3InProgressWithAbortDialog_Preview() {
     CreateLocalDataBackupScreenContent(
         step = CreateLocalDataBackupViewState.Step3InProgress(
             progress = CreateLocalDataBackupViewState.Step3InProgress.Progress(
@@ -1365,7 +1237,7 @@ private fun BackupCenterScreenContent_Step3InProgressWithAbortDialog_Screen() {
 @PreviewLightDark
 @Composable
 @PreviewWrapper(wrapper = ThreemaPreviewWrapper::class)
-private fun BackupCenterScreenContent_Step3Error_Screen() {
+private fun CreateLocalDataBackupScreenContent_Step3Error_Preview() {
     CreateLocalDataBackupScreenContent(
         step = CreateLocalDataBackupViewState.Step3Error,
     )
@@ -1374,7 +1246,7 @@ private fun BackupCenterScreenContent_Step3Error_Screen() {
 @PreviewLightDark
 @Composable
 @PreviewWrapper(wrapper = ThreemaPreviewWrapper::class)
-private fun BackupCenterScreenContent_Step3Done_Screen() {
+private fun CreateLocalDataBackupScreenContent_Step3Done_Preview() {
     CreateLocalDataBackupScreenContent(
         step = CreateLocalDataBackupViewState.Step3Done(
             includeMedia = true,

@@ -1,5 +1,4 @@
 //! Example for restoring a data backup.
-#![expect(unused_crate_dependencies, reason = "Example triggered false positive")]
 mod utils;
 
 use std::{
@@ -12,7 +11,7 @@ use std::{
 
 use clap::Parser;
 use libthreema::{
-    common::{ConversationId, DistributionListId, GroupIdentity, MessageId, ThreemaId},
+    common::{ConversationId, DistributionListId, GroupIdentity, MessageId, ThreemaId, config::FlavorType},
     data_backup::task::{
         DataBackupProviders,
         restore::{
@@ -65,7 +64,7 @@ mod provider {
             user_profile::{UserProfile, UserProfileProvider},
         },
         protobuf,
-        provider::{NonceProvider, ProviderError},
+        provider::{BatchIterator, NonceProvider, ProviderError},
     };
     use tracing::debug;
 
@@ -146,6 +145,12 @@ mod provider {
 
         fn get_identities(&self) -> Result<HashSet<ThreemaId>, ProviderError> {
             Ok(self.contacts.lock_unwrap().keys().copied().collect())
+        }
+
+        fn get_iterator(
+            &self,
+        ) -> Result<Box<dyn BatchIterator<ContactWithProfilePictures> + Send + Sync>, ProviderError> {
+            unimplemented!("Not needed for backup restore");
         }
 
         fn get_with_profile_pictures(
@@ -247,6 +252,12 @@ mod provider {
             unimplemented!("Not needed for backup restore");
         }
 
+        fn get_iterator(
+            &self,
+        ) -> Result<Box<dyn BatchIterator<GroupWithProfilePicture> + Send + Sync>, ProviderError> {
+            unimplemented!("Not needed for backup restore");
+        }
+
         fn get_with_profile_picture(
             &self,
             _identity: GroupIdentity,
@@ -318,6 +329,12 @@ mod provider {
         }
 
         fn get_ids(&self) -> Result<HashSet<DistributionListId>, ProviderError> {
+            unimplemented!("Not needed for backup restore");
+        }
+
+        fn get_iterator(
+            &self,
+        ) -> Result<Box<dyn BatchIterator<DistributionList> + Send + Sync>, ProviderError> {
             unimplemented!("Not needed for backup restore");
         }
     }
@@ -427,11 +444,10 @@ mod provider {
             unimplemented!("Not needed for backup restore");
         }
 
-        fn get_many_messages(
+        fn get_iterator(
             &self,
             _conversation_type: ConversationType,
-            _batch_index: usize,
-        ) -> Result<Vec<MessageState>, ProviderError> {
+        ) -> Result<Box<dyn BatchIterator<MessageState> + Send + Sync>, ProviderError> {
             unimplemented!("Not needed for backup restore");
         }
 
@@ -459,7 +475,7 @@ mod provider {
         pub(super) polls: Arc<Mutex<HashSet<(ConversationId, PollId)>>>,
     }
     impl PollProvider for RestorePollProvider {
-        fn get_many(&self, _batch_index: usize) -> Result<Vec<Poll>, ProviderError> {
+        fn get_iterator(&self) -> Result<Box<dyn BatchIterator<Poll> + Send + Sync>, ProviderError> {
             unimplemented!("Not needed for backup restore");
         }
 
@@ -471,7 +487,7 @@ mod provider {
             for poll in &polls {
                 let poll_id = poll.id;
                 // Bail if referred conversation does not exist or if it is a distribution list.
-                match poll.conversation {
+                match poll.conversation_id {
                     ConversationId::Contact(contact) => {
                         if !contacts.contains_key(&contact) {
                             return Err(ProviderError::ContractViolation(format!(
@@ -506,7 +522,7 @@ mod provider {
                 }
 
                 // Bail if poll already exists.
-                if polls_storage.contains(&(poll.conversation, poll_id)) {
+                if polls_storage.contains(&(poll.conversation_id, poll_id)) {
                     return Err(ProviderError::ContractViolation(format!(
                         "Poll {poll_id} already exists",
                     )));
@@ -525,7 +541,7 @@ mod provider {
             }
 
             // Add all polls.
-            polls_storage.extend(polls.into_iter().map(|poll| (poll.conversation, poll.id)));
+            polls_storage.extend(polls.into_iter().map(|poll| (poll.conversation_id, poll.id)));
 
             Ok(())
         }
@@ -535,17 +551,17 @@ mod provider {
         pub(super) nonce_counter: Arc<Mutex<usize>>,
     }
     impl NonceProvider for RestoreNonceProvider {
-        fn has(&self, _hashed_nonce: &HashedNonce) -> Result<bool, ProviderError> {
-            unimplemented!("Not needed for backup restore");
-        }
-
         fn add_many(&mut self, hashed_nonces: Vec<HashedNonce>) -> Result<(), ProviderError> {
             let mut nonce_counter = self.nonce_counter.lock_unwrap();
             *nonce_counter = nonce_counter.saturating_add(hashed_nonces.len());
             Ok(())
         }
 
-        fn get_many(&self, _batch_index: usize) -> Result<Vec<HashedNonce>, ProviderError> {
+        fn get_iterator(&self) -> Result<Box<dyn BatchIterator<HashedNonce> + Send + Sync>, ProviderError> {
+            unimplemented!("Not needed for backup restore");
+        }
+
+        fn has(&self, _hashed_nonce: &HashedNonce) -> Result<bool, ProviderError> {
             unimplemented!("Not needed for backup restore");
         }
     }
@@ -587,18 +603,20 @@ struct ExampleBackupRestorer {
     distribution_lists: Arc<Mutex<HashMap<DistributionListId, HashSet<ThreemaId>>>>,
     messages: Arc<Mutex<HashSet<(ConversationId, MessageId)>>>,
     csp_nonces: Arc<Mutex<usize>>,
+    d2d_nonces: Arc<Mutex<usize>>,
     polls: Arc<Mutex<HashSet<(ConversationId, PollId)>>>,
 }
 impl ExampleBackupRestorer {
-    fn new(path: &path::Path, password: String) -> anyhow::Result<Self> {
+    fn new(path: &path::Path, password: String, flavor: FlavorType) -> anyhow::Result<Self> {
         Ok(Self {
             file_reader: FileReader::new(path)?,
-            task: DataBackupRestoreTask::new(password),
+            task: DataBackupRestoreTask::new(password, flavor),
             contacts: Arc::new(Mutex::new(HashMap::new())),
             groups: Arc::new(Mutex::new(HashMap::new())),
             distribution_lists: Arc::new(Mutex::new(HashMap::new())),
             messages: Arc::new(Mutex::new(HashSet::new())),
             csp_nonces: Arc::new(Mutex::new(0)),
+            d2d_nonces: Arc::new(Mutex::new(0)),
             polls: Arc::new(Mutex::new(HashSet::new())),
         })
     }
@@ -622,6 +640,9 @@ impl ExampleBackupRestorer {
             })),
             csp_nonces: Arc::new(Mutex::new(RestoreNonceProvider {
                 nonce_counter: Arc::clone(&self.csp_nonces),
+            })),
+            d2d_nonces: Arc::new(Mutex::new(RestoreNonceProvider {
+                nonce_counter: Arc::clone(&self.d2d_nonces),
             })),
             polls: Arc::new(Mutex::new(RestorePollProvider {
                 user_identity,
@@ -675,13 +696,14 @@ impl ExampleBackupRestorer {
                 DataBackupRestoreLoop::Done(()) => {
                     info!(
                         "Successfully restored {} contacts, {} groups, {} distribution lists, {} messages, \
-                         {} polls, {} csp nonces",
+                         {} polls, {} csp nonces, {} d2d nonces",
                         self.contacts.lock_unwrap().len(),
                         self.groups.lock_unwrap().len(),
                         self.distribution_lists.lock_unwrap().len(),
                         self.messages.lock_unwrap().len(),
                         self.polls.lock_unwrap().len(),
                         self.csp_nonces.lock_unwrap(),
+                        self.d2d_nonces.lock_unwrap(),
                     );
 
                     return Ok(());
@@ -702,6 +724,10 @@ struct DataBackupCommand {
     #[arg(long)]
     password: String,
 
+    /// Flavor of the application restoring the backup.
+    #[arg(long, value_enum, default_value_t = FlavorType::Consumer)]
+    flavor: FlavorType,
+
     /// Turn on debugging information.
     /// Use -v -vv to control log level.
     #[arg(short, action = clap::ArgAction::Count)]
@@ -716,7 +742,7 @@ fn main() -> anyhow::Result<()> {
         _ => Level::INFO,
     };
     init_stderr_logging(log_level);
-    ExampleBackupRestorer::new(&arguments.path, arguments.password)?.run()?;
+    ExampleBackupRestorer::new(&arguments.path, arguments.password, arguments.flavor)?.run()?;
     Ok(())
 }
 

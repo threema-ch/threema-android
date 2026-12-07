@@ -11,7 +11,7 @@ fun PreferenceService.getProfilePictureSharePolicy(
         PreferenceService.PROFILEPIC_RELEASE_NOBODY -> LibthreemaProfilePictureSharePolicy.Nobody
         PreferenceService.PROFILEPIC_RELEASE_EVERYONE -> LibthreemaProfilePictureSharePolicy.Everyone
         PreferenceService.PROFILEPIC_RELEASE_ALLOW_LIST -> LibthreemaProfilePictureSharePolicy.AllowList(
-            profilePictureRecipientsService.all.toList(),
+            profilePictureRecipientsService.getAll().toList(),
         )
 
         else -> error("Invalid profile picture release value: $profilePicReleaseInt")

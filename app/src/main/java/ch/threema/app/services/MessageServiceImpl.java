@@ -51,6 +51,7 @@ import androidx.core.app.NotificationManagerCompat;
 import ch.threema.android.ToastDuration;
 import ch.threema.app.ExecutorServices;
 import ch.threema.app.R;
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.app.emojis.EmojiUtil;
 import ch.threema.app.eventbus.GlobalEventBuses;
 import ch.threema.app.eventbus.events.MessageEvent;
@@ -95,6 +96,7 @@ import ch.threema.base.crypto.SymmetricEncryptionService;
 import ch.threema.data.datatypes.ContactConversationId;
 import ch.threema.data.datatypes.ContactMessageIdentifier;
 import ch.threema.data.datatypes.ConversationCategory;
+import ch.threema.data.datatypes.ConversationId;
 import ch.threema.data.datatypes.DistributionListMessageIdentifier;
 import ch.threema.data.datatypes.EditHistoryType;
 import ch.threema.data.datatypes.GroupConversationId;
@@ -133,10 +135,13 @@ import ch.threema.domain.stores.IdentityStore;
 import ch.threema.domain.taskmanager.TriggerSource;
 import ch.threema.libthreema.CryptoException;
 import ch.threema.protobuf.csp.e2e.Reaction;
-import ch.threema.storage.DatabaseService;
+import ch.threema.storage.factories.ContactMessageModelFactory;
+import ch.threema.storage.factories.DistributionListMessageModelFactory;
+import ch.threema.storage.factories.GroupMessageModelFactory;
 import ch.threema.storage.models.ContactMessageModel;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.DistributionListMessageModel;
+import ch.threema.storage.models.DistributionListModel;
 import ch.threema.storage.models.GroupMessageModel;
 import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.MessageState;
@@ -186,7 +191,7 @@ import static ch.threema.domain.protocol.csp.messages.file.FileData.RENDERING_ST
 import static ch.threema.storage.models.ModelExtensionsKt.canBeEdited;
 import static kotlin.io.ByteStreamsKt.readBytes;
 
-public class MessageServiceImpl extends MessageServiceKotlinImpl {
+public class MessageServiceImpl extends MessageServiceKotlinImpl implements JavaCompatSessionAware {
     private static final Logger logger = getThreemaLogger("MessageServiceImpl");
 
     public static final long FILE_AUTO_DOWNLOAD_MAX_SIZE_M = 5; // MB
@@ -197,60 +202,76 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
     @NonNull
     private final Context context;
 
-    // Services
+    @NonNull
     private final MessageSendingService messageSendingService;
-    private final DatabaseService databaseService;
+    @NonNull
+    private final ContactMessageModelFactory contactMessageModelFactory;
+    @NonNull
+    private final GroupMessageModelFactory groupMessageModelFactory;
+    @NonNull
+    private final DistributionListMessageModelFactory distributionListMessageModelFactory;
+    @NonNull
     private final ContactService contactService;
+    @NonNull
     private final FileService fileService;
+    @NonNull
     private final IdentityStore identityStore;
+    @NonNull
     private final PollService pollService;
     @NonNull
     private final PreferenceService preferenceService;
     @NonNull
     private final SynchronizedSettingsService synchronizedSettingsService;
+    @NonNull
     private final GroupService groupService;
+    @NonNull
     private final ApiService apiService;
+    @NonNull
     private final DownloadService downloadService;
     @NonNull
     private final GetConversationCategoryUseCase getConversationCategoryUseCase;
     @NonNull
     private final BlockedIdentitiesService blockedIdentitiesService;
+    @NonNull
     private final SymmetricEncryptionService symmetricEncryptionService;
     @NonNull
     private final GlobalEventBuses globalEventBuses;
-
-    // Repositories
+    @NonNull
     private final EditHistoryRepository editHistoryRepository;
+    @NonNull
     private final EmojiReactionsRepository emojiReactionsRepository;
+    @NonNull
     private final ContactModelRepository contactModelRepository;
-
-    // Managers
+    @NonNull
     private final MultiDeviceManager multiDeviceManager;
-
-    // Caches
+    @NonNull
     private final Collection<ContactMessageModel> contactMessageCache;
+    @NonNull
     private final Collection<GroupMessageModel> groupMessageCache;
+    @NonNull
     private final Collection<DistributionListMessageModel> distributionListMessageCache;
 
     public MessageServiceImpl(
         @NonNull Context context,
         @NonNull CacheService cacheService,
-        DatabaseService databaseService,
-        ContactService contactService,
-        FileService fileService,
-        IdentityStore identityStore,
-        SymmetricEncryptionService symmetricEncryptionService,
+        @NonNull ContactMessageModelFactory contactMessageModelFactory,
+        @NonNull GroupMessageModelFactory groupMessageModelFactory,
+        @NonNull DistributionListMessageModelFactory distributionListMessageModelFactory,
+        @NonNull ContactService contactService,
+        @NonNull FileService fileService,
+        @NonNull IdentityStore identityStore,
+        @NonNull SymmetricEncryptionService symmetricEncryptionService,
         @NonNull PreferenceService preferenceService,
         @NonNull SynchronizedSettingsService synchronizedSettingsService,
-        PollService pollService,
-        GroupService groupService,
-        ApiService apiService,
-        DownloadService downloadService,
+        @NonNull PollService pollService,
+        @NonNull GroupService groupService,
+        @NonNull ApiService apiService,
+        @NonNull DownloadService downloadService,
         @NonNull GetConversationCategoryUseCase getConversationCategoryUseCase,
         @NonNull BlockedIdentitiesService blockedIdentitiesService,
-        MultiDeviceManager multiDeviceManager,
-        EditHistoryRepository editHistoryRepository,
-        EmojiReactionsRepository emojiReactionsRepository,
+        @NonNull MultiDeviceManager multiDeviceManager,
+        @NonNull EditHistoryRepository editHistoryRepository,
+        @NonNull EmojiReactionsRepository emojiReactionsRepository,
         @NonNull ContactModelRepository contactModelRepository,
         @NonNull GlobalEventBuses globalEventBuses
     ) {
@@ -259,7 +280,9 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
             preferenceService
         );
         this.context = context;
-        this.databaseService = databaseService;
+        this.contactMessageModelFactory = contactMessageModelFactory;
+        this.groupMessageModelFactory = groupMessageModelFactory;
+        this.distributionListMessageModelFactory = distributionListMessageModelFactory;
         this.contactService = contactService;
         this.fileService = fileService;
         this.identityStore = identityStore;
@@ -1259,7 +1282,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
         }
 
         // If not cached, load from database (and cache it)
-        ContactMessageModel contactMessageModel = databaseService.getContactMessageModelFactory().getByApiMessageIdAndIdentity(
+        ContactMessageModel contactMessageModel = contactMessageModelFactory.getByApiMessageIdAndIdentity(
             apiMessageId,
             identity);
         if (contactMessageModel != null) {
@@ -1351,19 +1374,19 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
             }
         }
         if (!contactMessageIdentifiers.isEmpty()) {
-            final boolean anyExistsInContactMessageTable = databaseService.getContactMessageModelFactory().anyExists(contactMessageIdentifiers);
+            final boolean anyExistsInContactMessageTable = contactMessageModelFactory.anyExists(contactMessageIdentifiers);
             if (anyExistsInContactMessageTable) {
                 return true;
             }
         }
         if (!groupMessageIdentifiers.isEmpty()) {
-            final boolean anyExistsInGroupMessageTable = databaseService.getGroupMessageModelFactory().anyExists(groupMessageIdentifiers);
+            final boolean anyExistsInGroupMessageTable = groupMessageModelFactory.anyExists(groupMessageIdentifiers);
             if (anyExistsInGroupMessageTable) {
                 return true;
             }
         }
         if (!distributionListMessageIdentifiers.isEmpty()) {
-            return databaseService.getDistributionListMessageModelFactory().anyExists(distributionListMessageIdentifiers);
+            return distributionListMessageModelFactory.anyExists(distributionListMessageIdentifiers);
         }
         return false;
     }
@@ -1402,7 +1425,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
         }
 
         // retrieve from database
-        GroupMessageModel groupMessageModel = databaseService.getGroupMessageModelFactory().getByApiMessageIdAndGroupId(
+        GroupMessageModel groupMessageModel = groupMessageModelFactory.getByApiMessageIdAndGroupId(
             messageId,
             groupModel.getId());
 
@@ -1687,9 +1710,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
 
         //remove from dao
         if (messageModel instanceof GroupMessageModel) {
-            databaseService.getGroupMessageModelFactory().delete(
-                (GroupMessageModel) messageModel
-            );
+            groupMessageModelFactory.delete((GroupMessageModel) messageModel);
 
             //remove from cache
             synchronized (groupMessageCache) {
@@ -1701,7 +1722,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
                 }
             }
         } else if (messageModel instanceof DistributionListMessageModel) {
-            databaseService.getDistributionListMessageModelFactory().delete(
+            distributionListMessageModelFactory.delete(
                 (DistributionListMessageModel) messageModel
             );
 
@@ -1715,7 +1736,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
                 }
             }
         } else if (messageModel instanceof ContactMessageModel) {
-            databaseService.getContactMessageModelFactory().delete((ContactMessageModel) messageModel);
+            contactMessageModelFactory.delete((ContactMessageModel) messageModel);
 
             //remove from cache
             synchronized (contactMessageCache) {
@@ -1745,7 +1766,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
 
         ContactMessageModel messageModel = null;
 
-        ContactMessageModel existingModel = databaseService.getContactMessageModelFactory()
+        ContactMessageModel existingModel = contactMessageModelFactory
             .getByApiMessageIdAndIdentity(message.getMessageId(), message.getFromIdentity());
 
         if (existingModel != null) {
@@ -1863,7 +1884,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
             groupService.bumpLastUpdate(groupModel);
         }
 
-        GroupMessageModel existingModel = databaseService.getGroupMessageModelFactory().getByApiMessageIdAndIdentity(
+        GroupMessageModel existingModel = groupMessageModelFactory.getByApiMessageIdAndIdentity(
             message.getMessageId(),
             message.getFromIdentity()
         );
@@ -1920,7 +1941,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
             messageModel.setForwardSecurityMode(message.getForwardSecurityMode());
             messageModel.setSaved(true);
 
-            databaseService.getContactMessageModelFactory().create(messageModel);
+            contactMessageModelFactory.create(messageModel);
 
             fireOnNewMessage(messageModel);
         }
@@ -2095,28 +2116,40 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
     @WorkerThread
     private GroupMessageModel saveGroupMessage(GroupLocationMessage message, GroupMessageModel messageModel) {
         GroupModelOld groupModel = groupService.getByGroupMessage(message);
-        boolean isNewMessage = false;
         if (groupModel == null) {
             return null;
         }
 
-        MessageReceiver r = groupService.createReceiver(groupModel);
+        final @NonNull GroupMessageReceiver groupMessageReceiver = groupService.createReceiver(groupModel);
 
         if (messageModel == null) {
-            messageModel = (GroupMessageModel) r.createLocalModel(message.getMessageId(), MessageType.LOCATION, MessageContentsType.LOCATION, message.getTimestamp());
+            messageModel = groupMessageReceiver.createLocalModel(message.getMessageId(), MessageType.LOCATION, MessageContentsType.LOCATION, message.getTimestamp());
             cache(messageModel);
 
             messageModel.setMessageFlags(message.getMessageFlags());
             messageModel.setOutbox(false);
             messageModel.setIdentity(message.getFromIdentity());
+        }
 
-            r.saveLocalModel(messageModel);
-            isNewMessage = true;
+        // Store and announce the message *before* resolving the address. The lookup is a blocking call into the system geocoder that we
+        // may not survive.
+        if (!messageModel.isSaved()) {
+            messageModel.setLocationData(
+                new LocationDataModel(
+                    message.getLatitude(),
+                    message.getLongitude(),
+                    message.getAccuracy(),
+                    message.getPoi()
+                )
+            );
+            messageModel.setSaved(true);
+
+            groupMessageReceiver.saveLocalModel(messageModel);
+            fireOnNewMessage(messageModel);
         }
 
         // If the location model is missing an address, we perform a lookup based on the coordinates
-        @Nullable Poi effectivePoi = message.getPoi();
-        if (effectivePoi == null) {
+        if (messageModel.getLocationData().poi == null) {
             try {
                 // Will result in "Unknown address" as a fallback value
                 final @NonNull String lookedUpPoiAddress = GeoLocationUtil.getAddressFromLocation(
@@ -2124,28 +2157,18 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
                     message.getLatitude(),
                     message.getLongitude()
                 );
-                effectivePoi = new Poi.Unnamed(lookedUpPoiAddress);
+                messageModel.setLocationData(new LocationDataModel(
+                    message.getLatitude(),
+                    message.getLongitude(),
+                    message.getAccuracy(),
+                    new Poi.Unnamed(lookedUpPoiAddress)
+                ));
+                groupMessageReceiver.saveLocalModel(messageModel);
+                fireOnUpdatedMessage(messageModel);
             } catch (IOException ioException) {
                 logger.error("Exception", ioException);
             }
         }
-
-        messageModel.setLocationData(new LocationDataModel(
-            message.getLatitude(),
-            message.getLongitude(),
-            message.getAccuracy(),
-            effectivePoi
-        ));
-
-        messageModel.setSaved(true);
-
-        r.saveLocalModel(messageModel);
-        if (isNewMessage) {
-            fireOnNewMessage(messageModel);
-        } else {
-            fireOnUpdatedMessage(messageModel);
-        }
-
         return messageModel;
     }
 
@@ -2168,23 +2191,27 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
 
         messageModel.setIdentity(contactModel.getIdentity());
         messageModel.setForwardSecurityMode(message.getForwardSecurityMode());
-        messageModel.setSaved(true);
 
-        messageModel.setLocationData(
-            new LocationDataModel(
-                message.getLatitude(),
-                message.getLongitude(),
-                message.getAccuracy(),
-                message.getPoi()
-            )
-        );
+        // Store and announce the message *before* resolving the address. The lookup is a blocking call into the system geocoder that we
+        // may not survive.
+        if (!messageModel.isSaved()) {
+            messageModel.setLocationData(
+                new LocationDataModel(
+                    message.getLatitude(),
+                    message.getLongitude(),
+                    message.getAccuracy(),
+                    message.getPoi()
+                )
+            );
+            messageModel.setSaved(true);
 
-        // We save the message model already here to ensure it is in the database in case the app
-        // gets killed before resolving the address.
-        databaseService.getContactMessageModelFactory().create(messageModel);
+            // Must not insert unconditionally: on a retry this model is an existing row that was stored by a previous attempt.
+            contactMessageModelFactory.createOrUpdate(messageModel);
+            fireOnNewMessage(messageModel);
+        }
 
         // If the location model is missing an address, we perform a lookup based on the coordinates
-        if (message.getPoi() == null) {
+        if (messageModel.getLocationData().poi == null) {
             try {
                 // Will result in "Unknown address" as a fallback value
                 final @NonNull String lookedUpPoiAddress = GeoLocationUtil.getAddressFromLocation(
@@ -2203,14 +2230,13 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
                 );
 
                 // Update the db record
-                databaseService.getContactMessageModelFactory().update(messageModel);
+                contactMessageModelFactory.update(messageModel);
+                fireOnUpdatedMessage(messageModel);
 
             } catch (IOException ioException) {
                 logger.error("Exception", ioException);
             }
         }
-
-        fireOnNewMessage(messageModel);
 
         return messageModel;
     }
@@ -2341,11 +2367,11 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
     }
 
     private List<MessageModel> getContactMessagesForText(String query, boolean includeArchived, boolean starredOnly, boolean sortAscending) {
-        return databaseService.getContactMessageModelFactory().getMessagesByText(query, includeArchived, starredOnly, sortAscending);
+        return contactMessageModelFactory.getMessagesByText(query, includeArchived, starredOnly, sortAscending);
     }
 
     private List<MessageModel> getGroupMessagesForText(String query, boolean includeArchived, boolean starredOnly, boolean sortAscending) {
-        return databaseService.getGroupMessageModelFactory().getMessagesByText(query, includeArchived, starredOnly, sortAscending);
+        return groupMessageModelFactory.getMessagesByText(query, includeArchived, starredOnly, sortAscending);
     }
 
     @Override
@@ -2381,17 +2407,13 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
     @Override
     @WorkerThread
     public int unstarAllMessages() {
-        return
-            databaseService.getContactMessageModelFactory().unstarAllMessages() +
-                databaseService.getGroupMessageModelFactory().unstarAllMessages();
+        return contactMessageModelFactory.unstarAllMessages() + groupMessageModelFactory.unstarAllMessages();
     }
 
     @Override
     @WorkerThread
     public long countStarredMessages() throws SQLiteException {
-        return
-            databaseService.getContactMessageModelFactory().countStarredMessages() +
-                databaseService.getGroupMessageModelFactory().countStarredMessages();
+        return contactMessageModelFactory.countStarredMessages() + groupMessageModelFactory.countStarredMessages();
     }
 
     @Override
@@ -2405,7 +2427,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
                 .orElse(null);
         }
         if (messageModel == null) {
-            messageModel = databaseService.getContactMessageModelFactory().getById(id);
+            messageModel = contactMessageModelFactory.getById(id);
             if (messageModel != null) {
                 synchronized (contactMessageCache) {
                     contactMessageCache.add(messageModel);
@@ -2431,7 +2453,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
         }
         if (model == null) {
             try {
-                model = databaseService.getContactMessageModelFactory().getByApiMessageIdAndIdentity(
+                model = contactMessageModelFactory.getByApiMessageIdAndIdentity(
                     new MessageId(hexToByteArray(apiMessageId)),
                     messageReceiver.getContact().getIdentity()
                 );
@@ -2450,7 +2472,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
     @Nullable
     @Override
     public ContactMessageModel getContactMessageModel(final String uid) {
-        return databaseService.getContactMessageModelFactory().getByUid(uid);
+        return contactMessageModelFactory.getByUid(uid);
     }
 
     @Override
@@ -2462,7 +2484,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
                 .findFirst()
                 .orElse(null);
             if (groupMessageModel == null) {
-                groupMessageModel = databaseService.getGroupMessageModelFactory().getById(id);
+                groupMessageModel = groupMessageModelFactory.getById(id);
                 if (groupMessageModel != null) {
                     groupMessageCache.add(groupMessageModel);
                 }
@@ -2474,7 +2496,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
     @Nullable
     @Override
     public GroupMessageModel getGroupMessageModel(final String uid) {
-        return databaseService.getGroupMessageModelFactory().getByUid(uid);
+        return groupMessageModelFactory.getByUid(uid);
     }
 
     private GroupMessageModel getGroupMessageModel(
@@ -2493,7 +2515,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
 
             if (groupMessageModel == null) {
                 try {
-                    groupMessageModel = databaseService.getGroupMessageModelFactory().getByApiMessageIdAndGroupId(
+                    groupMessageModel = groupMessageModelFactory.getByApiMessageIdAndGroupId(
                         new MessageId(hexToByteArray(apiMessageId)),
                         groupId
                     );
@@ -2511,13 +2533,13 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
     @Override
     @Nullable
     public DistributionListMessageModel getDistributionListMessageModel(long id) {
-        return databaseService.getDistributionListMessageModelFactory().getById(id);
+        return distributionListMessageModelFactory.getById(id);
     }
 
     @Nullable
     @Override
     public DistributionListMessageModel getDistributionListMessageModel(@NonNull MessageId messageId, long distributionListId) {
-        return databaseService.getDistributionListMessageModelFactory().getByMessageId(messageId, distributionListId);
+        return distributionListMessageModelFactory.getByMessageId(messageId, distributionListId);
     }
 
     @Override
@@ -2842,9 +2864,9 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
     @Override
     public void removeAll() throws SQLException, IOException, ThreemaException {
         //use the fast way
-        databaseService.getContactMessageModelFactory().deleteAll();
-        databaseService.getGroupMessageModelFactory().deleteAll();
-        databaseService.getDistributionListMessageModelFactory().deleteAll();
+        contactMessageModelFactory.deleteAll();
+        groupMessageModelFactory.deleteAll();
+        distributionListMessageModelFactory.deleteAll();
 
         //clear all caches
         synchronized (contactMessageCache) {
@@ -2872,7 +2894,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
         }
         if (messageModel instanceof ContactMessageModel) {
             synchronized (contactMessageCache) {
-                databaseService.getContactMessageModelFactory().createOrUpdate(
+                contactMessageModelFactory.createOrUpdate(
                     (ContactMessageModel) messageModel
                 );
                 Iterator<ContactMessageModel> iterator = contactMessageCache.iterator();
@@ -2886,7 +2908,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
             }
         } else if (messageModel instanceof GroupMessageModel) {
             synchronized (groupMessageCache) {
-                databaseService.getGroupMessageModelFactory().createOrUpdate(
+                groupMessageModelFactory.createOrUpdate(
                     (GroupMessageModel) messageModel
                 );
                 Iterator<GroupMessageModel> iterator = groupMessageCache.iterator();
@@ -2900,7 +2922,7 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
             }
         } else if (messageModel instanceof DistributionListMessageModel) {
             synchronized (distributionListMessageCache) {
-                databaseService.getDistributionListMessageModelFactory().createOrUpdate(
+                distributionListMessageModelFactory.createOrUpdate(
                     (DistributionListMessageModel) messageModel
                 );
                 Iterator<DistributionListMessageModel> iterator = distributionListMessageCache.iterator();
@@ -2917,10 +2939,9 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
 
     @Override
     public long getTotalMessageCount() {
-        //simple count
-        return databaseService.getContactMessageModelFactory().count()
-            + databaseService.getGroupMessageModelFactory().count()
-            + databaseService.getDistributionListMessageModelFactory().count();
+        return contactMessageModelFactory.count()
+            + groupMessageModelFactory.count()
+            + distributionListMessageModelFactory.count();
 
     }
 
@@ -2992,6 +3013,11 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
 
                     return true;
                 } catch (ActivityNotFoundException e) {
+                    logger.error("No activity found to handle the intent", e);
+                    showToast(context, R.string.no_activity_for_mime_type);
+                } catch (Exception e) {
+                    // Some OEM frameworks throw other exceptions when no activity can handle the intent
+                    logger.error("Error firing ACTION_SEND intent", e);
                     showToast(context, R.string.no_activity_for_mime_type);
                 }
             }
@@ -3022,8 +3048,13 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
             try {
                 context.startActivity(intent);
             } catch (ActivityNotFoundException e) {
+                logger.error("No activity found to handle the intent", e);
                 showToast(context, R.string.no_activity_for_mime_type);
             } catch (SecurityException e) {
+                logger.error("Error while starting an activity to handle the intent", e);
+                showToast(context, R.string.no_activity_for_mime_type);
+            } catch (Exception e) {
+                // Some OEM frameworks throw other exceptions when no activity can handle the intent
                 logger.error("Error firing ACTION_VIEW intent", e);
                 showToast(context, R.string.no_activity_for_mime_type);
             }
@@ -3066,58 +3097,63 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
     }
 
     @Override
-    public void markConversationAsRead(@NonNull MessageReceiver messageReceiver, NotificationService notificationService) {
-        @SuppressWarnings("unchecked")
-        List<MessageModel> unreadMessages = messageReceiver.loadMessages(new MessageService.MessageFilter() {
-            @Override
-            public long getPageSize() {
-                return 0;
-            }
+    public void markConversationAsRead(
+        @NonNull MessageReceiver messageReceiver,
+        @NonNull ConversationService conversationService,
+        @NonNull NotificationService notificationService
+    ) {
+        @SuppressWarnings("unchecked") final @NonNull List<MessageModel> unreadMessages = messageReceiver.loadMessages(
+            new MessageService.MessageFilter() {
+                @Override
+                public long getPageSize() {
+                    return 0;
+                }
 
-            @Override
-            public Integer getPageReferenceId() {
-                return null;
-            }
+                @Override
+                public Integer getPageReferenceId() {
+                    return null;
+                }
 
-            @Override
-            public boolean withStatusMessages() {
-                return false;
-            }
+                @Override
+                public boolean withStatusMessages() {
+                    return false;
+                }
 
-            @Override
-            public boolean withUnsaved() {
-                return false;
-            }
+                @Override
+                public boolean withUnsaved() {
+                    return false;
+                }
 
-            @Override
-            public boolean onlyUnread() {
-                return true;
-            }
+                @Override
+                public boolean onlyUnread() {
+                    return true;
+                }
 
-            @Override
-            public boolean onlyDownloaded() {
-                return false;
-            }
+                @Override
+                public boolean onlyDownloaded() {
+                    return false;
+                }
 
-            @Override
-            public MessageType[] types() {
-                return null;
-            }
+                @Override
+                public MessageType[] types() {
+                    return null;
+                }
 
-            @Override
-            public int[] contentTypes() {
-                return null;
-            }
+                @Override
+                public int[] contentTypes() {
+                    return null;
+                }
 
-            @Override
-            public int[] displayTags() {
-                return null;
+                @Override
+                public int[] displayTags() {
+                    return null;
+                }
             }
-        });
-
-        new MarkAsReadRoutine(this, notificationService)
-            .run(unreadMessages, messageReceiver);
-        notificationService.cancelAllConversationNotifications(messageReceiver.getConversationId());
+        );
+        final ConversationId conversationId = messageReceiver.getConversationId();
+        new MarkAsReadRoutine(conversationService, this, notificationService)
+            .runSynchronously(unreadMessages, conversationId);
+        notificationService.cancelAllConversationNotifications(conversationId);
     }
 
     @Override
@@ -3385,16 +3421,29 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
         }
     }
 
+    @NonNull
     @Override
-    public MessageReceiver getMessageReceiver(MessageModel messageModel) throws ThreemaException {
+    public MessageReceiver getMessageReceiver(@NonNull MessageModel messageModel) throws ThreemaException {
         if (messageModel instanceof ContactMessageModel) {
-            return contactService.createReceiver(contactService.getByIdentity(messageModel.getIdentity()));
+            final @Nullable String identity = messageModel.getIdentity();
+            final @Nullable ContactModel contactModel = identity != null
+                ? contactService.getByIdentity(identity)
+                : null;
+            if (contactModel != null) {
+                return contactService.createReceiver(contactModel);
+            }
         } else if (messageModel instanceof GroupMessageModel) {
-            return groupService.createReceiver(groupService.getById(((GroupMessageModel) messageModel).getGroupId()));
+            final int groupId = ((GroupMessageModel) messageModel).getGroupId();
+            final @Nullable GroupModelOld groupModelOld = groupService.getById(groupId);
+            if (groupModelOld != null) {
+                return groupService.createReceiver(groupModelOld);
+            }
         } else if (messageModel instanceof DistributionListMessageModel) {
-            DistributionListService ds = ServiceManager.require().getDistributionListService();
-            if (ds != null) {
-                return ds.createReceiver(ds.getById(((DistributionListMessageModel) messageModel).getDistributionListId()));
+            final @NonNull DistributionListService distributionListService = ServiceManager.require().getDistributionListService();
+            final long distributionListId = ((DistributionListMessageModel) messageModel).getDistributionListId();
+            final @Nullable DistributionListModel distributionListModel = distributionListService.getById(distributionListId);
+            if (distributionListModel != null) {
+                return distributionListService.createReceiver(distributionListModel);
             }
         }
         throw new ThreemaException("No receiver for this message");
@@ -4463,5 +4512,13 @@ public class MessageServiceImpl extends MessageServiceKotlinImpl {
         }
 
         return trimmedMessage;
+    }
+
+    @Override
+    public void onSessionEndedJavaCompat() {
+        messageSendingService.abortAll();
+        uploaders.clear();
+        videoTranscoders.clear();
+        sendMachineInstances.clear();
     }
 }

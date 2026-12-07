@@ -1,20 +1,24 @@
 package ch.threema.app.processors.incomingcspmessage.conversation
 
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.managers.ServiceManager
 import ch.threema.app.notifications.ConversationNotificationConverter
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.processors.incomingcspmessage.IncomingCspMessageSubTask
 import ch.threema.app.processors.incomingcspmessage.ReceiveStepsResult
 import ch.threema.app.processors.incomingcspmessage.groupcontrol.runCommonGroupReceiveSteps
+import ch.threema.app.services.GroupService
+import ch.threema.app.services.MessageService
+import ch.threema.app.services.notification.NotificationService
 import ch.threema.app.tasks.runCommonReactionMessageReceiveEmojiSequenceConversion
 import ch.threema.app.tasks.runCommonReactionMessageReceiveSteps
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.data.datatypes.GroupIdentity
 import ch.threema.data.models.GroupModel
+import ch.threema.data.repositories.GroupModelRepository
 import ch.threema.domain.protocol.csp.messages.GroupReactionMessage
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.TriggerSource
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory
 import ch.threema.storage.models.MessageModel
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -26,17 +30,18 @@ class IncomingGroupReactionMessageTask(
     triggerSource: TriggerSource,
     serviceManager: ServiceManager,
 ) : IncomingCspMessageSubTask<GroupReactionMessage>(message, triggerSource, serviceManager), KoinComponent {
-    private val messageService by lazy { serviceManager.messageService }
-    private val groupService by lazy { serviceManager.groupService }
-    private val groupModelRepository by lazy { serviceManager.modelRepositories.groups }
-    private val notificationService by lazy { serviceManager.notificationService }
-    private val conversationNotificationConverter: ConversationNotificationConverter? by injectNullableNonBinding()
+    private val outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory by inject()
+    private val messageService: MessageService by inject()
+    private val groupService: GroupService by inject()
+    private val groupModelRepository: GroupModelRepository by inject()
+    private val notificationService: NotificationService by inject()
+    private val conversationNotificationConverter: ConversationNotificationConverter by inject()
     private val preferenceService: PreferenceService by inject()
 
     override suspend fun executeMessageStepsFromRemote(handle: ActiveTaskCodec): ReceiveStepsResult {
         logger.debug("IncomingGroupReactionMessageTask from remote id: {}", message.data.messageId)
 
-        val groupModel = runCommonGroupReceiveSteps(message, handle, serviceManager)
+        val groupModel = runCommonGroupReceiveSteps(message, handle, outgoingGroupSyncRequestLogModelFactory, serviceManager)
             ?: return ReceiveStepsResult.DISCARD
 
         return applyGroupReaction(groupModel)
@@ -110,7 +115,7 @@ class IncomingGroupReactionMessageTask(
         if (!shouldShowEmojiReactionNotificationsInGroupConversations) {
             return
         }
-        val conversationReactionNotification = conversationNotificationConverter?.convertReactionNotification(targetMessage)
+        val conversationReactionNotification = conversationNotificationConverter.convertReactionNotification(targetMessage)
         if (conversationReactionNotification == null) {
             logger.error("Failed to create emoji reaction notification for message {}", targetMessage.messageId)
             return

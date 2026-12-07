@@ -49,6 +49,7 @@ public class Receiver extends Converter {
         return new Utils.ModelWrapper(type, id);
     }
 
+    @NonNull
     public static MessageReceiver getReceiver(String type, String id) throws ConversionException {
         return getModel(type, id).getReceiver();
     }

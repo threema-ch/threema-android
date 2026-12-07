@@ -7,10 +7,10 @@ use libthreema_dependencies::crypto::chacha20;
 use libthreema_macros::{Name, VariantNames, concat_fixed_bytes};
 
 use crate::{
-    common::{StreamOffset, keys::DataBackupSalt},
+    common::{StreamOffset, config::FlavorType, keys::DataBackupSalt},
     data_backup::{
         DataBackupCreateInternalErrorCause, DataBackupDecodeErrorSource, DataBackupEncodeErrorSource,
-        DataBackupRestoreError, DataBackupRestoreInternalErrorCause,
+        DataBackupRestoreContractViolationCause, DataBackupRestoreError, DataBackupRestoreInternalErrorCause,
     },
     model::{
         settings::Settings,
@@ -29,6 +29,18 @@ pub(super) struct UserData {
     pub(super) identity_data: IdentityData,
     pub(super) user_profile: UserProfile,
     pub(super) settings: Settings,
+    pub(super) flavor: FlavorType,
+}
+#[cfg(test)]
+impl UserData {
+    pub(super) fn test_default() -> Self {
+        Self {
+            identity_data: IdentityData::test_default(),
+            user_profile: UserProfile::default(),
+            settings: Settings::default(),
+            flavor: FlavorType::Consumer,
+        }
+    }
 }
 
 /// Byte offset, relative to the beginning of the content (i.e. the category pages).
@@ -60,11 +72,12 @@ impl TryFrom<Offset> for StreamOffset {
 
     #[inline]
     fn try_from(offset: Offset) -> Result<Self, Self::Error> {
-        Ok(Self(offset.0.checked_add(HeaderAndLayout::LENGTH as u64).ok_or(
-            DataBackupRestoreInternalErrorCause::from(
-                "Relative offset + header and layout length exceeds u64",
-            ),
-        )?))
+        Ok(Self(
+            offset
+                .0
+                .checked_add(HeaderAndLayout::LENGTH as u64)
+                .ok_or(DataBackupRestoreInternalErrorCause::OffsetOverflow)?,
+        ))
     }
 }
 impl TryFrom<StreamOffset> for Offset {
@@ -73,7 +86,9 @@ impl TryFrom<StreamOffset> for Offset {
     #[inline]
     fn try_from(offset: StreamOffset) -> Result<Self, Self::Error> {
         Ok(Self(offset.0.checked_sub(HeaderAndLayout::LENGTH as u64).ok_or(
-            DataBackupRestoreError::ContractViolation(format!("Stream offset < {}", HeaderAndLayout::LENGTH)),
+            DataBackupRestoreError::ContractViolation(
+                DataBackupRestoreContractViolationCause::InvalidStreamOffset(offset),
+            ),
         )?))
     }
 }
@@ -86,7 +101,7 @@ impl fmt::Display for Offset {
 /// Length of a page of the same [`Category`].
 ///
 /// Note: The page length remains constant across a page category.
-#[derive(Copy, Clone, Educe, Name)]
+#[derive(Copy, Clone, Educe, Name, PartialEq)]
 #[educe(Debug(named_field = false))]
 pub(super) struct PageLength {
     pub(super) length: u32,
@@ -104,7 +119,7 @@ impl PageLength {
     const OVERHEAD_LENGTH: u32 = Self::ENCODE_LENGTH as u32 + chacha20::TAG_LENGTH as u32;
 
     #[inline]
-    const fn new<const LENGTH: u32>() -> Self {
+    pub(super) const fn new<const LENGTH: u32>() -> Self {
         Self {
             length: LENGTH,
             length_with_overhead: const {
@@ -159,8 +174,7 @@ pub(super) enum Category {
     DistributionLists = 0x02,
     Groups = 0x03,
     CspNonces = 0x04,
-    #[expect(dead_code, reason = "TODO(LIB-108)")]
-    D2mNonces = 0x05,
+    D2dNonces = 0x05,
     Polls = 0x06,
     Messages = 0x07,
     #[expect(dead_code, reason = "TODO(LIB-111)")]
@@ -181,7 +195,7 @@ impl Category {
             | Self::DistributionLists
             | Self::Groups
             | Self::CspNonces
-            | Self::D2mNonces
+            | Self::D2dNonces
             | Self::Polls
             | Self::Messages => PageLength::new::<{ 16 * 1024 }>(),
             Self::Blobs => PageLength::new::<{ 512 * 1024 }>(),
@@ -201,11 +215,11 @@ pub(super) struct Header {
     pub(super) bytes: HeaderBytes,
 }
 impl Header {
-    const LENGTH: usize =
+    pub(super) const LENGTH: usize =
         Self::MAGIC_STRING.len() + Self::VERSION_LENGTH + Self::RESERVED_LENGTH + DataBackupSalt::LENGTH;
-    const MAGIC_STRING: [u8; 16] = *b"threema-data-bup";
-    const RESERVED_LENGTH: usize = 14;
-    const VERSION_LENGTH: usize = 2;
+    pub(super) const MAGIC_STRING: [u8; 16] = *b"threema-data-bup";
+    pub(super) const RESERVED_LENGTH: usize = 14;
+    pub(super) const VERSION_LENGTH: usize = 2;
 
     fn decode(bytes: [u8; Self::LENGTH]) -> Result<Self, DataBackupRestoreError> {
         let (magic_string, version, _reserved, salt) = array_refs![
@@ -220,7 +234,7 @@ impl Header {
         if *magic_string != Self::MAGIC_STRING {
             return Err(DataBackupRestoreError::DecodingFailed {
                 name: Self::NAME,
-                source: DataBackupDecodeErrorSource::Other("Magic string mismatch".to_owned()),
+                source: DataBackupDecodeErrorSource::InvalidMagicString,
             });
         }
 
@@ -283,6 +297,7 @@ impl fmt::Debug for CategorySpan {
 /// Note: The span must be calculated from the start offset and the start offset of the subsequent category
 /// (or the snapshot seal). See [`CategorySpan`].
 #[derive(Copy, Clone, Debug, Name)]
+#[cfg_attr(test, derive(PartialEq))]
 pub(super) struct CategoryPosition {
     pub(super) offset: Offset,
     pub(super) length: PageLength,
@@ -339,6 +354,7 @@ impl CategoryPosition {
 
 /// Backup layout, containing the category span of each category and the snapshot seal.
 #[derive(Debug, Name, Builder)]
+#[cfg_attr(test, derive(Clone, PartialEq))]
 #[builder(pattern = "mutable")]
 pub(super) struct Layout {
     user_data: CategoryPosition,
@@ -346,6 +362,7 @@ pub(super) struct Layout {
     distribution_lists: CategoryPosition,
     groups: CategoryPosition,
     csp_nonces: CategoryPosition,
+    d2d_nonces: CategoryPosition,
     polls: CategoryPosition,
     messages: CategoryPosition,
 
@@ -354,8 +371,8 @@ pub(super) struct Layout {
     snapshot_seal: Offset,
 }
 impl Layout {
-    // TODO(LIB-108) & TODO(LIB-111): Update when fields are added.
-    const CATEGORY_COUNT: usize = 7;
+    // TODO(LIB-111): Update when fields are added.
+    const CATEGORY_COUNT: usize = 8;
     pub(super) const LENGTH: usize = (Self::CATEGORY_COUNT * CategoryPosition::LENGTH) + Offset::LENGTH;
 
     pub(super) fn decode(bytes: &[u8]) -> Result<Self, DataBackupRestoreError> {
@@ -375,6 +392,7 @@ impl Layout {
         let distribution_lists = read_position()?;
         let groups = read_position()?;
         let csp_nonces = read_position()?;
+        let d2d_nonces = read_position()?;
         let polls = read_position()?;
         let messages = read_position()?;
         let snapshot_seal = reader
@@ -405,6 +423,7 @@ impl Layout {
             distribution_lists,
             groups,
             csp_nonces,
+            d2d_nonces,
             polls,
             messages,
             snapshot_seal,
@@ -419,6 +438,7 @@ impl Layout {
             self.distribution_lists.encode(),
             self.groups.encode(),
             self.csp_nonces.encode(),
+            self.d2d_nonces.encode(),
             self.polls.encode(),
             self.messages.encode(),
             self.snapshot_seal.encode(),
@@ -431,10 +451,8 @@ impl Layout {
             Category::Contacts => self.contacts.span_to(self.distribution_lists.offset),
             Category::DistributionLists => self.distribution_lists.span_to(self.groups.offset),
             Category::Groups => self.groups.span_to(self.csp_nonces.offset),
-            // TODO(LIB-108): Must point to D2M nonces!
-            Category::CspNonces => self.csp_nonces.span_to(self.polls.offset),
-            #[expect(clippy::todo, reason = "TODO(LIB-108)")]
-            Category::D2mNonces => todo!(),
+            Category::CspNonces => self.csp_nonces.span_to(self.d2d_nonces.offset),
+            Category::D2dNonces => self.d2d_nonces.span_to(self.polls.offset),
             Category::Polls => self.polls.span_to(self.messages.offset),
             // TODO(LIB-111): Must point to blobs!
             Category::Messages => self.messages.span_to(self.snapshot_seal),
@@ -451,13 +469,28 @@ impl LayoutBuilder {
             Category::DistributionLists => self.distribution_lists(position),
             Category::Groups => self.groups(position),
             Category::CspNonces => self.csp_nonces(position),
-            #[expect(clippy::todo, reason = "TODO(LIB-108)")]
-            Category::D2mNonces => todo!(),
+            Category::D2dNonces => self.d2d_nonces(position),
             Category::Polls => self.polls(position),
             Category::Messages => self.messages(position),
             #[expect(clippy::todo, reason = "TODO(LIB-111)")]
             Category::Blobs => todo!(),
         };
+    }
+
+    #[cfg(test)]
+    pub(super) fn get_offset(self, category: Category) -> Option<u64> {
+        match category {
+            Category::UserData => self.user_data.map(|position| position.offset.0),
+            Category::Contacts => self.contacts.map(|position| position.offset.0),
+            Category::DistributionLists => self.distribution_lists.map(|position| position.offset.0),
+            Category::Groups => self.groups.map(|position| position.offset.0),
+            Category::CspNonces => self.csp_nonces.map(|position| position.offset.0),
+            Category::D2dNonces => self.d2d_nonces.map(|position| position.offset.0),
+            Category::Polls => self.polls.map(|position| position.offset.0),
+            Category::Messages => self.messages.map(|position| position.offset.0),
+            #[expect(clippy::todo, reason = "TODO(LIB-111)")]
+            Category::Blobs => todo!(),
+        }
     }
 }
 
@@ -465,7 +498,7 @@ impl LayoutBuilder {
 #[derive(Name)]
 pub(super) struct LayoutEncrypted(pub(super) [u8; Self::LENGTH]);
 impl LayoutEncrypted {
-    const LENGTH: usize = Layout::LENGTH + chacha20::TAG_LENGTH;
+    pub(super) const LENGTH: usize = Layout::LENGTH + chacha20::TAG_LENGTH;
 
     fn stub() -> Self {
         Self([0; Self::LENGTH])
@@ -539,10 +572,10 @@ impl Page {
             if page_length != length.length as usize {
                 return Err(DataBackupRestoreError::DecodingFailed {
                     name: Self::NAME,
-                    source: DataBackupDecodeErrorSource::Other(format!(
-                        "Unexpected page length {page_length}, expected {}",
-                        length.length
-                    )),
+                    source: DataBackupDecodeErrorSource::UnexpectedPageLength {
+                        expected_length: length.length,
+                        actual_length: page_length,
+                    },
                 });
             }
         }

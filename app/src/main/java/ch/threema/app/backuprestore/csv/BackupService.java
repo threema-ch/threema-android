@@ -89,7 +89,15 @@ import ch.threema.data.repositories.EmojiReactionsRepository;
 import ch.threema.domain.identitybackup.IdentityBackup;
 import ch.threema.domain.models.AcquaintanceLevel;
 import ch.threema.storage.ChunkedSequence;
-import ch.threema.storage.DatabaseService;
+import ch.threema.storage.factories.ContactMessageModelFactory;
+import ch.threema.storage.factories.ContactModelFactory;
+import ch.threema.storage.factories.DistributionListMessageModelFactory;
+import ch.threema.storage.factories.DistributionListModelFactory;
+import ch.threema.storage.factories.GroupMessageModelFactory;
+import ch.threema.storage.factories.GroupModelFactory;
+import ch.threema.storage.factories.PollChoiceModelFactory;
+import ch.threema.storage.factories.PollModelFactory;
+import ch.threema.storage.factories.PollVoteModelFactory;
 import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.DistributionListMessageModel;
@@ -146,12 +154,20 @@ public class BackupService extends Service {
     private GroupService groupService;
     private PollService pollService;
     private DistributionListService distributionListService;
-    private DatabaseService databaseService;
     private PreferenceService preferenceService;
     private PowerManager.WakeLock wakeLock;
     private NotificationManagerCompat notificationManagerCompat;
     private NonceFactory nonceFactory;
     private EmojiReactionsRepository reactionsRepository;
+    private final @NonNull ContactModelFactory contactModelFactory = KoinJavaComponent.get(ContactModelFactory.class);
+    private final @NonNull ContactMessageModelFactory contactMessageModelFactory = KoinJavaComponent.get(ContactMessageModelFactory.class);
+    private final @NonNull GroupModelFactory groupModelFactory = KoinJavaComponent.get(GroupModelFactory.class);
+    private final @NonNull GroupMessageModelFactory groupMessageModelFactory = KoinJavaComponent.get(GroupMessageModelFactory.class);
+    private final @NonNull DistributionListModelFactory distributionListModelFactory = KoinJavaComponent.get(DistributionListModelFactory.class);
+    private final @NonNull DistributionListMessageModelFactory distributionListMessageModelFactory = KoinJavaComponent.get(DistributionListMessageModelFactory.class);
+    private final @NonNull PollModelFactory pollModelFactory = KoinJavaComponent.get(PollModelFactory.class);
+    private final @NonNull PollVoteModelFactory pollVoteModelFactory = KoinJavaComponent.get(PollVoteModelFactory.class);
+    private final @NonNull PollChoiceModelFactory pollChoiceModelFactory = KoinJavaComponent.get(PollChoiceModelFactory.class);
     private final GlobalAppState globalAppState = KoinJavaComponent.get(GlobalAppState.class);
 
     private NotificationCompat.Builder notificationBuilder;
@@ -273,7 +289,6 @@ public class BackupService extends Service {
 
         try {
             fileService = serviceManager.getFileService();
-            databaseService = serviceManager.getDatabaseService();
             contactService = serviceManager.getContactService();
             groupService = serviceManager.getGroupService();
             distributionListService = serviceManager.getDistributionListService();
@@ -352,15 +367,15 @@ public class BackupService extends Service {
 
             logger.info("Count required steps for backup creation");
 
-            long requiredStepsContactsAndMessages = this.databaseService.getContactModelFactory().count()
-                + this.databaseService.getContactMessageModelFactory().count()
-                + this.databaseService.getGroupModelFactory().count()
-                + this.databaseService.getGroupMessageModelFactory().count();
+            long requiredStepsContactsAndMessages = contactModelFactory.count()
+                + contactMessageModelFactory.count()
+                + groupModelFactory.count()
+                + groupMessageModelFactory.count();
 
-            long requiredStepsDistributionLists = this.databaseService.getDistributionListModelFactory().count()
-                + this.databaseService.getDistributionListMessageModelFactory().count();
+            long requiredStepsDistributionLists = distributionListModelFactory.count()
+                + distributionListMessageModelFactory.count();
 
-            long requiredStepsPolls = this.databaseService.getPollModelFactory().count();
+            long requiredStepsPolls = pollModelFactory.count();
 
             long requiredBackupSteps = (this.config.backupIdentity() ? 1 : 0)
                 + (this.config.backupContactAndMessages() ?
@@ -374,11 +389,11 @@ public class BackupService extends Service {
                 try {
                     MessageType[] fileTypesArray = new MessageType[] { MessageType.FILE };
 
-                    long requiredStepsMedia = this.databaseService.getContactMessageModelFactory().countByTypes(fileTypesArray);
-                    requiredStepsMedia += this.databaseService.getGroupMessageModelFactory().countByTypes(fileTypesArray);
+                    long requiredStepsMedia = contactMessageModelFactory.countByTypes(fileTypesArray);
+                    requiredStepsMedia += groupMessageModelFactory.countByTypes(fileTypesArray);
 
                     if (this.config.backupDistributionLists()) {
-                        requiredStepsMedia += this.databaseService.getDistributionListMessageModelFactory().countByTypes(fileTypesArray);
+                        requiredStepsMedia += distributionListMessageModelFactory.countByTypes(fileTypesArray);
                     }
 
                     requiredBackupSteps += (requiredStepsMedia * getStepFactorMedia());
@@ -550,7 +565,7 @@ public class BackupService extends Service {
             logger.info("Backup own avatar");
             try {
                 zipOutputStream.addFileFromInputStream(
-                    this.fileService.getUserDefinedProfilePictureStream(myIdentity),
+                    this.fileService.getUserDefinedProfilePicture(myIdentity),
                     Tags.CONTACT_AVATAR_FILE_PREFIX + Tags.CONTACT_AVATAR_FILE_SUFFIX_ME,
                     false
                 );
@@ -642,7 +657,7 @@ public class BackupService extends Service {
                             if (!userService.isMe(contactModel.getIdentity())) {
                                 logger.info("Back up user defined profile picture for contact #{}", contactCounter);
                                 zipOutputStream.addFileFromInputStream(
-                                    this.fileService.getUserDefinedProfilePictureStream(contactModel.getIdentity()),
+                                    this.fileService.getUserDefinedProfilePicture(contactModel.getIdentity()),
                                     Tags.CONTACT_AVATAR_FILE_PREFIX + identityId,
                                     false
                                 );
@@ -655,7 +670,7 @@ public class BackupService extends Service {
                         try {
                             logger.info("Back up contact defined profile picture for contact #{}", contactCounter);
                             zipOutputStream.addFileFromInputStream(
-                                this.fileService.getContactDefinedProfilePictureStream(contactModel.getIdentity()),
+                                this.fileService.getContactDefinedProfilePicture(contactModel.getIdentity()),
                                 Tags.CONTACT_PROFILE_PIC_FILE_PREFIX + identityId,
                                 false
                             );
@@ -670,7 +685,7 @@ public class BackupService extends Service {
                     try (final ByteArrayOutputStream messageBuffer = new ByteArrayOutputStream()) {
                         try (final CSVWriter messageCsv = new CSVWriter(new OutputStreamWriter(messageBuffer), messageCsvHeader)) {
                             try (final ChunkedSequence<ContactMessageModel> messageModels =
-                                     databaseService.getContactMessageModelFactory().getByIdentity(contactModel.getIdentity())) {
+                                     contactMessageModelFactory.getByIdentity(contactModel.getIdentity())) {
                                 long messageCounter = 0;
                                 for (ContactMessageModel messageModel : messageModels) {
                                     if (!this.next("backup message " + messageModel.getId())) {
@@ -849,7 +864,7 @@ public class BackupService extends Service {
                     if (this.config.backupAvatars()) {
                         try {
                             zipOutputStream.addFileFromInputStream(
-                                this.fileService.getGroupProfilePictureStream(groupModel.getId()),
+                                this.fileService.getGroupProfilePicture(groupModel.getId()),
                                 Tags.GROUP_AVATAR_PREFIX + groupUid,
                                 false
                             );
@@ -862,7 +877,7 @@ public class BackupService extends Service {
                     try (final ByteArrayOutputStream groupMessageBuffer = new ByteArrayOutputStream()) {
                         try (final CSVWriter groupMessageCsv = new CSVWriter(new OutputStreamWriter(groupMessageBuffer), groupMessageCsvHeader)) {
                             try (final ChunkedSequence<GroupMessageModel> groupMessageModels =
-                                     databaseService.getGroupMessageModelFactory().getByGroupId(groupModel.getId())) {
+                                     groupMessageModelFactory.getByGroupId(groupModel.getId())) {
                                 for (GroupMessageModel groupMessageModel : groupMessageModels) {
                                     if (!this.next("backup group message " + groupMessageModel.getUid())) {
                                         return false;
@@ -1188,8 +1203,7 @@ public class BackupService extends Service {
                             .write();
 
 
-                        final List<PollChoiceModel> pollChoiceModels = this.databaseService
-                            .getPollChoiceModelFactory()
+                        final List<PollChoiceModel> pollChoiceModels = pollChoiceModelFactory
                             .getByPollId(pollModel.getId());
                         for (PollChoiceModel pollChoiceModel : pollChoiceModels) {
                             pollChoiceCsv.createRow()
@@ -1206,8 +1220,7 @@ public class BackupService extends Service {
 
                         }
 
-                        final List<PollVoteModel> pollVoteModels = this.databaseService
-                            .getPollVoteModelFactory()
+                        final List<PollVoteModel> pollVoteModels = pollVoteModelFactory
                             .getByPollId(pollModel.getId());
                         for (final PollVoteModel pollVoteModel : pollVoteModels) {
                             PollChoiceModel pollChoiceModel = pollChoiceModels.stream()
@@ -1429,8 +1442,7 @@ public class BackupService extends Service {
                     try (final ByteArrayOutputStream messageBuffer = new ByteArrayOutputStream()) {
                         try (final CSVWriter distributionListMessageCsv = new CSVWriter(new OutputStreamWriter(messageBuffer), distributionListMessageCsvHeader)) {
 
-                            final List<DistributionListMessageModel> distributionListMessageModels = this.databaseService
-                                .getDistributionListMessageModelFactory()
+                            final List<DistributionListMessageModel> distributionListMessageModels = distributionListMessageModelFactory
                                 .getByDistributionListIdUnsorted(distributionListModel.getId());
                             for (DistributionListMessageModel distributionListMessageModel : distributionListMessageModels) {
                                 if (!this.next("distribution list message " + distributionListMessageModel.getId())) {

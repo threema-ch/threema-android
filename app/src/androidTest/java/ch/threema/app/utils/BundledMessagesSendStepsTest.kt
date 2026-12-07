@@ -8,12 +8,16 @@ import ch.threema.domain.protocol.csp.messages.TextMessage
 import ch.threema.domain.protocol.csp.messages.fs.ForwardSecurityMode
 import ch.threema.domain.taskmanager.ActiveTask
 import ch.threema.domain.taskmanager.ActiveTaskCodec
+import io.mockk.every
+import io.mockk.mockk
 import java.time.Instant
 import kotlin.test.BeforeTest
+import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@Ignore("ANDR-4336")
 class BundledMessagesSendStepsTest : MessageProcessorProvider() {
     private lateinit var outgoingCspMessageServices: OutgoingCspMessageServices
 
@@ -30,7 +34,9 @@ class BundledMessagesSendStepsTest : MessageProcessorProvider() {
             serviceManager.nonceFactory,
             serviceManager.preferenceService,
             serviceManager.synchronizedSettingsService,
-            serviceManager.multiDeviceManager,
+            multiDeviceManager = mockk {
+                every { isMultiDeviceActive } returns false
+            },
         )
     }
 

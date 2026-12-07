@@ -1,6 +1,5 @@
 //! Example for usage of the Connection Rendezvous Protocol state machine, using MPSC channels to
 //! simulate paths.
-#![expect(unused_crate_dependencies, reason = "Example triggered false positive")]
 
 use core::time::Duration;
 use std::{

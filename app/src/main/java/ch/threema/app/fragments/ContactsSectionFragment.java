@@ -18,8 +18,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.ActionMode;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -32,7 +30,6 @@ import android.widget.AdapterView;
 import android.widget.FrameLayout;
 import android.widget.ListView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
@@ -70,6 +67,9 @@ import ch.threema.app.BuildFlavor;
 import ch.threema.app.R;
 import ch.threema.app.activities.AddContactActivity;
 import ch.threema.app.activities.ComposeMessageActivity;
+import ch.threema.app.activities.RequestCodes;
+import ch.threema.app.androidcontactsync.ContactSyncService;
+import ch.threema.app.androidcontactsync.types.ContactSyncState;
 import ch.threema.app.contactdetails.ContactDetailActivity;
 import ch.threema.app.activities.ThreemaActivity;
 import ch.threema.app.adapters.ContactListAdapter;
@@ -89,7 +89,6 @@ import ch.threema.app.eventbus.GlobalEventFlows;
 import ch.threema.app.eventbus.events.ContactEvent;
 import ch.threema.app.home.HomeActivity;
 import ch.threema.app.listeners.ContactSettingsListener;
-import ch.threema.app.listeners.SynchronizeContactsListener;
 import ch.threema.app.managers.ListenerManager;
 import ch.threema.app.managers.ServiceManager;
 import ch.threema.app.messagereceiver.MessageReceiver;
@@ -98,10 +97,8 @@ import ch.threema.app.services.avatarcache.AvatarCacheService;
 import ch.threema.app.services.ContactService;
 import ch.threema.app.services.LockAppService;
 import ch.threema.app.preference.service.PreferenceService;
-import ch.threema.app.services.SynchronizeContactsService;
 import ch.threema.app.ui.EmptyView;
 import ch.threema.app.ui.InsetSides;
-import ch.threema.app.ui.LockingSwipeRefreshLayout;
 import ch.threema.app.ui.ResumePauseHandler;
 import ch.threema.app.ui.SelectorDialogItem;
 import ch.threema.app.ui.SpacingValues;
@@ -113,8 +110,10 @@ import ch.threema.app.utils.ConfigUtils;
 import ch.threema.app.utils.EditTextUtil;
 import ch.threema.app.utils.IntentDataUtil;
 import ch.threema.app.utils.NameUtil;
+import ch.threema.app.utils.RuntimeUtil;
 import ch.threema.app.utils.executor.BackgroundExecutor;
 import ch.threema.app.workers.ContactUpdateWorker;
+import ch.threema.app.workers.GatewayProfilePicturesWorker;
 import ch.threema.app.workers.WorkSyncWorker;
 import ch.threema.base.ThreemaException;
 
@@ -125,6 +124,7 @@ import ch.threema.data.datatypes.ContactNameFormat;
 import ch.threema.domain.models.Contact;
 import ch.threema.domain.models.VerificationLevel;
 import ch.threema.domain.taskmanager.TriggerSource;
+import ch.threema.domain.stores.DHSessionStoreProvider;
 import ch.threema.storage.factories.ContactModelFactory;
 import ch.threema.storage.models.ContactModel;
 import kotlin.Lazy;
@@ -149,8 +149,7 @@ public class ContactsSectionFragment
     private static final String DIALOG_TAG_REALLY_DELETE_CONTACTS = "rdc";
     private static final String DIALOG_TAG_REPORT_SPAM = "spam";
 
-    private static final String RUN_ON_ACTIVE_SHOW_LOADING = "show_loading";
-    private static final String RUN_ON_ACTIVE_HIDE_LOADING = "hide_loading";
+    private static final String RUN_ON_ACTIVE_CONTACT_SYNC_ENDED = "contact_sync_ended";
     private static final String RUN_ON_ACTIVE_UPDATE_LIST = "update_list";
     private static final String RUN_ON_ACTIVE_REFRESH_LIST = "refresh_list";
     private static final String RUN_ON_ACTIVE_REFRESH_PULL_TO_REFRESH = "pull_to_refresh";
@@ -170,7 +169,6 @@ public class ContactsSectionFragment
     private ResumePauseHandler resumePauseHandler;
     private ListView listView;
     private TextView contactsCounter;
-    private LockingSwipeRefreshLayout swipeRefreshLayout;
     private ServiceManager serviceManager;
     private SearchView searchView;
     private MenuItem searchMenuItem;
@@ -181,7 +179,9 @@ public class ContactsSectionFragment
     private FrameLayout stickyInitialLayout;
     private TabLayout workTabLayout;
 
-    private SynchronizeContactsService synchronizeContactsService;
+    @NonNull
+    private final ContactSyncService contactSyncService = KoinJavaComponent.get(ContactSyncService.class);
+
     private ContactService contactService;
     @Nullable
     private PreferenceService preferenceService;
@@ -196,6 +196,8 @@ public class ContactsSectionFragment
     private final Lazy<ShareIdentityUseCase> shareIdentityUseCase = KoinJavaComponent.inject(ShareIdentityUseCase.class);
 
     private final BackgroundExecutor backgroundExecutor = new BackgroundExecutor();
+
+    private boolean contactSyncInProgress = false;
 
     private String searchQuery;
     @SuppressLint("StaticFieldLeak")
@@ -262,31 +264,14 @@ public class ContactsSectionFragment
         }
     };
 
-    private void startSwipeRefresh() {
-        if (swipeRefreshLayout != null) {
-            swipeRefreshLayout.setRefreshing(true);
-        }
-    }
-
-    private void stopSwipeRefresh() {
-        if (swipeRefreshLayout != null) {
-            swipeRefreshLayout.setRefreshing(false);
-        }
-    }
-
-    private final ResumePauseHandler.RunIfActive runIfActiveShowLoading = () -> {
-        // do nothing
-    };
-
     private final ResumePauseHandler.RunIfActive runIfActiveClearCacheAndRefresh = new ResumePauseHandler.RunIfActive() {
         @Override
         public void runOnUiThread() {
-            if (synchronizeContactsService != null && !synchronizeContactsService.isSynchronizationInProgress()) {
+            if (!contactSyncService.isSyncInProgress()) {
                 stopSwipeRefresh();
 
                 if (serviceManager != null) {
-                    AvatarCacheService avatarCacheService = serviceManager.getAvatarCacheService();
-                    //clear the cache
+                    AvatarCacheService avatarCacheService = KoinJavaComponent.get(AvatarCacheService.class);
                     avatarCacheService.clear();
                 }
                 updateList();
@@ -297,7 +282,7 @@ public class ContactsSectionFragment
     private final ResumePauseHandler.RunIfActive runIfActiveUpdateList = new ResumePauseHandler.RunIfActive() {
         @Override
         public void runOnUiThread() {
-            if (synchronizeContactsService == null || !synchronizeContactsService.isSynchronizationInProgress()) {
+            if (!contactSyncService.isSyncInProgress()) {
                 updateList();
             }
         }
@@ -313,29 +298,6 @@ public class ContactsSectionFragment
     };
 
     private final ResumePauseHandler.RunIfActive runIfActiveCreateList = () -> createListAdapter(null);
-
-    private final SynchronizeContactsListener synchronizeContactsListener = new SynchronizeContactsListener() {
-        @Override
-        public void onStarted() {
-            if (resumePauseHandler != null && swipeRefreshLayout != null) {
-                resumePauseHandler.runOnActive(RUN_ON_ACTIVE_SHOW_LOADING, runIfActiveShowLoading);
-            }
-        }
-
-        @Override
-        public void onFinished() {
-            if (resumePauseHandler != null && swipeRefreshLayout != null) {
-                resumePauseHandler.runOnActive(RUN_ON_ACTIVE_HIDE_LOADING, runIfActiveClearCacheAndRefresh);
-            }
-        }
-
-        @Override
-        public void onError() {
-            if (resumePauseHandler != null && swipeRefreshLayout != null) {
-                resumePauseHandler.runOnActive(RUN_ON_ACTIVE_HIDE_LOADING, runIfActiveClearCacheAndRefresh);
-            }
-        }
-    };
 
     private final ContactSettingsListener contactSettingsListener = new ContactSettingsListener() {
         @Override
@@ -471,6 +433,7 @@ public class ContactsSectionFragment
         this.resumePauseHandler.runOnActive(RUN_ON_ACTIVE_REFRESH_PULL_TO_REFRESH, runIfActiveUpdatePullToRefresh);
 
         FlowJavaCompat.collect(this, Lifecycle.State.CREATED, globalEventFlows.getContacts(), this::handleContactEvent);
+        FlowJavaCompat.collect(this, Lifecycle.State.CREATED, contactSyncService.watchSyncState(), this::handleContactSyncState);
     }
 
     @Override
@@ -737,7 +700,6 @@ public class ContactsSectionFragment
         return serviceManager != null
             && preferenceService != null
             && synchronizedSettingsService != null
-            && synchronizeContactsService != null
             && lockAppService != null;
     }
 
@@ -748,7 +710,6 @@ public class ContactsSectionFragment
             this.contactService = this.serviceManager.getContactService();
             this.preferenceService = this.serviceManager.getPreferenceService();
             this.synchronizedSettingsService = this.serviceManager.getSynchronizedSettingsService();
-            this.synchronizeContactsService = this.serviceManager.getSynchronizeContactsService();
             this.lockAppService = this.serviceManager.getLockAppService();
 
             FlowJavaCompat.collect(
@@ -1043,7 +1004,7 @@ public class ContactsSectionFragment
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         switch (requestCode) {
-            case ThreemaActivity.ACTIVITY_ID_CONTACT_DETAIL:
+            case RequestCodes.ACTIVITY_ID_CONTACT_DETAIL:
                 break;
             default:
                 super.onActivityResult(requestCode, resultCode, data);
@@ -1057,19 +1018,14 @@ public class ContactsSectionFragment
         }
 
         startSwipeRefresh();
-
-        new Handler(Looper.getMainLooper()).postDelayed(this::stopSwipeRefresh, 2000);
+        stopSwipeRefreshAfterDelay();
 
         ContactUpdateWorker.Scheduler contactUpdateWorkerScheduler = KoinJavaComponent.get(ContactUpdateWorker.Scheduler.class);
         contactUpdateWorkerScheduler.performOneTimeSync();
 
         if (this.synchronizedSettingsService.isSyncContacts()) {
             if (ContactPermissionsContract.arePermissionsGranted(requireContext())) {
-                if (this.synchronizeContactsService != null) {
-                    // we force a contact sync even if the grace time has not yet been reached
-                    preferenceService.setTimeOfLastContactSync(null);
-                    synchronizeContactsService.instantiateSynchronizationAndRun();
-                }
+                RuntimeUtil.runOnWorkerThread(() -> contactSyncService.syncIgnoringGraceTimeBlocking());
             } else {
                 contactPermissionLauncher.launch(Unit.INSTANCE);
             }
@@ -1086,6 +1042,9 @@ public class ContactsSectionFragment
                 logger.error("Unable to schedule work sync one time work", e);
             }
         }
+
+        GatewayProfilePicturesWorker.Scheduler gatewayProfilePicturesWorkerScheduler = KoinJavaComponent.get(GatewayProfilePicturesWorker.Scheduler.class);
+        gatewayProfilePicturesWorkerScheduler.scheduleOneTimeSync();
     }
 
     private void openConversationForIdentity(@Nullable View v, String identity) {
@@ -1099,14 +1058,14 @@ public class ContactsSectionFragment
             null,
             true
         );
-        getActivity().startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_COMPOSE_MESSAGE);
+        getActivity().startActivityForResult(intent, RequestCodes.ACTIVITY_ID_COMPOSE_MESSAGE);
     }
 
     private void openContact(@Nullable View view, String identity) {
         Intent intent = new Intent(getActivity(), ContactDetailActivity.class);
         intent.putExtra(AppConstants.INTENT_DATA_CONTACT, identity);
 
-        getActivity().startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_CONTACT_DETAIL);
+        getActivity().startActivityForResult(intent, RequestCodes.ACTIVITY_ID_CONTACT_DETAIL);
     }
 
     @Override
@@ -1230,12 +1189,10 @@ public class ContactsSectionFragment
 
     private void setupListeners() {
         ListenerManager.contactSettingsListeners.add(this.contactSettingsListener);
-        ListenerManager.synchronizeContactsListeners.add(this.synchronizeContactsListener);
     }
 
     private void removeListeners() {
         ListenerManager.contactSettingsListeners.remove(this.contactSettingsListener);
-        ListenerManager.synchronizeContactsListeners.remove(this.synchronizeContactsListener);
     }
 
     @UiThread
@@ -1253,6 +1210,21 @@ public class ContactsSectionFragment
             }
 
             resumePauseHandler.runOnActive(RUN_ON_ACTIVE_UPDATE_LIST, runIfActiveUpdateList);
+        }
+    }
+
+    @UiThread
+    private void handleContactSyncState(@NonNull ContactSyncState state) {
+        switch (state) {
+            case IDLE:
+                if (contactSyncInProgress && resumePauseHandler != null && swipeRefreshLayout != null) {
+                    resumePauseHandler.runOnActive(RUN_ON_ACTIVE_CONTACT_SYNC_ENDED, runIfActiveClearCacheAndRefresh);
+                }
+                contactSyncInProgress = false;
+                break;
+            case SYNCING:
+                contactSyncInProgress = true;
+                break;
         }
     }
 
@@ -1328,6 +1300,7 @@ public class ContactsSectionFragment
         @NonNull Set<String> identities,
         @NonNull ContactSyncPolicy syncPolicy
     ) {
+        DHSessionStoreProvider dhSessionStoreProvider = KoinJavaComponent.get(DHSessionStoreProvider.class);
         DeleteContactServices deleteServices = new DeleteContactServices(
             serviceManager.getUserService(),
             contactService,
@@ -1337,7 +1310,7 @@ public class ContactsSectionFragment
             serviceManager.getWallpaperService(),
             serviceManager.getFileService(),
             serviceManager.getExcludedSyncIdentitiesService(),
-            serviceManager.getDhSessionStore(),
+            dhSessionStoreProvider.getDhSessionStore(),
             serviceManager.getNotificationService(),
             KoinJavaComponent.get(ContactModelFactory.class)
         );
@@ -1457,9 +1430,9 @@ public class ContactsSectionFragment
                 ContactModel contactModel = (ContactModel) data;
 
                 contactService.reportSpam(contactModel.getIdentity(),
-                    unused -> {
+                    () -> {
                         if (isAdded()) {
-                            Toast.makeText(getContext(), R.string.spam_successfully_reported, Toast.LENGTH_LONG).show();
+                            showToast(getContext(), R.string.spam_successfully_reported, ToastDuration.LONG);
                         }
 
                         final String spammerIdentity = contactModel.getIdentity();
@@ -1474,9 +1447,9 @@ public class ContactsSectionFragment
                             globalEventBuses.getContacts().emit(ContactEvent.ContactUpdated.javaCreate(spammerIdentity));
                         }
                     },
-                    message -> {
+                    () -> {
                         if (isAdded()) {
-                            Toast.makeText(getContext(), requireContext().getString(R.string.spam_error_reporting, message), Toast.LENGTH_LONG).show();
+                            showToast(getContext(), R.string.spam_error_reporting, ToastDuration.LONG);
                         }
                     }
                 );

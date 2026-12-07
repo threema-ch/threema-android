@@ -2,6 +2,7 @@ package ch.threema.app.contacts
 
 import android.os.Looper
 import ch.threema.app.TestMultiDeviceManager
+import ch.threema.app.TestNonceBytesProvider
 import ch.threema.app.TestNonceStore
 import ch.threema.app.TestTaskManager
 import ch.threema.app.asynctasks.AddContactRestrictionPolicy
@@ -25,9 +26,11 @@ import ch.threema.app.restrictions.AppRestrictions
 import ch.threema.app.utils.executor.BackgroundExecutor
 import ch.threema.base.crypto.NaCl
 import ch.threema.base.crypto.NonceFactory
+import ch.threema.data.ModelCache
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.models.ContactModel
 import ch.threema.data.repositories.ContactModelRepository
-import ch.threema.data.repositories.ModelRepositories
+import ch.threema.data.storage.SqliteDatabaseBackend
 import ch.threema.domain.helpers.TransactionAckTaskCodec
 import ch.threema.domain.models.AcquaintanceLevel
 import ch.threema.domain.models.IdentityState
@@ -40,7 +43,6 @@ import ch.threema.test.TestData.PUBLIC_KEY
 import ch.threema.test.TestDatabaseProvider
 import ch.threema.test.TestIdentityProvider
 import ch.threema.testhelpers.TestDispatcherProvider
-import ch.threema.testhelpers.TestTimeProvider
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -70,17 +72,23 @@ class AddOrUpdateContactBackgroundTaskTest {
     fun before() {
         databaseProvider = TestDatabaseProvider()
         val identityProviderMock = TestIdentityProvider(Identity(MY_IDENTITY))
-        contactModelRepository = ModelRepositories(
-            databaseProvider = databaseProvider,
+        contactModelRepository = ContactModelRepository(
+            cache = ModelCache().contacts,
+            databaseBackend = SqliteDatabaseBackend(
+                databaseProvider = databaseProvider,
+                identityProvider = identityProviderMock,
+            ),
             identityProvider = identityProviderMock,
             multiDeviceManager = TestMultiDeviceManager(),
             taskManager = TestTaskManager(TransactionAckTaskCodec()),
-            nonceFactory = NonceFactory(TestNonceStore()),
+            nonceFactory = NonceFactory(
+                nonceStore = TestNonceStore(),
+                nonceBytesProvider = TestNonceBytesProvider,
+            ),
             globalEventBuses = mockk(relaxed = true),
             globalEventFlows = mockk(relaxed = true),
             dispatcherProvider = TestDispatcherProvider(),
-            timeProvider = TestTimeProvider(),
-        ).contacts
+        )
     }
 
     @Test
@@ -443,6 +451,7 @@ class AddOrUpdateContactBackgroundTaskTest {
             contactModelRepository = contactModelRepository,
             addContactRestrictionPolicy = AddContactRestrictionPolicy.CHECK,
             appRestrictions = appRestrictions,
+            reason = ContactCreateReason.USER,
             expectedPublicKey = null,
         ) {
             override fun onBefore() {
@@ -489,6 +498,7 @@ class AddOrUpdateContactBackgroundTaskTest {
                     contactModelRepository = contactModelRepository,
                     addContactRestrictionPolicy = AddContactRestrictionPolicy.CHECK,
                     appRestrictions = appRestrictions,
+                    reason = ContactCreateReason.USER,
                     expectedPublicKey = publicKey,
                 ) {
                     override fun onFinished(result: ContactResult) {

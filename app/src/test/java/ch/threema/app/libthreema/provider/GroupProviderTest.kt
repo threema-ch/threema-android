@@ -2,7 +2,8 @@ package ch.threema.app.libthreema.provider
 
 import ch.threema.app.libthreema.conversion.toLibthreemaGroup
 import ch.threema.app.libthreema.conversion.toLibthreemaGroupIdentity
-import ch.threema.app.libthreema.extensions.persistLibthreemaGroupProfilePicture
+import ch.threema.app.profilepicture.ProfilePicture
+import ch.threema.app.profilepicture.RawProfilePicture
 import ch.threema.app.services.FileService
 import ch.threema.data.datatypes.GroupIdentity
 import ch.threema.data.models.GroupModel
@@ -478,7 +479,7 @@ class GroupProviderTest {
             every { persistNewGroups(any()) } returns newGroupModels
         }
         val fileService = mockk<FileService> {
-            every { writeGroupProfilePicture(any(), any<ByteArray>()) } just runs
+            every { writeGroupProfilePicture(any(), any(), any<ProfilePicture>()) } just runs
             every { removeGroupProfilePicture(any()) } just runs
         }
         val groupProvider = createGroupProvider(
@@ -486,6 +487,7 @@ class GroupProviderTest {
             contactModelRepository = contactModelRepository,
             fileService = fileService,
         )
+        val profilePictureData = byteArrayOf(0, 0, 0, 0)
 
         // act
         groupProvider.addWithProfilePicture(
@@ -538,12 +540,10 @@ class GroupProviderTest {
             fileService.removeGroupProfilePicture(newGroupModels[1])
         }
         verify(exactly = 1) {
-            fileService.persistLibthreemaGroupProfilePicture(
-                groupModel = newGroupModels[2],
-                profilePicture = LibthreemaProfilePicture(
-                    mediaType = LibthreemaProfilePictureMediaType.JPEG,
-                    data = byteArrayOf(0, 0, 0, 0),
-                ),
+            fileService.writeGroupProfilePicture(
+                groupIdentity = newGroupModels[2].groupIdentity,
+                groupDatabaseId = newGroupModels[2].getDatabaseId(),
+                groupProfilePicture = RawProfilePicture.getFromBytes(profilePictureData),
             )
         }
     }
@@ -608,7 +608,9 @@ class GroupProviderTest {
             every { getByGroupIdentity(groupIdentity) } returns groupModel
         }
         val fileService = mockk<FileService> {
-            every { writeGroupProfilePicture(groupModel, profilePictureBytes) } just runs
+            every {
+                writeGroupProfilePicture(groupIdentity, groupModel.getDatabaseId(), RawProfilePicture.getFromBytes(profilePictureBytes))
+            } just runs
         }
         val groupProvider = createGroupProvider(
             groupModelRepository = groupModelRepository,
@@ -623,9 +625,10 @@ class GroupProviderTest {
 
         // assert
         verify(exactly = 1) {
-            fileService.persistLibthreemaGroupProfilePicture(
-                groupModel = groupModel,
-                profilePicture = profilePicture,
+            fileService.writeGroupProfilePicture(
+                groupIdentity = groupModel.groupIdentity,
+                groupDatabaseId = groupModel.getDatabaseId(),
+                groupProfilePicture = RawProfilePicture.getFromBytes(profilePictureBytes),
             )
         }
     }
@@ -654,10 +657,7 @@ class GroupProviderTest {
 
         // assert
         verify(exactly = 1) {
-            fileService.persistLibthreemaGroupProfilePicture(
-                groupModel = groupModel,
-                profilePicture = null,
-            )
+            fileService.removeGroupProfilePicture(groupModel)
         }
     }
 

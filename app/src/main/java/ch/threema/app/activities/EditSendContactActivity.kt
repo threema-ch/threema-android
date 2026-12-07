@@ -45,19 +45,20 @@ private val logger = getThreemaLogger("EditSendContactActivity")
  * This activity lets the user select which properties of contact should be included before sending
  * it in a chat. The name of the contact can be modified.
  */
-class EditSendContactActivity : ThreemaToolbarActivity() {
+class EditSendContactActivity : ThreemaLegacyActivity() {
     init {
         logScreenVisibility(logger)
     }
 
     private val viewModel: EditSendContactViewModel by viewModel()
 
-    private lateinit var toolbar: MaterialToolbar
-    private lateinit var appBarLayout: AppBarLayout
+    private lateinit var contactToolbar: MaterialToolbar
+    private lateinit var contactAppBarLayout: AppBarLayout
     private lateinit var bottomSheet: View
     private lateinit var bottomSheetBehavior: BottomSheetBehavior<View>
 
     override fun handleDeviceInsets() {
+        super.handleDeviceInsets()
         val rootCoordinator: CoordinatorLayout = findViewById(R.id.edit_send_contact_coordinator)
         val toolbar: MaterialToolbar = findViewById(R.id.toolbar_contact)
         val floatingActionButton: FloatingActionButton = findViewById(R.id.send_contact)
@@ -111,10 +112,11 @@ class EditSendContactActivity : ThreemaToolbarActivity() {
         }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        toolbar = findViewById(R.id.toolbar_contact)
-        appBarLayout = findViewById(R.id.appbar_layout_contact)
+    override fun initActivity(savedInstanceState: Bundle?) {
+        setContentView(R.layout.activity_edit_send_contact)
+
+        contactToolbar = findViewById(R.id.toolbar_contact)
+        contactAppBarLayout = findViewById(R.id.appbar_layout_contact)
 
         // Finish activity when chat activity (in "background") is clicked
         ((findViewById<CoordinatorLayout>(R.id.edit_send_contact_coordinator).parent as ViewGroup).parent as ViewGroup).setOnClickListener {
@@ -148,7 +150,7 @@ class EditSendContactActivity : ThreemaToolbarActivity() {
             )
         }
 
-        toolbar.setNavigationOnClickListener {
+        contactToolbar.setNavigationOnClickListener {
             bottomSheetBehavior.state = BottomSheetBehavior.STATE_HALF_EXPANDED
             onBottomSheetCollapse()
         }
@@ -224,34 +226,32 @@ class EditSendContactActivity : ThreemaToolbarActivity() {
         }
     }
 
-    override fun getLayoutResource() = R.layout.activity_edit_send_contact
-
     /**
      * Shows the toolbar and adapts the status bar color.
      */
     private fun onBottomSheetExpand() {
-        appBarLayout.animation?.cancel()
-        appBarLayout.alpha = 0f
-        appBarLayout.visibility = View.VISIBLE
-        appBarLayout.animate().alpha(1f).setDuration(100)
+        contactAppBarLayout.animation?.cancel()
+        contactAppBarLayout.alpha = 0f
+        contactAppBarLayout.visibility = View.VISIBLE
+        contactAppBarLayout.animate().alpha(1f).setDuration(100)
             .setListener(
                 object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
-                        appBarLayout.visibility = View.VISIBLE
+                        contactAppBarLayout.visibility = View.VISIBLE
                     }
                 },
             )
     }
 
     private fun onBottomSheetCollapse() {
-        appBarLayout.animation?.cancel()
-        appBarLayout.alpha = 1f
-        appBarLayout.animate().alpha(0f).setDuration(100)
+        contactAppBarLayout.animation?.cancel()
+        contactAppBarLayout.alpha = 1f
+        contactAppBarLayout.animate().alpha(0f).setDuration(100)
             .setListener(
                 object : AnimatorListenerAdapter() {
                     override fun onAnimationStart(animation: Animator) {}
                     override fun onAnimationEnd(animation: Animator) {
-                        appBarLayout.visibility = View.INVISIBLE
+                        contactAppBarLayout.visibility = View.INVISIBLE
                     }
 
                     override fun onAnimationCancel(animation: Animator) {}

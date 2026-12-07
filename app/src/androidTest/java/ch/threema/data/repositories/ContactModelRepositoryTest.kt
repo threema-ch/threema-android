@@ -1,10 +1,13 @@
 package ch.threema.data.repositories
 
 import ch.threema.app.TestMultiDeviceManager
+import ch.threema.app.TestNonceBytesProvider
 import ch.threema.app.TestNonceStore
 import ch.threema.app.TestTaskManager
 import ch.threema.app.eventbus.GlobalEventBusesImpl
 import ch.threema.base.crypto.NonceFactory
+import ch.threema.data.ModelCache
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.storage.SqliteDatabaseBackend
 import ch.threema.domain.helpers.UnusedTaskCodec
 import ch.threema.domain.models.AcquaintanceLevel
@@ -15,7 +18,6 @@ import ch.threema.test.TestData.createDbContact
 import ch.threema.test.TestDatabaseProvider
 import ch.threema.test.TestIdentityProvider
 import ch.threema.testhelpers.TestDispatcherProvider
-import ch.threema.testhelpers.TestTimeProvider
 import junit.framework.TestCase.assertNotNull
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -35,7 +37,6 @@ class ContactModelRepositoryTest {
     @BeforeTest
     fun beforeTest() {
         val testDispatcherProvider = TestDispatcherProvider()
-        val testTimeProvider = TestTimeProvider()
         val identityProvider = TestIdentityProvider(
             identity = Identities.ME,
         )
@@ -47,19 +48,23 @@ class ContactModelRepositoryTest {
             databaseProvider = databaseProvider,
             identityProvider = identityProvider,
         )
-        contactModelRepository = ModelRepositories(
-            databaseProvider = databaseProvider,
-            identityProvider = identityProvider,
-            multiDeviceManager = TestMultiDeviceManager(
-                isMultiDeviceActive = false,
+        contactModelRepository = ContactModelRepository(
+            cache = ModelCache().contacts,
+            databaseBackend = SqliteDatabaseBackend(
+                databaseProvider = databaseProvider,
+                identityProvider = identityProvider,
             ),
+            identityProvider = identityProvider,
+            multiDeviceManager = TestMultiDeviceManager(),
             taskManager = TestTaskManager(UnusedTaskCodec()),
-            nonceFactory = NonceFactory(TestNonceStore()),
+            nonceFactory = NonceFactory(
+                nonceStore = TestNonceStore(),
+                nonceBytesProvider = TestNonceBytesProvider,
+            ),
             globalEventBuses = globalEventBuses,
             globalEventFlows = globalEventBuses,
             dispatcherProvider = testDispatcherProvider,
-            timeProvider = testTimeProvider,
-        ).contacts
+        )
     }
 
     @Test
@@ -129,6 +134,7 @@ class ContactModelRepositoryTest {
                 publicKey = PublicKeys.OTHER_1,
                 acquaintanceLevel = AcquaintanceLevel.DIRECT,
             ),
+            ContactCreateReason.USER,
         )
         contactModelRepository.persistNewContact(
             createContactModelData(
@@ -136,6 +142,7 @@ class ContactModelRepositoryTest {
                 publicKey = PublicKeys.OTHER_2,
                 acquaintanceLevel = AcquaintanceLevel.DIRECT,
             ),
+            ContactCreateReason.USER,
         )
 
         sqliteDatabaseBackend.createContact(
@@ -177,6 +184,7 @@ class ContactModelRepositoryTest {
                 publicKey = PublicKeys.OTHER_1,
                 acquaintanceLevel = AcquaintanceLevel.DIRECT,
             ),
+            ContactCreateReason.USER,
         )
         contactModelRepository.persistNewContact(
             createContactModelData(
@@ -184,6 +192,7 @@ class ContactModelRepositoryTest {
                 publicKey = PublicKeys.OTHER_2,
                 acquaintanceLevel = AcquaintanceLevel.DIRECT,
             ),
+            ContactCreateReason.USER,
         )
 
         sqliteDatabaseBackend.createContact(
@@ -222,6 +231,7 @@ class ContactModelRepositoryTest {
                 publicKey = PublicKeys.OTHER_1,
                 acquaintanceLevel = AcquaintanceLevel.DIRECT,
             ),
+            ContactCreateReason.USER,
         )
         contactModelRepository.persistNewContact(
             createContactModelData(
@@ -229,6 +239,7 @@ class ContactModelRepositoryTest {
                 publicKey = PublicKeys.OTHER_2,
                 acquaintanceLevel = AcquaintanceLevel.GROUP_OR_DELETED,
             ),
+            ContactCreateReason.USER,
         )
         contactModelRepository.persistNewContact(
             createContactModelData(
@@ -236,6 +247,7 @@ class ContactModelRepositoryTest {
                 publicKey = PublicKeys.OTHER_3,
                 acquaintanceLevel = AcquaintanceLevel.GROUP_OR_DELETED,
             ),
+            ContactCreateReason.USER,
         )
 
         // act
@@ -262,6 +274,7 @@ class ContactModelRepositoryTest {
                 publicKey = PublicKeys.OTHER_1,
                 acquaintanceLevel = AcquaintanceLevel.DIRECT,
             ),
+            ContactCreateReason.USER,
         )
         sqliteDatabaseBackend.createContact(
             createDbContact(
@@ -304,6 +317,7 @@ class ContactModelRepositoryTest {
                 publicKey = PublicKeys.OTHER_1,
                 acquaintanceLevel = AcquaintanceLevel.DIRECT,
             ),
+            ContactCreateReason.USER,
         )
         contactModelRepository.persistNewContact(
             createContactModelData(
@@ -311,6 +325,7 @@ class ContactModelRepositoryTest {
                 publicKey = PublicKeys.OTHER_2,
                 acquaintanceLevel = AcquaintanceLevel.DIRECT,
             ),
+            ContactCreateReason.USER,
         )
         contactModelRepository.persistNewContact(
             createContactModelData(
@@ -318,6 +333,7 @@ class ContactModelRepositoryTest {
                 publicKey = PublicKeys.OTHER_3,
                 acquaintanceLevel = AcquaintanceLevel.DIRECT,
             ),
+            ContactCreateReason.USER,
         )
 
         // act
@@ -388,6 +404,7 @@ class ContactModelRepositoryTest {
                 publicKey = PublicKeys.OTHER_1,
                 acquaintanceLevel = AcquaintanceLevel.DIRECT,
             ),
+            ContactCreateReason.USER,
         )
         sqliteDatabaseBackend.createContact(
             createDbContact(

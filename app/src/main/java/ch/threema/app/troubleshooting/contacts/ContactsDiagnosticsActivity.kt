@@ -28,7 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import ch.threema.android.buildActivityIntent
-import ch.threema.app.activities.ThreemaAppCompatActivity
+import ch.threema.app.activities.ThreemaActivity
 import ch.threema.app.compose.common.appbars.AppBar
 import ch.threema.app.compose.common.appbars.NavigationIcon
 import ch.threema.app.compose.common.buttons.primary.ButtonPrimary
@@ -40,10 +40,13 @@ import ch.threema.app.compose.theme.dimens.GridUnit
 import ch.threema.app.framework.WithViewState
 import org.koin.androidx.compose.koinViewModel
 
-class ContactsDiagnosticsActivity : ThreemaAppCompatActivity() {
+class ContactsDiagnosticsActivity : ThreemaActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
 
         setContent {
             val viewModel = koinViewModel<ContactsDiagnosticsViewModel>()
@@ -175,7 +178,7 @@ private fun ContactsDiagnosticsScreenContent(
                     }
                 }
             }
-            if (!state.contactsWithProblems.isEmpty()) {
+            if (state.contactsWithProblems.isNotEmpty()) {
                 Row(
                     modifier = Modifier.padding(GridUnit.x2),
                 ) {

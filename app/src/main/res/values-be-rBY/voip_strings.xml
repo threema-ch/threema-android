@@ -103,9 +103,9 @@
         <item quantity="other">%d удзельнікаў</item>
     </plurals>
     <plurals name="n_members_dont_support_group_calls">
-        <item quantity="one">Увага: Адзін удзельнік не можа ўдзельнічаць у групавых выкліках.</item>
-        <item quantity="few">Увага: %d удзельнікі не могуць удзельнічаць у групавых выкліках.</item>
-        <item quantity="many">Увага: %d удзельнікаў не могуць удзельнічаць у групавых выкліках.</item>
-        <item quantity="other">Увага: %d удзельнікаў не могуць удзельнічаць у групавых выкліках.</item>
+        <item quantity="one">Увага: Адзін удзельнік не можа ўдзельнічаць у супольных выкліках.</item>
+        <item quantity="few">Увага: %d удзельнікі не могуць удзельнічаць у супольных выкліках.</item>
+        <item quantity="many">Увага: %d удзельнікаў не могуць удзельнічаць у супольных выкліках.</item>
+        <item quantity="other">Увага: %d удзельнікаў не могуць удзельнічаць у супольных выкліках.</item>
     </plurals>
 </resources>

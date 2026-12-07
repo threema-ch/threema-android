@@ -1,12 +1,14 @@
 package ch.threema.app.processors.incomingcspmessage.conversation
 
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.managers.ServiceManager
 import ch.threema.app.messagereceiver.ContactMessageReceiver
 import ch.threema.app.notifications.ConversationNotificationConverter
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.processors.incomingcspmessage.IncomingCspMessageSubTask
 import ch.threema.app.processors.incomingcspmessage.ReceiveStepsResult
+import ch.threema.app.services.ContactService
+import ch.threema.app.services.MessageService
+import ch.threema.app.services.notification.NotificationService
 import ch.threema.app.tasks.runCommonReactionMessageReceiveEmojiSequenceConversion
 import ch.threema.app.tasks.runCommonReactionMessageReceiveSteps
 import ch.threema.base.utils.getThreemaLogger
@@ -24,10 +26,10 @@ class IncomingContactReactionMessageTask(
     triggerSource: TriggerSource,
     serviceManager: ServiceManager,
 ) : IncomingCspMessageSubTask<ReactionMessage>(message, triggerSource, serviceManager), KoinComponent {
-    private val messageService by lazy { serviceManager.messageService }
-    private val contactService by lazy { serviceManager.contactService }
-    private val notificationService by lazy { serviceManager.notificationService }
-    private val conversationNotificationConverter: ConversationNotificationConverter? by injectNullableNonBinding()
+    private val messageService: MessageService by inject()
+    private val contactService: ContactService by inject()
+    private val notificationService: NotificationService by inject()
+    private val conversationNotificationConverter: ConversationNotificationConverter by inject()
     private val preferenceService: PreferenceService by inject()
 
     override suspend fun executeMessageStepsFromRemote(handle: ActiveTaskCodec) =
@@ -84,7 +86,7 @@ class IncomingContactReactionMessageTask(
         if (!shouldShowEmojiReactionNotificationsInContactConversations) {
             return
         }
-        val conversationReactionNotification = conversationNotificationConverter?.convertReactionNotification(targetMessage)
+        val conversationReactionNotification = conversationNotificationConverter.convertReactionNotification(targetMessage)
         if (conversationReactionNotification == null) {
             logger.error("Failed to create emoji reaction notification for message {}", targetMessage.messageId)
             return

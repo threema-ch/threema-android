@@ -26,7 +26,7 @@ class OutgoingPollVoteGroupMessageTask(
     private val pollType: PollModel.Type,
     private val apiGroupId: GroupId,
     private val groupCreator: String,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     override val type: String = "OutgoingPollVoteGroupMessageTask"
 
     override suspend fun runSendingSteps(handle: ActiveTaskCodec) {

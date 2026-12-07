@@ -84,6 +84,9 @@ import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 
 public class MapActivity extends ThreemaActivity implements GenericAlertDialog.DialogClickListener {
     private static final Logger logger = getThreemaLogger("MapActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String DIALOG_TAG_ENABLE_LOCATION_SERVICES = "lss";
 
@@ -123,7 +126,9 @@ public class MapActivity extends ThreemaActivity implements GenericAlertDialog.D
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
+        if (isFinishing()) {
+            return;
+        }
         if (finishAndRestartLaterIfNotReady(this)) {
             return;
         }
@@ -150,7 +155,7 @@ public class MapActivity extends ThreemaActivity implements GenericAlertDialog.D
             return;
         }
         var serviceManager = ServiceManager.require();
-        serverAddressProvider = serviceManager.getServerAddressProviderService().getServerAddressProvider();
+        serverAddressProvider = serviceManager.getServerAddressProvider();
 
         mapView.onCreate(savedInstanceState);
 

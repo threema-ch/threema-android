@@ -2,14 +2,13 @@ package ch.threema.app.webclient.services.instance.message.updater
 
 import androidx.annotation.AnyThread
 import androidx.annotation.StringDef
-import androidx.annotation.WorkerThread
+import ch.threema.app.androidcontactsync.ContactSyncService
 import ch.threema.app.eventbus.GlobalEventFlows
 import ch.threema.app.eventbus.events.ContactEvent
 import ch.threema.app.eventbus.events.DistributionListEvent
 import ch.threema.app.eventbus.events.GroupEvent
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.GroupService
-import ch.threema.app.services.SynchronizeContactsService
 import ch.threema.app.utils.executor.HandlerExecutor
 import ch.threema.app.webclient.Protocol
 import ch.threema.app.webclient.converter.Contact
@@ -42,12 +41,11 @@ private val logger = getThreemaLogger("ReceiverUpdateHandler")
 /**
  * Notify Threema Web about changes to receivers (contacts, groups, distribution lists).
  */
-@WorkerThread
-class ReceiverUpdateHandler @AnyThread constructor(
+class ReceiverUpdateHandler(
     private val handler: HandlerExecutor,
     private val dispatcher: MessageDispatcher,
     private val contactModelFactory: ContactModelFactory,
-    private val synchronizeContactsService: SynchronizeContactsService,
+    private val contactSyncService: ContactSyncService,
     private val groupService: GroupService,
     private val preferenceService: PreferenceService,
 ) : MessageUpdater(Protocol.SUB_TYPE_RECEIVER), KoinComponent {
@@ -216,7 +214,7 @@ class ReceiverUpdateHandler @AnyThread constructor(
     }
 
     private fun onContactModified(identity: Identity) {
-        if (synchronizeContactsService.isSynchronizationInProgress()) {
+        if (contactSyncService.isSyncInProgress()) {
             // A sync is currently in progress. This causes a *lot* of onModified
             // listeners to be called.
             // To avoid flooding the webclient with updates, we simply ignore the

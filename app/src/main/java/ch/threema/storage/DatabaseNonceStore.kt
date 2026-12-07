@@ -2,6 +2,7 @@ package ch.threema.storage
 
 import android.content.Context
 import android.database.SQLException
+import ch.threema.android.runTransaction
 import ch.threema.base.crypto.HashedNonce
 import ch.threema.base.crypto.NaCl
 import ch.threema.base.crypto.Nonce
@@ -19,12 +20,12 @@ import net.zetetic.database.sqlcipher.SQLiteOpenHelper
 private val logger = getThreemaLogger("DatabaseNonceStore")
 
 class DatabaseNonceStore(
-    context: Context,
+    appContext: Context,
     private val identityStore: IdentityStore,
     databaseName: String = DATABASE_NAME_V4,
 ) : NonceStore, SQLiteOpenHelper(
     /* context = */
-    context,
+    appContext,
     /* name = */
     databaseName,
     /* password = */
@@ -68,14 +69,6 @@ class DatabaseNonceStore(
         db.execSQL("ALTER TABLE `threema_nonce` RENAME TO `nonce_csp`;")
         db.execSQL("CREATE TABLE `nonce_d2d` (`nonce` BLOB NOT NULL PRIMARY KEY);")
         logger.info("- Nonce scope added and data migrated")
-    }
-
-    fun migrateIfNeeded() {
-        try {
-            readableDatabase.rawQuery("SELECT NULL").close()
-        } catch (e: SQLException) {
-            logger.error("Unable to execute initial query", e)
-        }
     }
 
     override fun exists(scope: NonceScope, nonce: Nonce) = exists(

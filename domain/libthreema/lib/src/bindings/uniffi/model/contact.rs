@@ -1,7 +1,7 @@
 //! Binding version of [`contact`].
 use std::{collections::HashSet, sync::Arc};
 
-use libthreema_macros::uniffi_define_delta;
+use libthreema_macros::{uniffi_define_delta, uniffi_define_iterator};
 
 use crate::{
     bindings::uniffi::{
@@ -11,7 +11,7 @@ use crate::{
     common::{self, FeatureMask},
     model::{contact, profile::ProfilePicture},
     protobuf::{self, d2d_sync::contact as protobuf_contact},
-    provider::ProviderError,
+    provider::{self, ProviderError},
     work::properties::WorkAvailabilityStatus,
 };
 
@@ -181,6 +181,12 @@ impl TryFrom<ContactWithProfilePictures> for contact::ContactWithProfilePictures
     }
 }
 
+uniffi_define_iterator!(
+    contact::ContactWithProfilePictures,
+    ContactWithProfilePictures,
+    ContactIterator
+);
+
 /// Binding version of [`contact::ContactProvider`].
 #[expect(missing_docs, clippy::missing_errors_doc, reason = "Binding version")]
 #[uniffi::export(with_foreign)]
@@ -211,6 +217,8 @@ pub trait ContactProvider: Send + Sync {
     fn get(&self, identity: ThreemaId) -> Result<Option<Contact>, ProviderError>;
 
     fn get_identities(&self) -> Result<HashSet<ThreemaId>, ProviderError>;
+
+    fn get_iterator(&self) -> Result<Arc<dyn ContactIterator>, ProviderError>;
 
     fn get_with_profile_pictures(
         &self,
@@ -281,6 +289,15 @@ impl<T: ContactProvider + ?Sized> contact::ContactProvider for Arc<T> {
             .into_iter()
             .map(common::ThreemaId::try_from)
             .collect::<Result<_, _>>()?)
+    }
+
+    fn get_iterator(
+        &self,
+    ) -> Result<
+        Box<dyn provider::BatchIterator<contact::ContactWithProfilePictures> + Send + Sync>,
+        ProviderError,
+    > {
+        Ok(Box::new(ContactProvider::get_iterator(self.as_ref())?))
     }
 
     fn get_with_profile_pictures(

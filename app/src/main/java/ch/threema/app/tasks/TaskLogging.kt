@@ -18,7 +18,7 @@ val getDebugString: Task<*, *>.() -> String = {
     val taskInstanceHashCode = hashCode()
     buildString {
         append(type)
-        if (shortLogInfo != null) {
+        shortLogInfo?.let { shortLogInfo ->
             append("[")
             append(shortLogInfo)
             append("]")

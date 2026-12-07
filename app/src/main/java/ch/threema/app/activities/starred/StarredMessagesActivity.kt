@@ -54,7 +54,7 @@ import androidx.core.view.WindowInsetsCompat
 import ch.threema.android.buildActivityIntent
 import ch.threema.app.R
 import ch.threema.app.activities.ComposeMessageActivity
-import ch.threema.app.activities.ThreemaToolbarActivity
+import ch.threema.app.activities.ThreemaLegacyActivity
 import ch.threema.app.activities.starred.models.StarredMessageListItemUiModel
 import ch.threema.app.activities.starred.models.StarredMessagesViewState
 import ch.threema.app.compose.common.immutables.ImmutableBitmap
@@ -91,7 +91,7 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
 private val logger = getThreemaLogger("StarredMessagesActivity")
 
 class StarredMessagesActivity :
-    ThreemaToolbarActivity(),
+    ThreemaLegacyActivity(),
     SearchView.OnQueryTextListener,
     SelectorDialog.SelectorDialogClickListener,
     GenericAlertDialog.DialogClickListener {
@@ -122,18 +122,14 @@ class StarredMessagesActivity :
         viewModel.onQueryChanged(newText)
     }
 
-    override fun getLayoutResource() = R.layout.activity_starred_messages
-
-    override fun initActivity(savedInstanceState: Bundle?): Boolean {
-        if (!super.initActivity(savedInstanceState)) {
-            return false
-        }
+    override fun initActivity(savedInstanceState: Bundle?) {
+        setContentView(R.layout.activity_starred_messages)
 
         if (supportActionBar != null) {
             initSearchBar()
         }
 
-        val ownIdentity = identityProvider.getIdentity() ?: return false
+        val ownIdentity = identityProvider.requireIdentity()
 
         findViewById<ComposeView>(R.id.starred_messages_content).setContent {
             EventHandler(viewModel, ::handleScreenEvent)
@@ -156,8 +152,6 @@ class StarredMessagesActivity :
         if (viewModel.selectedMessageItemsCount > 0) {
             actionMode = startSupportActionMode(actionModeCallback)
         }
-
-        return true
     }
 
     private fun initSearchBar() {
@@ -394,10 +388,7 @@ class StarredMessagesActivity :
         val searchMenuItem = menu.findItem(R.id.menu_action_search)
         searchView = searchMenuItem.actionView as ThreemaSearchView?
         searchView?.let { searchView ->
-            if (ConfigUtils.isLandscape(this)) {
-                searchView.maxWidth = Int.MAX_VALUE
-            }
-
+            searchView.maxWidth = Int.MAX_VALUE
             ConfigUtils.adjustSearchViewPadding(searchView)
             searchView.queryHint = getString(R.string.hint_filter_list)
             searchView.setOnQueryTextListener(this)

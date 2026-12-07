@@ -1578,7 +1578,7 @@ public class ForwardSecurityMessageProcessorTest {
 
         context.fsmp = new ForwardSecurityMessageProcessorWrapper(
             new ForwardSecurityMessageProcessor(
-                context.dhSessionStore,
+                () -> context.dhSessionStore,
                 context.contactStore,
                 context.identityStore,
                 nonceFactory,

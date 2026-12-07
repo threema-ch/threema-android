@@ -10,6 +10,8 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.recyclerview.widget.RecyclerView
 import ch.threema.app.R
 import ch.threema.app.emojis.EmojiListAdapter.EmojiItemViewHolder
+import ch.threema.feature.emoji.EmojiInfo
+import ch.threema.feature.emoji.EmojiSpritemap
 
 class EmojiListAdapter(
     context: Context,

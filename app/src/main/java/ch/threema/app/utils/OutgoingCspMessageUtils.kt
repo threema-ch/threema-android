@@ -14,7 +14,6 @@ import ch.threema.base.crypto.NonceFactory
 import ch.threema.base.crypto.NonceScope
 import ch.threema.base.isInDeviceTest
 import ch.threema.base.utils.getThreemaLogger
-import ch.threema.common.lazy
 import ch.threema.data.datatypes.GroupIdentity
 import ch.threema.data.models.GroupModel
 import ch.threema.data.repositories.ContactModelRepository
@@ -45,6 +44,7 @@ import ch.threema.domain.taskmanager.getEncryptedOutgoingMessageEnvelope
 import ch.threema.domain.taskmanager.getEncryptedOutgoingMessageUpdateSentEnvelope
 import ch.threema.domain.taskmanager.toCspMessage
 import ch.threema.domain.types.IdentityString
+import ch.threema.domain.types.toIdentityOrNull
 import ch.threema.storage.models.ContactModel.NO_PROFILE_PICTURE_BLOB_ID
 import ch.threema.storage.models.group.GroupModelOld
 import java.io.IOException
@@ -89,6 +89,10 @@ fun String.toBasicContact(
 fun String.fetchContactModel(apiConnector: APIConnector): BasicContact =
     apiConnector.fetchIdentity(this)
         .let {
+            if (it.identity?.toIdentityOrNull()?.isGatewayIdentity() == false && it.featureMask == 0L) {
+                logger.warn("Fetched feature mask of {} is 0", it.identity)
+            }
+
             BasicContact(
                 it.identity,
                 it.publicKey,
@@ -576,7 +580,7 @@ private class OutgoingCspMessageSender(
     }
 }
 
-data class OutgoingCspMessageServices(
+class OutgoingCspMessageServices(
     val forwardSecurityMessageProcessor: ForwardSecurityMessageProcessor,
     val identityStore: IdentityStore,
     val userService: UserService,

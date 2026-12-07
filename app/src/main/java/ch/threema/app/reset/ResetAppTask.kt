@@ -21,7 +21,7 @@ import ch.threema.base.crypto.NonceStore
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
 import ch.threema.common.clearDirectoryRecursively
-import ch.threema.domain.stores.DHSessionStore
+import ch.threema.domain.stores.DHSessionStoreProvider
 import ch.threema.localcrypto.MasterKeyManagerImpl
 import ch.threema.storage.DatabaseNonceStore
 import ch.threema.storage.DatabaseOpenHelper
@@ -38,7 +38,7 @@ class ResetAppTask(
     private val appContext: Context,
     private val masterKeyManager: MasterKeyManagerImpl,
     private val userService: UserService,
-    private val dhSessionStore: DHSessionStore,
+    private val dhSessionStoreProvider: DHSessionStoreProvider,
     private val nonceStore: NonceStore,
     private val preferenceService: PreferenceService,
     private val preferenceStore: PreferenceStore,
@@ -99,7 +99,7 @@ class ResetAppTask(
     }
 
     private suspend fun stopServicesAndWorkers() {
-        webClientServiceManager.sessionService.stopAll(
+        webClientServiceManager.webClientSessionService.stopAll(
             DisconnectContext.byUs(DisconnectContext.REASON_SESSION_DELETED),
         )
         passphraseServiceStarter.stop()
@@ -136,8 +136,10 @@ class ResetAppTask(
                 DatabaseOpenHelper.getDatabaseFile(appContext).deleteSecurely(appContext)
                 DatabaseOpenHelper.getDatabaseBackupFile(appContext).deleteSecurely(appContext)
 
-                dhSessionStore.deleteAll()
-                dhSessionStore.close()
+                dhSessionStoreProvider.dhSessionStore.apply {
+                    deleteAll()
+                    close()
+                }
                 appContext.getDatabasePath(SQLDHSessionStore.DATABASE_NAME).deleteSecurely(appContext)
 
                 nonceStore.deleteAll()
@@ -155,7 +157,7 @@ class ResetAppTask(
                     databaseProvider.open(masterKey)
                 }
 
-                dhSessionStore.deleteAll()
+                dhSessionStoreProvider.dhSessionStore.deleteAll()
                 nonceStore.deleteAll()
             }
         }

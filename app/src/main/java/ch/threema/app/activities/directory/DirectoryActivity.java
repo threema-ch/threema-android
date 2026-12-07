@@ -43,12 +43,13 @@ import androidx.paging.PagedList;
 import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import ch.threema.android.FlowJavaCompat;
+import ch.threema.android.ToastDuration;
 import ch.threema.app.R;
 import ch.threema.app.activities.BackPressHandler;
 import ch.threema.app.activities.ComposeMessageActivity;
-import ch.threema.app.activities.ThreemaToolbarActivity;
+import ch.threema.app.activities.ThreemaLegacyActivity;
 import ch.threema.app.adapters.DirectoryAdapter;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.MultiChoiceSelectorDialog;
 import ch.threema.app.preference.service.PreferenceService;
 import ch.threema.app.ui.DirectoryDataSource;
@@ -59,27 +60,27 @@ import ch.threema.app.ui.InsetSides;
 import ch.threema.app.ui.ThreemaSearchView;
 import ch.threema.app.ui.ViewExtensionsKt;
 import ch.threema.app.utils.ConfigUtils;
-import ch.threema.app.utils.executor.BackgroundExecutor;
 
 import static ch.threema.android.StyleAttributeExtensionsKt.getColorFromAttribute;
+import static ch.threema.android.ToastKt.showToast;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
 import ch.threema.data.datatypes.ContactConversationId;
 import ch.threema.domain.protocol.api.work.WorkDirectoryCategory;
 import ch.threema.domain.protocol.api.work.WorkDirectoryContact;
 import ch.threema.domain.protocol.api.work.WorkOrganization;
-import kotlin.Lazy;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
 import static ch.threema.app.ui.DirectoryDataSource.MIN_SEARCH_STRING_LENGTH;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
-import static ch.threema.common.LazyKt.lazy;
 
-public class DirectoryActivity extends ThreemaToolbarActivity implements ThreemaSearchView.OnQueryTextListener,
+public class DirectoryActivity extends ThreemaLegacyActivity implements ThreemaSearchView.OnQueryTextListener,
     MultiChoiceSelectorDialog.SelectorDialogClickListener,
     BackPressHandler
 {
     private static final Logger logger = getThreemaLogger("DirectoryActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String EXTRA_QUERY_TEXT = "queryText";
     private static final String EXTRA_CHECKED_CATEGORIES = "checkedCategories";
@@ -102,10 +103,7 @@ public class DirectoryActivity extends ThreemaToolbarActivity implements Threema
     DirectoryViewModel viewModel;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
-
-    @NonNull
-    private final Lazy<BackgroundExecutor> backgroundExecutor = lazy(BackgroundExecutor::new);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private boolean sortByFirstName;
 
@@ -140,18 +138,6 @@ public class DirectoryActivity extends ThreemaToolbarActivity implements Threema
         }
     };
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-        if (!isSessionScopeReady()) {
-            finish();
-            return;
-        }
-        viewModel = ViewModelCompat.getViewModel(this, DirectoryViewModel.class);
-        FlowJavaCompat.collect(this, Lifecycle.State.STARTED, viewModel.events, this::onViewModelEvent);
-    }
-
     private void onViewModelEvent(@NonNull DirectoryScreenEvent directoryScreenEvent) {
         if (directoryScreenEvent instanceof DirectoryScreenEvent.WorkContactAdded) {
             final @NonNull DirectoryScreenEvent.WorkContactAdded workContactAddedEvent = (DirectoryScreenEvent.WorkContactAdded) directoryScreenEvent;
@@ -180,11 +166,6 @@ public class DirectoryActivity extends ThreemaToolbarActivity implements Threema
     }
 
     @Override
-    public int getLayoutResource() {
-        return R.layout.activity_directory;
-    }
-
-    @Override
     protected void handleDeviceInsets() {
         super.handleDeviceInsets();
         ViewExtensionsKt.applyDeviceInsetsAsPadding(
@@ -203,10 +184,10 @@ public class DirectoryActivity extends ThreemaToolbarActivity implements Threema
 
     @SuppressLint("ClickableViewAccessibility")
     @Override
-    protected boolean initActivity(Bundle savedInstanceState) {
-        if (!super.initActivity(savedInstanceState)) {
-            return false;
-        }
+    protected void initActivity(Bundle savedInstanceState) {
+        setContentView(R.layout.activity_directory);
+        viewModel = ViewModelCompat.getViewModel(this, DirectoryViewModel.class);
+        FlowJavaCompat.collect(this, Lifecycle.State.STARTED, viewModel.events, this::onViewModelEvent);
 
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
@@ -231,8 +212,9 @@ public class DirectoryActivity extends ThreemaToolbarActivity implements Threema
         }
 
         if (!ConfigUtils.isWorkDirectoryEnabled()) {
-            Toast.makeText(this, getString(R.string.disabled_by_policy_short), Toast.LENGTH_LONG).show();
-            return false;
+            showToast(this, getString(R.string.disabled_by_policy_short), ToastDuration.LONG);
+            finish();
+            return;
         }
 
         WorkOrganization workOrganization = dependencies.getPreferenceService().getWorkOrganization();
@@ -316,8 +298,6 @@ public class DirectoryActivity extends ThreemaToolbarActivity implements Threema
                 updateSelectedCategories();
             }
         }
-
-        return true;
     }
 
     private void showResultsLayout() {

@@ -10,10 +10,10 @@ import ch.threema.android.acquire
 import ch.threema.android.buildBroadcastReceiverIntent
 import ch.threema.android.releaseIfHeld
 import ch.threema.app.BuildConfig
-import ch.threema.app.di.awaitAppFullyReadyWithTimeout
 import ch.threema.app.di.injectNonBinding
 import ch.threema.app.services.LifetimeService
 import ch.threema.app.services.PollingHelper
+import ch.threema.app.startup.awaitAppReadyWithTimeout
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
 import kotlin.time.Duration
@@ -39,7 +39,7 @@ class LifetimeServiceBroadcastReceiver : BroadcastReceiver(), KoinComponent {
     override fun onReceive(context: Context, intent: Intent) {
         val appContext = context.applicationContext
         coroutineScope.launch {
-            awaitAppFullyReadyWithTimeout(timeout = 20.seconds)
+            awaitAppReadyWithTimeout(timeout = 20.seconds)
                 ?: return@launch
             handleIntent(appContext, intent)
         }

@@ -71,7 +71,7 @@ public class PushUtil {
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build();
 
-        // worker differs between hms and regular builds, see fcm and hms directory for for overwriting push worker versions
+        // worker differs between hms and regular builds, see fcm and hms directory for overwriting push worker versions
         WorkRequest pushTokenRegistrationRequest = new OneTimeWorkRequest.Builder(PushRegistrationWorker.class)
             .setInputData(workerFlags)
             .setConstraints(workerConstraints)
@@ -167,7 +167,7 @@ public class PushUtil {
                 displayNewMessagesPassphraseNotification();
             }
         } else {
-            PushUtilHelper.awaitSessionScope();
+            PushUtilHelper.blockingAwaitAppReady();
         }
         if (!pollingHelper.poll(true)) {
             logger.warn("Unable to establish connection");

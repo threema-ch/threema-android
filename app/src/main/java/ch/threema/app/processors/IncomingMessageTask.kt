@@ -22,6 +22,7 @@ import ch.threema.base.crypto.Nonce
 import ch.threema.base.crypto.NonceFactory
 import ch.threema.base.crypto.NonceScope
 import ch.threema.base.utils.getThreemaLogger
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.datatypes.PredefinedContact.Companion.SPECIAL_CONTACT_3MAPUSH_IDENTITY
 import ch.threema.data.datatypes.PredefinedContact.Companion.SPECIAL_CONTACT_3MAW0RK_IDENTITY
 import ch.threema.data.models.ContactModelData
@@ -456,6 +457,7 @@ class IncomingMessageTask(
             contactModelData = contactModelData.copy(
                 nickname = nickname,
             ),
+            reason = ContactCreateReason.INCOMING_MESSAGE,
             handle = handle,
         )
     }

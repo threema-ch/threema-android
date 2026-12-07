@@ -4,7 +4,7 @@ import static android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_M
 import static ch.threema.android.AudioManagerExtensionsKt.isConnectedToHeadsetOrSpeaker;
 import static ch.threema.android.PermissionExtensionsKt.checkGrantedPermission;
 import static ch.threema.android.StyleAttributeExtensionsKt.getColorFromAttribute;
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
+import static ch.threema.app.startup.AppStartupUtilKt.isAppReady;
 import static ch.threema.app.startup.AppStartupUtilKt.finishAndRestartLaterIfNotReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.app.utils.ShortcutUtil.EXTRA_CALLED_FROM_SHORTCUT;
@@ -96,7 +96,7 @@ import ch.threema.app.BuildConfig;
 import ch.threema.app.R;
 import ch.threema.app.activities.AppLockExempt;
 import ch.threema.app.activities.PermissionRequestActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.BottomSheetDialog;
 import ch.threema.app.dialogs.BottomSheetListDialog;
 import ch.threema.app.dialogs.GenericAlertDialog;
@@ -123,7 +123,7 @@ import ch.threema.app.voip.AudioSelectorButton;
 import ch.threema.app.voip.CallStateSnapshot;
 import ch.threema.app.voip.listeners.VoipAudioManagerListener;
 import ch.threema.app.voip.managers.VoipListenerManager;
-import ch.threema.app.voip.services.CallRejectService;
+import ch.threema.app.voip.receivers.CallRejectReceiver;
 import ch.threema.app.voip.services.VideoContext;
 import ch.threema.app.voip.services.VoipCallService;
 import ch.threema.app.voip.util.VoipUtil;
@@ -149,6 +149,10 @@ public class CallActivity extends CallActivityKotlin implements
     LifecycleOwner,
     AppLockExempt {
     private static final Logger logger = getThreemaLogger("CallActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
+
     private static final String LIFETIME_SERVICE_TAG = "CallActivity";
     private static final String SENSOR_TAG_CALL = "voipcall";
     public static final String EXTRA_ACCEPT_INCOMING_CALL = "ACCEPT_INCOMING_CALL";
@@ -261,7 +265,7 @@ public class CallActivity extends CallActivityKotlin implements
     private AudioManager audioManager;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
     @NonNull
     private final GlobalEventBuses globalEventBuses = KoinJavaComponent.get(GlobalEventBuses.class);
 
@@ -697,9 +701,11 @@ public class CallActivity extends CallActivityKotlin implements
     @UiThread
     public void onCreate(Bundle savedInstanceState) {
         logger.info("onCreate");
-        logScreenVisibility(this, logger);
 
         super.onCreate(savedInstanceState);
+        if (isFinishing()) {
+            return;
+        }
         if (finishAndRestartLaterIfNotReady(this)) {
             return;
         }
@@ -724,11 +730,6 @@ public class CallActivity extends CallActivityKotlin implements
             | LayoutParams.FLAG_SHOW_WHEN_LOCKED
             | LayoutParams.FLAG_TURN_SCREEN_ON
             | LayoutParams.FLAG_IGNORE_CHEEK_PRESSES);
-
-        ConfigUtils.applyScreenshotPolicy(this,
-            dependencies.getSynchronizedSettingsService(),
-            dependencies.getLockAppService()
-        );
 
         getWindow().getDecorView().setSystemUiVisibility(getSystemUiVisibility(getWindow()));
 
@@ -912,9 +913,9 @@ public class CallActivity extends CallActivityKotlin implements
             }
         }
 
-        var isSessionScopeReady = isSessionScopeReady();
+        var isAppReady = isAppReady();
 
-        if (isSessionScopeReady) {
+        if (isAppReady) {
             var voipStateService = dependencies.getVoipStateService();
             // stop capturing
             if ((voipStateService.getVideoRenderMode() & VIDEO_RENDER_FLAG_OUTGOING) == VIDEO_RENDER_FLAG_OUTGOING) {
@@ -933,7 +934,7 @@ public class CallActivity extends CallActivityKotlin implements
         }
 
         // Release connection
-        if (isSessionScopeReady) {
+        if (isAppReady) {
             dependencies.getLifetimeService().releaseConnection(LIFETIME_SERVICE_TAG);
         }
 
@@ -941,7 +942,7 @@ public class CallActivity extends CallActivityKotlin implements
         LocalBroadcastManager.getInstance(this).unregisterReceiver(this.localBroadcastReceiver);
 
         // Unregister sensor listeners
-        if (isSessionScopeReady) {
+        if (isAppReady) {
             dependencies.getSensorService().unregisterSensors(SENSOR_TAG_CALL);
             sensorEnabled = false;
         }
@@ -956,7 +957,7 @@ public class CallActivity extends CallActivityKotlin implements
             this.videoViews = null;
         }
 
-        if (isSessionScopeReady) {
+        if (isAppReady) {
             dependencies.getPreferenceService().setPipPosition(pipPosition);
         }
 
@@ -1750,11 +1751,9 @@ public class CallActivity extends CallActivityKotlin implements
     }
 
     private void rejectCall(long callId, byte reason) {
-        final Intent rejectIntent = new Intent(this, CallRejectService.class);
-        rejectIntent.putExtra(VoipCallService.EXTRA_CONTACT_IDENTITY, contact.getIdentity());
-        rejectIntent.putExtra(VoipCallService.EXTRA_CALL_ID, callId);
-        rejectIntent.putExtra(CallRejectService.EXTRA_REJECT_REASON, reason);
-        startService(rejectIntent);
+        sendBroadcast(
+            CallRejectReceiver.buildIntent(this, contact.getIdentity(), callId, reason)
+        );
     }
 
     //endregion
@@ -1937,7 +1936,7 @@ public class CallActivity extends CallActivityKotlin implements
         logger.trace("onUserLeaveHint");
 
         super.onUserLeaveHint();
-        if (!isSessionScopeReady()) {
+        if (!isAppReady()) {
             return;
         }
         enterPictureInPictureMode(false);

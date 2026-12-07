@@ -5,20 +5,27 @@ import ch.threema.app.GlobalAppState
 import ch.threema.app.GlobalListeners
 import ch.threema.app.activities.CloseAppActivity
 import ch.threema.app.androidcontactsync.AndroidContactChangeMonitor
+import ch.threema.app.multidevice.MultiDeviceManagerImpl
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.push.PushService
-import ch.threema.app.services.avatarcache.AvatarCacheService
-import ch.threema.app.services.notification.PassphraseNotificationService
+import ch.threema.app.services.UserService
 import ch.threema.app.startup.AppStartupMonitorImpl
 import ch.threema.app.systemupdates.SystemUpdateState
 import ch.threema.app.utils.PushUtil
 import ch.threema.app.utils.ShortcutUtil
+import ch.threema.app.voip.groupcall.GroupCallManager
+import ch.threema.app.voip.services.VoipStateService
 import ch.threema.app.voip.util.VoipUtil
+import ch.threema.app.webclient.manager.WebClientServiceManager
 import ch.threema.app.webclient.services.instance.DisconnectContext
 import ch.threema.app.workers.ShareTargetUpdateWorker
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
 import ch.threema.domain.protocol.connection.ConnectionState
+import ch.threema.domain.protocol.connection.ConvertibleServerConnection
+import ch.threema.domain.protocol.connection.ServerConnection
+import ch.threema.domain.protocol.csp.fs.ForwardSecurityMessageProcessor
+import ch.threema.storage.DHSessionStoreProviderImpl
 import ch.threema.storage.DatabaseProviderImpl
 import ch.threema.storage.DatabaseState
 import java.time.Instant
@@ -34,6 +41,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 
 private val logger = getThreemaLogger("MasterKeyLockStateChangeHandler")
 
@@ -41,16 +50,22 @@ private val logger = getThreemaLogger("MasterKeyLockStateChangeHandler")
 class MasterKeyLockStateChangeHandler(
     private val appContext: Context,
     private val dispatcherProvider: DispatcherProvider,
-    private val appStartupMonitor: AppStartupMonitorImpl,
-    private val sessionScopeContainerHolder: SessionScopeContainerHolder,
+    private val appStartupMonitorImpl: AppStartupMonitorImpl,
+    private val serviceManagerProviderImpl: ServiceManagerProviderImpl,
     private val preferenceService: PreferenceService,
-    private val databaseProvider: DatabaseProviderImpl,
+    private val databaseProviderImpl: DatabaseProviderImpl,
+    private val dhSessionStoreProvider: DHSessionStoreProviderImpl,
     private val shareTargetUpdateWorkerScheduler: ShareTargetUpdateWorker.Scheduler,
-    private val avatarCacheService: AvatarCacheService,
     private val globalAppState: GlobalAppState,
     private val androidContactChangeMonitor: AndroidContactChangeMonitor,
-    private val passphraseNotificationService: PassphraseNotificationService,
-) {
+    private val multiDeviceManagerImpl: MultiDeviceManagerImpl,
+    private val userService: UserService,
+    private val forwardSecurityMessageProcessor: ForwardSecurityMessageProcessor,
+    private val groupCallManager: GroupCallManager,
+    private val serverConnection: ServerConnection,
+    private val voipStateService: VoipStateService,
+    private val webClientServiceManager: WebClientServiceManager,
+) : KoinComponent {
 
     private val coroutineScope = CoroutineScope(dispatcherProvider.worker)
 
@@ -60,25 +75,35 @@ class MasterKeyLockStateChangeHandler(
     @Volatile
     private var observeConnectionStateJob: Job? = null
 
-    fun onMasterKeyUnlocked(
-        sessionScopeContainer: SessionScopeContainer,
+    suspend fun onMasterKeyUnlocked(
         databaseState: StateFlow<DatabaseState>,
         systemUpdateState: StateFlow<SystemUpdateState>,
     ) {
-        sessionScopeContainerHolder.sessionScopeContainer = sessionScopeContainer
+        withContext(dispatcherProvider.worker) {
+            SessionDependencyRegistry.onSessionStarted()
+        }
 
-        passphraseNotificationService.cancelNewMessagesPassphraseNotification()
+        appStartupMonitorImpl.onMasterKeyUnlocked(databaseState, systemUpdateState)
+        serviceManagerProviderImpl.onSessionStarted()
 
-        appStartupMonitor.onMasterKeyUnlocked(databaseState, systemUpdateState)
-        sessionScopeContainer.multiDeviceManagerImpl.setReconnectHandle(sessionScopeContainer.convertibleServerConnection)
+        multiDeviceManagerImpl.setReconnectHandle(get<ConvertibleServerConnection>())
 
-        globalListeners = GlobalListeners(appContext, androidContactChangeMonitor, sessionScopeContainer.serviceManager).apply {
+        // TODO(ANDR-2519): Remove when md allows fs
+        userService.setForwardSecurityEnabled(multiDeviceManagerImpl.isMdDisabledOrSupportsFs)
+
+        dhSessionStoreProvider.dhSessionStore.setDHSessionStoreErrorHandler { peerIdentity, sessionId, handle ->
+            forwardSecurityMessageProcessor.onInvalidDHSessionState(peerIdentity, sessionId, handle)
+        }
+        // TODO(ANDR-2519): Remove when md allows fs
+        forwardSecurityMessageProcessor.setForwardSecurityEnabled(multiDeviceManagerImpl.isMdDisabledOrSupportsFs)
+
+        globalListeners = GlobalListeners(appContext, androidContactChangeMonitor).apply {
             setUp()
         }
 
         // TODO(ANDR-4683): This needs to be turned into a proper monitor
         observeConnectionStateJob = coroutineScope.launch {
-            sessionScopeContainer.connection.watchConnectionState().collect { connectionState ->
+            serverConnection.watchConnectionState().collect { connectionState ->
                 logger.info("ServerConnection state changed: {}", connectionState)
                 if (connectionState == ConnectionState.LOGGED_IN) {
                     globalAppState.lastLoggedIn = Instant.now()
@@ -100,13 +125,10 @@ class MasterKeyLockStateChangeHandler(
         observeConnectionStateJob?.cancel()
         observeConnectionStateJob = null
 
-        appStartupMonitor.onMasterKeyLocked()
+        serviceManagerProviderImpl.onSessionEnded()
+        appStartupMonitorImpl.onMasterKeyLocked()
 
-        sessionScopeContainerHolder.sessionScopeContainer
-            ?.let { sessionScopeContainer ->
-                cleanUpSession(sessionScopeContainer)
-            }
-        sessionScopeContainerHolder.sessionScopeContainer = null
+        cleanUp()
 
         globalListeners?.tearDown()
         globalListeners = null
@@ -114,41 +136,36 @@ class MasterKeyLockStateChangeHandler(
         CloseAppActivity.closeApp(appContext)
     }
 
-    private suspend fun cleanUpSession(sessionScopeContainer: SessionScopeContainer) {
+    private suspend fun cleanUp() {
         try {
-            withTimeout(SESSION_SCOPE_CONTAINER_CLEANUP_TIMEOUT) {
-                stopOngoingCalls(sessionScopeContainer)
-                dismissNotifications(sessionScopeContainer)
-                stopConnection(sessionScopeContainer)
+            withTimeout(SESSION_CLEANUP_TIME_LIMIT) {
+                stopOngoingCalls()
+                stopConnection()
                 deleteShareTargetShortcuts()
-                stopWebClientSession(sessionScopeContainer)
-                clearAvatarCache()
-                destroyModelRepositories(sessionScopeContainer)
-                closeDatabases(sessionScopeContainer)
+                stopWebClientSession()
+                closeDatabases()
+
+                withContext(dispatcherProvider.worker) {
+                    SessionDependencyRegistry.onSessionEnded()
+                }
             }
         } catch (e: TimeoutCancellationException) {
-            logger.error("Failed to clean up the session within {}", SESSION_SCOPE_CONTAINER_CLEANUP_TIMEOUT, e)
+            logger.error("Failed to clean up the session within {}", SESSION_CLEANUP_TIME_LIMIT, e)
             exitProcess(1)
         }
 
-        delay(SESSION_SCOPE_CONTAINER_CLEANUP_GRACE_PERIOD)
-        sessionScopeContainer.close()
+        delay(SESSION_CLEANUP_GRACE_PERIOD)
     }
 
-    private fun stopOngoingCalls(sessionScopeContainer: SessionScopeContainer) {
-        if (!sessionScopeContainer.voipStateService.callState.isIdle) {
+    private fun stopOngoingCalls() {
+        if (!voipStateService.callState.isIdle) {
             VoipUtil.sendOneToOneCallHangupCommand(appContext)
         }
-        sessionScopeContainer.groupCallManager.abortCurrentCall()
+        groupCallManager.abortCurrentCall()
     }
 
-    private fun dismissNotifications(sessionScopeContainer: SessionScopeContainer) {
-        sessionScopeContainer.notificationService.cancelConversationNotificationsOnLockApp()
-    }
-
-    private suspend fun stopConnection(sessionScopeContainer: SessionScopeContainer) = withContext(dispatcherProvider.io) {
-        sessionScopeContainer.lifetimeService.destroy()
-        sessionScopeContainer.connection.takeIf { it.isRunning }?.let { connection ->
+    private suspend fun stopConnection() = withContext(dispatcherProvider.io) {
+        serverConnection.takeIf { it.isRunning }?.let { connection ->
             try {
                 connection.stop()
             } catch (e: InterruptedException) {
@@ -164,24 +181,15 @@ class MasterKeyLockStateChangeHandler(
         }
     }
 
-    private fun stopWebClientSession(sessionScopeContainer: SessionScopeContainer) {
-        sessionScopeContainer.webClientServiceManager.sessionService.stopAll(
+    private fun stopWebClientSession() {
+        webClientServiceManager.webClientSessionService.stopAll(
             DisconnectContext.byUs(DisconnectContext.REASON_SESSION_STOPPED),
         )
     }
 
-    private fun clearAvatarCache() {
-        avatarCacheService.clear()
-    }
-
-    private fun destroyModelRepositories(sessionScopeContainer: SessionScopeContainer) {
-        sessionScopeContainer.modelRepositories.contacts.destroy()
-        sessionScopeContainer.modelRepositories.groups.destroy()
-    }
-
-    private suspend fun closeDatabases(sessionScopeContainer: SessionScopeContainer) = withContext(dispatcherProvider.io) {
-        databaseProvider.close()
-        sessionScopeContainer.dhSessionStore.close()
+    private fun closeDatabases() {
+        databaseProviderImpl.close()
+        dhSessionStoreProvider.close()
     }
 
     companion object {
@@ -190,12 +198,12 @@ class MasterKeyLockStateChangeHandler(
          * we'd rather stop the app entirely than to linger here and wait for the full cleanup, to ensure that potentially sensitive user data
          * is cleared from memory.
          */
-        private val SESSION_SCOPE_CONTAINER_CLEANUP_TIMEOUT = 10.seconds
+        private val SESSION_CLEANUP_TIME_LIMIT = 10.seconds
 
         /**
-         * We grant a short grace period for services to shut down properly before the session scope is closed,
+         * We grant a short grace period for services to shut down properly before the session is ended,
          * to reduce the risk of crashes.
          */
-        private val SESSION_SCOPE_CONTAINER_CLEANUP_GRACE_PERIOD = 400.milliseconds
+        private val SESSION_CLEANUP_GRACE_PERIOD = 400.milliseconds
     }
 }

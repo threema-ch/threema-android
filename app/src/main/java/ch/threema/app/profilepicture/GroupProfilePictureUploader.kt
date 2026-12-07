@@ -4,19 +4,18 @@ import ch.threema.app.BuildFlavor
 import ch.threema.app.services.ApiService
 import ch.threema.base.ThreemaException
 import ch.threema.base.crypto.NaCl
+import ch.threema.base.crypto.SymmetricEncryptionService
 import ch.threema.base.utils.getThreemaLogger
-import ch.threema.common.generateRandomBytes
 import ch.threema.common.isHttpAuthError
 import ch.threema.domain.protocol.blob.BlobScope
 import ch.threema.domain.protocol.csp.ProtocolDefines
 import java.io.IOException
-import java.security.SecureRandom
 
 private val logger = getThreemaLogger("GroupProfilePictureUploader")
 
 class GroupProfilePictureUploader(
     private val apiService: ApiService,
-    private val secureRandom: SecureRandom,
+    private val symmetricEncryptionService: SymmetricEncryptionService,
 ) {
     /**
      * Upload the group profile picture. If it fails due to invalid onprem auth token, it is renewed and tried
@@ -37,7 +36,7 @@ class GroupProfilePictureUploader(
 
     private fun uploadGroupProfilePicture(profilePicture: ProfilePicture): GroupProfilePictureUploadResult =
         try {
-            val encryptionKey = secureRandom.generateRandomBytes(NaCl.SYMM_KEY_BYTES)
+            val encryptionKey = symmetricEncryptionService.generateSymmetricKey()
             val encryptedData = NaCl.symmetricEncryptData(
                 data = profilePicture.bytes,
                 key = encryptionKey,

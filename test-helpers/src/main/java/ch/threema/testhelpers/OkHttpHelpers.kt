@@ -1,5 +1,6 @@
 package ch.threema.testhelpers
 
+import ch.threema.common.getBodyAsStream
 import io.mockk.every
 import io.mockk.mockk
 import java.io.ByteArrayInputStream
@@ -20,9 +21,8 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import okio.Buffer
 
-fun createOkHttpClient(block: OkHttpClient.Builder.() -> Unit): OkHttpClient =
+fun createOkHttpClient(block: OkHttpClient.Builder.() -> Unit = {}): OkHttpClient =
     OkHttpClient.Builder().apply(block).build()
 
 fun RecordedRequest.path(): String =
@@ -84,10 +84,11 @@ fun Request.respondWith(body: String = "", code: Int = 200) =
     }
 
 fun Request.getBodyAsByteArray(): ByteArray? {
-    val buffer = Buffer()
-    (body ?: return null)
-        .writeTo(buffer)
-    return buffer.readByteArray()
+    val outputStream = ByteArrayOutputStream()
+    getBodyAsStream()?.use { inputStream ->
+        inputStream.copyTo(outputStream)
+    }
+    return outputStream.toByteArray()
 }
 
 fun Request.getBodyAsUtf8String(): String? =

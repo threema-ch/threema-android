@@ -1299,7 +1299,7 @@ e2e: &e2e
         7. Add `identity` to `unknown-identities`.
     5.  Let `directory-response` be the response of asynchronously looking up
         `unknown-identities` on the Directory Server.
-    6.  If the application is built for the _Work_, _Blue_ or _OnPrem_ flavour,
+    6.  If the application is built for the _Work_, _Blue_ or _OnPrem_ flavor,
         let `work-directory-response` be the response of asynchronously looking
         up `unknown-identities` on the Work Contacts API endpoint.
     7.  Await `directory-response` and `work-directory-response`.
@@ -2652,7 +2652,7 @@ e2e: &e2e
 
     The following steps are defined as _Application Work Credentials URL
     Entrypoint Steps_ and must be run when the application is built for the
-    _Work_, _Blue_ or _OnPrem_ flavour and is invoked by a Work credentials URL:
+    _Work_, _Blue_ or _OnPrem_ flavor and is invoked by a Work credentials URL:
 
     1. Decode the Work credentials URL and let `work-credentials` be the result.
     2. Run the _Common Application Entrypoint Steps_ with `work-credentials`.
@@ -2661,7 +2661,7 @@ e2e: &e2e
 
     The following steps are defined as _Application OnPrem Server/License URL
     Entrypoint Steps_ and must be run when the application is built for the
-    _OnPrem_ flavour and is invoked via an OnPrem server/license URL:
+    _OnPrem_ flavor and is invoked via an OnPrem server/license URL:
 
     1. Decode the OnPrem server/license URL¹ and let `on-prem-server-url` and
        `work-credentials` be the result.
@@ -2683,17 +2683,17 @@ e2e: &e2e
        2. [...]
        3. Abort these steps.
     2. (Identity data is missing at this point.)
-    3. (If the application is built for the _Consumer_ flavour,
+    3. (If the application is built for the _Consumer_ flavor,
        request/verify the license. TODO(SE-137): Specify more clearly.)
-    4. If the application is built for the _Work_, _Blue_ or _OnPrem_ flavour:
+    4. If the application is built for the _Work_, _Blue_ or _OnPrem_ flavor:
        1. Let `work-credentials` be the provided parameters.
        2. If `work-credentials` is not defined, request the user to provide
           this information and update `work-credentials` with the result.
        3. (Verify the Work license. TODO(SE-137): Specify more clearly.)
-    5. If the application is built for the _OnPrem_ flavour:
+    5. If the application is built for the _OnPrem_ flavor:
       1. Let `on-prem-server-url` and `work-credentials` be the provided
          parameters.
-      2. If the application is built for the regular _OnPrem_ flavour:
+      2. If the application is built for the regular _OnPrem_ flavor:
          1. If the MDM parameter `th_onprem_server` is defined:
             1. If `on-prem-server-url` is defined and its canonical¹
                representation does not equal the canonical¹ representation of
@@ -2704,7 +2704,7 @@ e2e: &e2e
          2. If `on-prem-server-url` or `work-credentials` is not defined,
             request the user to provide the missing information and update
             `on-prem-server-url` and `work-credentials` with the result.
-      3. If the application is built for the _White-Labeled OnPrem_ flavour²:
+      3. If the application is built for the _White-Labeled OnPrem_ flavor²:
          1. If `on-prem-server-url` is defined and its canonical¹
             representation does not equal the canonical¹ representation of the
             preconfigured OnPrem server URL, show an error to the user that an
@@ -2715,7 +2715,10 @@ e2e: &e2e
             the Work credentials and update `work-credentials` with the result.
       4. (Verify the OnPrem/Work license. TODO(SE-137): Specify more
          clearly.)
-    6. Run the _Application Setup Steps_.
+    6. If the application is built for the _Work_, _Blue_ or _OnPrem_ flavor,
+       call the _Work Sync_ endpoint with `contacts` set to an empty list and
+       store the MDM parameters. TODO(SE-137): Specify more clearly.
+    7. Run the _Application Setup Steps_.
 
     ¹: The canonical URL is constructed by appending `/prov/config.oppf` if the
     URL does not end with `.oppf`.
@@ -2732,9 +2735,10 @@ e2e: &e2e
     1. [...]
     2. (The application allows to create a new Threema ID or restore a backup
        here. TODO(SE-137): Specify more clearly.)
-    3. If the application is built for the _OnPrem_ flavour and the MDM
-       parameter `th_enable_remote_secret` is `true`, run the _Remote Secret
-       Activate Steps_.
+    3. If the application has been setup by creating a new Threema ID and if the
+       application is built for the _OnPrem_ flavor and the MDM parameter
+       `th_enable_remote_secret` is `true`, run the _Remote Secret Activate
+       Steps_.
     4. If application state has not been set up by the _Device Join Protocol_
        (meaning that multi-device is deactivated), run the following steps:
        1.   [...]

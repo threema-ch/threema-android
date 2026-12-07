@@ -51,7 +51,7 @@ import java.util.function.Consumer;
 import ch.threema.app.AppConstants;
 import ch.threema.app.R;
 import ch.threema.app.asynctasks.SaveMediaAsyncTask;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.ExpandableTextEntryDialog;
 import ch.threema.app.emojis.EmojiMarkupUtil;
 import ch.threema.app.fragments.mediaviews.AudioViewFragment;
@@ -86,16 +86,15 @@ import ch.threema.storage.models.GroupMessageModel;
 import ch.threema.storage.models.MessageType;
 import ch.threema.storage.models.data.MessageContentsType;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.common.JavaCompat.isNullOrBlank;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
-public class MediaViewerActivity extends ThreemaToolbarActivity implements ExpandableTextEntryDialog.ExpandableTextEntryDialogClickListener {
+public class MediaViewerActivity extends ThreemaLegacyActivity implements ExpandableTextEntryDialog.ExpandableTextEntryDialogClickListener {
 
     private static final Logger logger = getThreemaLogger("MediaViewerActivity");
-
     {
+        logScreenVisibility(this, logger);
         // Always use night mode for this activity. Note that setting it here avoids the activity being recreated.
         getDelegate().setLocalNightMode(AppCompatDelegate.MODE_NIGHT_YES);
     }
@@ -119,7 +118,7 @@ public class MediaViewerActivity extends ThreemaToolbarActivity implements Expan
     private MessageReceiver currentReceiver;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private EmojiMarkupUtil emojiMarkupUtil;
 
@@ -139,15 +138,6 @@ public class MediaViewerActivity extends ThreemaToolbarActivity implements Expan
     private volatile @Nullable MediaController mediaController = null;
 
     @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-        if (!isSessionScopeReady()) {
-            finish();
-        }
-    }
-
-    @Override
     protected void handleDeviceInsets() {
         super.handleDeviceInsets();
         ViewExtensionsKt.applyDeviceInsetsAsMargin(
@@ -158,10 +148,8 @@ public class MediaViewerActivity extends ThreemaToolbarActivity implements Expan
     }
 
     @Override
-    protected boolean initActivity(Bundle savedInstanceState) {
-        if (!super.initActivity(savedInstanceState)) {
-            return false;
-        }
+    protected void initActivity(Bundle savedInstanceState) {
+        setContentView(R.layout.activity_media_viewer);
         showSystemUi();
 
         Intent intent = getIntent();
@@ -170,7 +158,7 @@ public class MediaViewerActivity extends ThreemaToolbarActivity implements Expan
         final int messageId = IntentDataUtil.getMessageId(intent);
         if (isNullOrEmpty(messageType) || messageId <= 0) {
             finish();
-            return false;
+            return;
         }
 
         this.emojiMarkupUtil = EmojiMarkupUtil.getInstance();
@@ -178,10 +166,6 @@ public class MediaViewerActivity extends ThreemaToolbarActivity implements Expan
         appBarLayout = findViewById(R.id.appbar);
 
         this.actionBar = getSupportActionBar();
-        if (this.actionBar == null) {
-            finish();
-            return false;
-        }
         this.actionBar.setDisplayHomeAsUpEnabled(true);
         this.actionBar.setTitle(" ");
 
@@ -194,12 +178,12 @@ public class MediaViewerActivity extends ThreemaToolbarActivity implements Expan
         } catch (ThreemaException e) {
             logger.error("Exception", e);
             finish();
-            return false;
+            return;
         }
 
         if (currentMessageModel == null || currentReceiver == null) {
             finish();
-            return false;
+            return;
         }
 
         this.isPrivateChat = currentReceiver.getConversationCategory() == ConversationCategory.PROTECTED;
@@ -263,7 +247,7 @@ public class MediaViewerActivity extends ThreemaToolbarActivity implements Expan
         } catch (Exception x) {
             logger.error("Exception", x);
             finish();
-            return false;
+            return;
         }
 
         if (intent.getBooleanExtra(EXTRA_ID_REVERSE_ORDER, false)) {
@@ -287,7 +271,7 @@ public class MediaViewerActivity extends ThreemaToolbarActivity implements Expan
         if (currentPosition == -1) {
             Toast.makeText(this, R.string.media_file_not_found, Toast.LENGTH_SHORT).show();
             finish();
-            return false;
+            return;
         }
 
         //create array
@@ -312,13 +296,6 @@ public class MediaViewerActivity extends ThreemaToolbarActivity implements Expan
         });
 
         this.attachAdapter();
-
-        return true;
-    }
-
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_media_viewer;
     }
 
     private void updateActionBarTitle(@Nullable MessageModel messageModel) {
@@ -565,7 +542,7 @@ public class MediaViewerActivity extends ThreemaToolbarActivity implements Expan
         intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         startActivityForResult(
             intent,
-            ThreemaActivity.ACTIVITY_ID_COMPOSE_MESSAGE
+            RequestCodes.ACTIVITY_ID_COMPOSE_MESSAGE
         );
         finish();
     }

@@ -16,7 +16,7 @@ class OutgoingTextMessageTask(
     @MessageReceiverType
     private val receiverType: Int,
     private val recipientIdentities: Set<IdentityString>,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     override val type: String = "OutgoingTextMessageTask"
 
     override suspend fun runSendingSteps(handle: ActiveTaskCodec) {

@@ -170,18 +170,22 @@ public class VoipCallAnswerData extends VoipCallData<VoipCallAnswerData> {
         public static final byte UNKNOWN = 0;
 
         // Called party is busy (another call is active)
+        @Deprecated
         public static final byte BUSY = 1;
 
         // Ringing timeout was reached
+        @Deprecated
         public static final byte TIMEOUT = 2;
 
         // Called party rejected the call
         public static final byte REJECTED = 3;
 
         // Called party disabled calls or denied the mic permission
+        @Deprecated
         public static final byte DISABLED = 4;
 
         // Called party enabled an off-hours policy in Threema Work
+        @Deprecated
         public static final byte OFF_HOURS = 5;
     }
 

@@ -5,62 +5,538 @@ meta:
   name: Data Backup
 
   references:
-    # Serialized bytes of a position
-    layout-v1-encrypted-bytes: &layout-v1-encrypted-bytes b108
-    position-bytes: &position-bytes b16
+    layout-v1-encrypted-bytes: &layout-v1-encrypted-bytes b132
+    category-position-bytes: &category-position-bytes b12
 
 # Virtual namespace, just containing the below docstring
 index: &index
   _doc: |-
     # Data Backup Protocol
 
-    ## Protocol Flow
+    The Data Backup Protocol allows to create and restore encrypted, streamable,
+    incremental and validated backups across all platforms.
 
-    Note: This is an informational section.
+    ## Terminology
 
-    ### Backup Creation
+    - `DBPW`: The Data Backup Password
+    - `DBRK`: The Data Backup Root Key
+    - `DBLK`: The Data Backup Layout Key
+    - `DBPK`: The Data Backup Page Key
 
-    The creation of a backup may be initiated either manually by the user or as a recurring task.
-    In both cases, the application state must be set to read-only mode before starting the backup.
+    ## General Information
 
-    The backup is based on a page-oriented layout.
-    Pages are dynamically allocated during the backup process and encrypted using a page specific salt to prevent reordering.
-    Data is written in a streamable fashion to a single file either on the local file system or a remote server.
+    **Endianness:** All integers use little-endian encoding.
 
-    The backup starts by writing the header and allocating space for the layout.
-    Next, the backup continues with essential data followed by hashed CSP nonces, D2D nonces, blobs, and messages.
-    Finally, the resulting layout needs to be written back to the allocated space in the beginning of the backup.
+    **Encryption cipher:** ChaCha20-Poly1305
 
-    Any error during the backup writing process is not recoverable and forces deletion of all previously written data.
-    Once the backup has successfully finished, the read-only mode must be left.
+    ## Key derivation
 
-    The application may continuously monitor new data that should be backed up.
-    Such data can be grouped and appended to the backup as delta updates and allows to incrementally extend the backup.
+    All data backup keys are derived from the backup password `DBPW`. The `DBPW`
+    consists of 64 randomly sampled characters in `[0-9A-Z]` that must be safely
+    stored by the user.
 
-    ### Recovery from Backup
+        DBRK = Blake2b(key=DBPW, salt=<salt>, personal='3ma-bup')
+        DBLK = Blake2b(key=DBRK, salt='layout', personal='3ma-bup')
+        DBPK = Blake2b(key=DBRK, salt='page', personal='3ma-bup')
 
-    A user may decide to restore a previous backup during the initialization of the application.
-    The user needs to provide both the backup file as well as the password.
-    An incorrect password will lead to decryption failures.
+    ## High-level Overview
 
-    The recovery starts by reading the header and the layout.
-    Next, the data is recovered by category: essential data, hashed CSP nonces, hashed D2D nonces, blobs, past messages and potential delta updates that are applied to the existing data.
+    ### Data Backup Creation
 
-    Any error during the backup recovery process is not recoverable and forces deletion of all previously restored data.
-    Once the recovery has successfully finished, the user may continue with the normal initialization.
+    The creation of a data backup may be initiated either manually by the user
+    or as a recurring task. In both cases, the application state must be set to
+    read-only mode before starting the data backup.
+
+    The data backup is based on a page-oriented layout. Pages are dynamically
+    allocated during the data backup process and encrypted using a nonce
+    consisting of the category and a sequential page number that describes the
+    page number within the given category. Pages are written in a streamable
+    fashion to a single file on the local file system.
+
+    The data backup starts by writing the header and allocating space for the
+    layout. Next, the data backup continues with essential data (identity data,
+    settings, contacts, distribution lists, groups, hashed CSP nonces, hashed
+    D2X nonces) followed by polls, messages and media. Finally, the resulting
+    layout is written back to the allocated space in the beginning of the data
+    backup.
+
+    Any error during the data backup writing process is not recoverable and
+    forces deletion of all previously written data. Once the data backup has
+    successfully finished, the read-only mode must be left.
+
+    ### Data Backup Restore
+
+    A user may decide to restore a previous backup during the initialization of the
+    application. The user needs to provide both the backup file as well as the
+    password. An incorrect password will lead to decryption failures.
+
+    The restoration starts by reading the header and the layout. Next, the data is
+    recovered by category: essential data (identity data, settings, contacts,
+    distribution lists, groups, hashed CSP nonces, hashed D2X nonces), followed by
+    polls, messages and media.
+
+    Any error during the backup restoration process is not recoverable and forces
+    deletion of all previously restored data. Once the restoration has successfully
+    finished, the user may continue with the normal initialization.
+
+    ## Protocol Flows
+
+    ### Categories
+
+    There are different categories that each represent a part of the
+    data-backup. A category defines its own page length, and one page
+    only contains data that belongs to a single category.
+
+    Currently, we support the following categories and their corresponding page lengths:
+      - user data: 16KiB
+      - contacts, groups, distribution lists: 16KiB
+      - hashed CSP nonces, hashed D2X nonces: 16KiB
+      - polls: 16KiB
+      - messages: 16KiB
+      - media: 512KiB
+
+    In the [`layout-v1`](ref:data-backup.layout-v1) each category is represented
+    by a relative offset to the end of the metadata (header and encrypted
+    layout). This means that by reading the layout, all information for
+    restoring a data-backup can be extracted.
+
+    ### Creation
+
+    The following steps are defined as the _Backup Create Abortion Steps_:
+
+    1. Let `file` be the file where the backup was written to.
+    2. Erase the contents from `file` and delete the file from the local
+       storage.
+    3. Display to the user that the backup creation process failed.
+    4. Leave the _read-only_ mode. (TODO(SE-494): Specify read-only mode)
+
+    The following steps are defined as the _Category Write Steps_:
+
+    1. Let `category` be the category of the page, let `page-length` be the
+       page-length defined by category, let `backup-stream` be a given writable
+       byte-stream, and let `data` be a byte string.
+    2. Partition `data` into chunks so that they fit into `page-length` and let
+       `chunks` be the result.
+    3. For each `chunk` of `chunks`:
+       1. Construct a [`Page`](ref:data-backup.page) message using `category`
+          and `chunk`, create an
+          [`EncryptedPage`](ref:data-backup.encrypted-page) from it, and let
+          `encrypted-page` be the result.
+       2. Append `encrypted-page` to `backup-stream`.
+
+    The following steps are defined as the _User Data Write Steps_:
+
+    1. Let `backup-stream` be a given writable byte-stream.
+    2. Create a `data_backup.UserData` from the application storage and let
+       `user-data` be the result.
+    3. Run the _User Data Sanitize Steps_ on `user-data`.
+    4. Wrap `user-data` into a
+       [`VariableLengthContainer`](ref:data-backup.variable-length-container)
+       and let `container` be the result.
+    5. Run the _Category Write Steps_ with `data` set to the byte-encoded
+       `container`, category set to `user-data`, and `backup-stream`.
+
+    The following steps are defined as the _Contacts Write Steps_:
+
+    1. Let `backup-stream` be a given writable byte-stream.
+    2. Let `containers` be an empty list.
+    3. Let `contacts` be a list of all contacts in the user's application storage.
+    4. For each `contact` in `contacts`:
+       1. Create a `data_backup.AugmentedContact` from `contact` and let
+          `augmented-contact` be the result.
+       2. Run the _Augmented Contact Sanitize Steps_ on `augmented-contact`. If
+          the message was discarded, abort these substeps.
+       3. Wrap `augmented-contact` into a
+          [`VariableLengthContainer`](ref:data-backup.variable-length-container)
+          and let `container` be the result.
+       4. Add `container` to `containers`.
+    5. Run the _Category Write Steps_ with `data` set to the byte-encoded
+       `containers`, category set to `contacts`, and `backup-stream`.
+
+    The following steps are defined as the _Distribution Lists Write Steps_:
+
+    1. Let `backup-stream` be a given writable byte-stream.
+    2. Let `containers`
+       be an empty list.
+    3. Let `distribution_lists` be a list of all distribution
+       lists in the user's application storage.
+    4. For each `distribution_list` in `distribution_lists`:
+       1. Create a `d2d_sync.DistributionList` from `distribution_list` and let
+          `distribution-list-message` be the result.
+       2. Run the _Distribution List
+          Sanitize Steps_ on `distribution-list-message`. If the message was
+          discarded, abort these substeps.
+       3. Wrap `distribution-list-message` into
+          a [`VariableLengthContainer`](ref:data-backup.variable-length-container)
+          and let `container` be the result.
+       4. Add `container` to `containers`.
+    5. Run the _Category Write Steps_ with `data` set to the byte-encoded
+       `containers`, category set to `distribution-lists`, and `backup-stream`.
+
+    The following steps are defined as the _Groups Write Steps_:
+
+    1. Let `backup-stream` be a given writable byte-stream.
+    2. Let `containers` be an empty list.
+    3. Let `groups` be a list of all groups in the user's application storage.
+    4. For each `group` in `groups`:
+       1. Create a `data_backup.AugmentedGroup` from `group` and let
+          `group-message` be the result.
+       2. Run the _Augmented Group Sanitize Steps_ on `group-message`. If the
+          message was discarded, abort these substeps.
+       3. Wrap `group-message` into a
+          [`VariableLengthContainer`](ref:data-backup.variable-length-container)
+          and let `container` be the result.
+       4. Add `container` to `containers`.
+    5. Run the _Category Write Steps_ with `data` set to the byte-encoded
+      `containers`, category set to `groups` and `backup-stream`.
+
+    The following steps are defined as the _Hashed Nonce Write Steps_:
+
+    1. Let `backup-stream` be a given writable byte-stream.
+    2. Let `category` either be `hashed-csp-nonces` or `hashed-d2x-nonces`.
+    3. Let `nonce-containers` be an empty list.
+    4. Let `nonces` be all hashed nonces in the user's application storage
+       corresponding to `category`.
+    5. For each `nonce` in `nonces`:
+       1. Create a
+          [`HashedNonceContainer`](ref:data-backup.hashed-nonce-container) from
+          `nonce` and append it to `nonce-containers`.
+    6. Run the _Category Write Steps_ with `data` set to the byte-encoded
+       `nonce-containers`, `category` set to category, and `backup-stream`.
+
+    The following steps are defined as the _Poll Write Steps_:
+
+    1. Let `backup-stream` be a given writable byte-stream.
+    2. Let `containers` be an empty list.
+    3. Let `polls` be a list of all polls in the user's
+       application storage.
+    4. For each `poll` in `polls`:
+       1. Create a `data_backup.Poll` from `poll` and let `poll-message` be the
+          result.
+       2. Run the _Poll Sanitize Steps_ on `poll-message`. If the
+          message was discarded, abort these substeps.
+       3. Wrap `poll-message` into a
+          [`VariableLengthContainer`](ref:data-backup.variable-length-container)
+          and let `container` be the result.
+       4. Add `container` to `containers`.
+    5. Run the _Category Write Steps_ with `data` set to the byte-encoded
+       `containers`, category set to `polls`, and `backup-stream`.
+
+    The following steps are defined as the _Message Write Steps_:
+
+    1. Let `backup-stream` be a given writable byte-stream.
+    2. Let `containers` be an empty list.
+    3. Let `messages` be a list of all messages in the user's
+       application storage.
+    4. For each `message` in `messages`:
+       1. Create a `data_backup.MessageState` from `message` and let
+          `message-state` be the result.
+       2. Run the _Message Sanitize Steps_ on `message-state`. If the message
+       was discarded, abort these substeps.
+       3. Wrap `message-state` into a
+          [`VariableLengthContainer`](ref:data-backup.variable-length-container)
+          and let `container` be the result.
+       4. Add `container` to `containers`.
+    5. Run the _Category Write Steps_ with `data` set to the byte-encoded
+       `containers`, category set to `messages`, and `backup-stream`.
+
+    The following steps must be invoked when the user wants to create a
+    data-backup or when an automatic data-backup is to be executed. Unless
+    stated otherwise, if any of the following steps fail, log an error, run the
+    _Backup Create Abortion Steps_, and exceptionally abort the backup creation
+    process:
+
+    1. Retrieve `DBPW` from the application storage. If it does not exist,
+       randomly generate a new `DBPW`, display it to the user, and store it in
+       the application storage.
+    2. Create a new writable file with name
+       `<timestamp>-<flavor>-threema.backup` where `timestamp` is the current
+       time, formatted as `YYYY-MM-DDThh-mm-ss` and `flavor` is the app
+       flavor, and let `file` be the file. If this fails, display to the user
+       that an error occurred and exceptionally abort these steps.
+    3. Let `backup-stream` be an empty writable byte-stream.
+    4. Create a [`Header`](ref:data-backup.header) and encode it into the
+       beginning of `backup-stream`.
+    5. Append an all-zero byte string the length of
+       [`LayoutV1Encrypted`](ref:data-backup.layout-v1-encrypted) to
+       `backup-stream`.
+    6. Let `salt` be the result of randomly generating 32 bytes. Derive `DBRK`,
+       `DBLK` and `DBPK` from `salt` and `DBPW`.
+    7. Enter _read-only_ mode and inform the user that the creation of the
+       backup is in progress. (TODO(SE-494): Specify read-only mode)
+    8. Let `user-data-offset` be the current offset in `backup-stream`. Run the
+       _User Data Write Steps_ with `backup-stream`.
+    9. Let `contacts-offset` be the current offset in `backup-stream`. Run the
+       _Contacts Write Steps_ with `backup-stream`
+    10. Let `distribution-lists-offset` be the current offset in
+        `backup-stream`. Run the _Distribution Lists Write Steps_ with
+        `backup-stream`.
+    11. Let `groups-offset` be the current offset in `backup-stream`. Run the
+        _Groups Write Steps_ with `backup-stream`.
+    12. Let `hashed-csp-nonces-offset` be the current offset in `backup-stream`.
+        Run the _Hashed Nonce Write Steps_ with `backup-stream` for category
+        `hashed-csp-nonces`.
+    13. Let `hashed-d2x-nonces-offset` be the current offset in `backup-stream`.
+        Run the _Hashed Nonce Write Steps_ with `backup-stream` for category
+        `hashed-d2x-nonces`.
+    14. Let `polls-offset` be the current offset in
+        `backup-stream`. Run the _Poll Write Steps_ with `backup-stream`.
+    15. Let `messages-offset` be the current offset in `backup-stream`. Run the
+        _Message Write Steps_ with `backup-stream`.
+    16. Run the _Blob Write Steps_. (TODO(LIB-111): Specify)
+    17. Create [`Header`](ref:data-backup.header) with `salt`, overwrite the
+        bytes at the beginning of the `backup-stream`.
+    18. Create [`LayoutV1Encrypted`](ref:data-backup.layout-v1-encrypted) from
+        `user-data-offset`, `contacts-offset`, `distribution-lists-offset`,
+        `groups-offset`, `hashed-csp-nonces-offset`, `hashed-d2x-nonces-offset`,
+        `polls-offset`, and `messages-offset` and their respective category page
+        lengths and overwrite the bytes starting at the end of the header.
+    19. Write `backup-stream` to `file`.
+    20. Leave _read-only_ mode and indicate to the user that the backup creation
+        succeeded. (TODO(SE-494): Specify read-only mode)
+
+    ### Restoration
+
+    The following steps are defined as the _Backup Restore Abortion Steps_:
+
+    1. Leave _read-only_ mode.
+    2. Reset the application state so that neither database nor user data exist.
+    3. Display to the user that the backup restoration process failed.
+
+    The following steps are defined as the _Category Read Steps_:
+
+    1. Let `category-position` be the
+       [`CategoryPosition`](ref:data-backup.category-position) of the current
+       category and let `next-category-offset` be the offset of the next
+       category, and let `backup-stream` be a given readable byte-stream.
+    2. Let `decrypted-data` be an empty binary string.
+    3. Read `backup-stream` from position `category-position.offset` to
+       `next-category-offset`, partition it into chunks matching the extended¹
+       length of `category-position.page-length` and let `encrypted-pages` be
+       the result.
+    4. For each `encrypted-page` in `encrypted-pages`:
+       1. Decrypt `encrypted-page`, read the resulting
+          [`Page`](ref:data-backup.page) and append the result to
+          `decrypted-data`.
+    5. Return `decrypted-data`.
+
+    ¹: This adds 16 bytes for encryption and 4 bytes for the `data-length`
+       field.
+
+    The following steps are defined as the _User Data Read Steps_:
+
+    1. Let `layout-v1` be the layout of the data-backup and let `backup-stream`
+       be a given readable byte-stream.
+    2. Run the _Category Read Steps_ with
+       `category-position` set to `layout-v1.user-data` and
+       `next-category-offset` set to `layout-v1.contacts.offset`, and
+       `backup-stream`, and let `data` be the result.
+    3. Decode `data` into a
+       [`VariableLengthContainer`](ref:data-backup.variable-length-container)
+       and let `container` be the result.
+    4. Decode `container.data` into a `data_backup.UserData` and let `user-data`
+       be the result.
+    5. If `user-data.flavor` does not match the flavor of the restoring
+       application, log a notice and abort these steps.
+    6. Run the _User Data Sanitize Steps_ on `user-data`.
+    7. Add `user-data` to the application storage.
+    8. If the MDM parameter `th_remote_secret` is set
+       to `true`, run the _Remote Secret Activate Steps_.
+
+    The following steps are defined as the _Contacts Read Steps_:
+
+    1. Let `layout-v1` be the layout of the data-backup and let `backup-stream`
+       be a given readable byte-stream.
+    2. Run the _Category Read Steps_ with
+       `category-position` set to `layout-v1.contacts` and
+       `next-category-offset` set to `layout-v1.distribution-lists.offset`, and
+       `backup-stream`, and let `data` be the result.
+    3. Decode `data` into a list of
+       [`VariableLengthContainers`](ref:data-backup.variable-length-container)
+       and let `containers` be the result.
+    4. For each `container` in `containers`:
+       1. Decode `container.data` into `data_backup.AugmentedContact` and let
+          `contact` be the result.
+       2. Run the _Augmented Contact Sanitize Steps_ on
+          `contact`. If the message was discarded, abort these substeps.
+       3. If a contact with `contact.public_key` already exists in the
+         application storage, log a warning and abort these substeps.
+       4. Look up `contact` in the application storage. If it exists, log a
+          warning and abort these substeps.
+       5. Add `contact` to the application storage.
+
+    The following steps are defined as the _Distribution Lists Read Steps_:
+
+    1. Let `layout-v1` be the layout of the data-backup and let `backup-stream`
+       be a given readable byte-stream.
+    2. Run the _Category Read Steps_ with `category-position` set to
+       `layout-v1.distribution-lists` and `next-category-offset` set to
+       `layout-v1.groups.offset`, and `backup-stream`, and let `data` be the
+       result.
+    3. Decode `data` into a list of
+       [`VariableLengthContainers`](ref:data-backup.variable-length-container)
+       and let `containers` be the result.
+    4. For each `container` in `containers`:
+       1. Decode `container.data` into `d2d_sync.DistributionList` and let
+          `distribution_list` be the result.
+       2. Run the _Distribution List Sanitize Steps_ on `distribution_list`. If
+          the message was discarded, abort these substeps.
+       3. Look up `distribution_list` in the application storage. If it exists,
+          log a warning and abort these substeps.
+       4. Add `distribution_list` to the application storage.
+
+    The following steps are defined as the _Groups Read Steps_:
+
+    1. Let `layout-v1` be the layout of the data-backup and let `backup-stream`
+       be a given readable byte-stream.
+    2. Run the _Category Read Steps_ with `category-position` set to
+       `layout-v1.groups` and `next-category-offset` set to
+       `layout-v1.hashed-csp-nonces.offset`, and `backup-stream`, and let `data`
+       be the result.
+    3. Decode `data` into a list of
+       [`VariableLengthContainers`](ref:data-backup.variable-length-container)
+       and let `containers` be the result.
+    4. For each `container` in `containers`:
+       1. Decode `container.data` into `data_backup.AugmentedGroup` and let
+          `group` be the result.
+       2. Run the _Augmented Group Sanitize Steps_ on `group`. If the message
+          was discarded, abort these substeps.
+       3. Look up `group` in the application storage. If it exists, log a
+          warning and abort these substeps.
+       4. Add `group` to the application storage.
+
+    The following steps are defined as the _Hashed CSP Nonces Read Steps_:
+
+    1. Let `layout-v1` be the layout of the data-backup and let `backup-stream`
+       be a given readable byte-stream.
+    2. Run the _Category Read Steps_ with `category-position` set to
+       `layout-v1.hashed-csp-nonces` and `next-category-offset` set to
+       `layout-v1.hashed-d2x-nonces.offset`, and `backup-stream`, and let `data`
+       be the result.
+    3. Decode `data` into a list of
+       [`HashedNonceContainers`](ref:data-backup.hashed-nonce-container) and let
+       `containers` be the result.
+    4. For each `container` in `containers`:
+       1. Add `container.hashed-nonce` to the application storage containing the
+          hashed csp nonces.
+
+    The following steps are defined as the _Hashed D2X Nonces Read Steps_:
+
+    1. Let `layout-v1` be the layout of the data-backup and let `backup-stream`
+       be a given readable byte-stream.
+    2. Run the _Category Read Steps_ with `category-position` set to
+       `layout-v1.hashed-d2x-nonces` and `next-category-offset` set to
+       `layout-v1.polls.offset`, and `backup-stream`, and let `data` be the
+       result.
+    3. Decode `data` into a list of
+       [`HashedNonceContainers`](ref:data-backup.hashed-nonce-container) and let
+       `containers` be the result.
+    4. For each `container` in `containers`:
+       1. Add `container.hashed-nonce` to the application storage containing the
+          hashed d2x nonces.
+
+    The following steps are defined as the _Polls Read Steps_:
+
+    1. Let `layout-v1` be the layout of the data-backup and let `backup-stream`
+       be a given readable byte-stream.
+    2. Run the _Category Read Steps_ with `category-position` set to
+       `layout-v1.polls` and `next-category-offset` set to
+       `layout-v1.messages.offset`, and `backup-stream`, and let `data` be the
+       result.
+    3. Decode `data` into a list of
+       [`VariableLengthContainers`](ref:data-backup.variable-length-container)
+       and let `containers` be the result.
+    4. For each `container` in `containers`:
+       1. Decode `container.data` into `data_backup.Poll` and let `poll` be the
+          result.
+       2. Run the _Poll Sanitize Steps_ on `poll`. If the message was discarded,
+          abort these substeps.
+       3. Look up `poll` in the application storage. If it exists, log a warning
+          and abort these substeps.
+       4. Add `poll` to the application storage.
+
+    The following steps are defined as the _Messages Read Steps_:
+
+    1. Let `layout-v1` be the layout of the data-backup and let `backup-stream`
+       be a given readable byte-stream.
+    2. Run the _Category Read Steps_ with `category-position` set to
+       `layout-v1.messages` and `next-category-offset` set to
+       `layout-v1.media.offset`, and `backup-stream`, and let `data` be the
+       result.
+    3. Decode `data` into a list of
+       [`VariableLengthContainers`](ref:data-backup.variable-length-container)
+       and let `containers` be the result.
+    4. For each `container` of `containers`:
+       1. Decode `container.data` into `data_backup.MessageState` and let
+          `message` be the result.
+       2. Run the _Message Sanitize Steps_ on `message`. If the message was
+          discarded, abort these substeps.
+       3. Look up `message` in the application storage. If it exists, log a
+          warning and abort these substeps.
+       4. Add `message` to the application storage.
+
+    The following steps must be invoked when the user wants to restore a
+    data-backup. If any of the following steps fail, log an error, run the
+    _Backup Restore Abortion Steps_, and exceptionally abort the backup
+    restoration process:
+
+    1. Let `file` be a backup file specified by the user and let `DBPW` be the
+       data-backup password provided by the user.
+    2. Read the content of `file` into a byte-stream `backup-stream`.
+    3. Read [`Header`](ref:data-backup.header) from `backup-stream` and let
+       `header` be the result.
+    4. Derive `DBRK`, `DBLK` and `DBPK` from `header.salt` and `DBPW`.
+    5. Enter _read-only_ mode.
+    6. Read [`LayoutV1Encrypted`](ref:data-backup.layout-v1-encrypted) from
+       `backup-stream`, decrypt it using `header` and let `layout-v1` be the
+       result.
+    7. Run the _User Data Read Steps_ with `layout-v1` and `backup-stream`.
+    8. Run the _Contacts Read Steps_ with `layout-v1` and `backup-stream`.
+    9. Run the _Distribution Lists Read Steps_ with `layout-v1` and
+       `backup-stream`.
+    10. Run the _Groups Read Steps_ with `layout-v1` and `backup-stream`.
+    11. Run the _Hashed CSP Nonces Read Steps_ with `layout-v1` and
+       `backup-stream`.
+    12. Run the _Hashed D2X Nonces Read Steps_ with `layout-v1` and
+       `backup-stream`.
+    13. Run the _Polls Read Steps_ with `layout-v1` and `backup-stream`.
+    14. Run the _Messages Read Steps_ with `layout-v1` and `backup-stream`.
+    15. Run the blob reading steps. (TODO(LIB-111): Specify)
+    16. Leave _read-only_ mode and inform the user that the backup restoration
+        succeeded.
 
 data-backup: &data-backup
   header:
     _doc: |-
-      The header of the backup indicating the used version.
+      The header of the data backup indicating the used version.
+
+      When creating this message at the beginning of the backup creation:
+
+      1. Set `data-backup-version` to the most recent version as specified in
+         `data_backup.ProtocolVersion`.
+      2. Set `salt` to a zero-byte string.
+
+      When creating this message at the end of the backup creation:
+
+      1. Set `data-backup-version` to the most recent version as specified in
+         `data_backup.ProtocolVersion`.
+
+      When restoring this message:
+
+      1. If `magic` does not match the magic string, log an error and
+         exceptionally abort these steps.
+      2. If `salt` is all-zero, log an error and exceptionally abort these
+         steps.
+      3. If `data-backup-version` is not supported, log an error and
+         exceptionally abort these steps.
     fields:
       - name: magic
         _doc: |-
           Magic string: `threema-data-bup`
         type: b16
-      - name: backup-version
+      - name: data-backup-version
         _doc: |-
-          The Backup version, currently 1.
+          The data backup version, see `ProtocolVersion`.
         type: u16-le
       - name: reserved
         _doc: |-
@@ -68,131 +544,154 @@ data-backup: &data-backup
         type: b14
       - name: salt
         _doc: |-
-          The randomly sampled salt used to derive the backup key.
+          Salt to derive the backup key.
         type: b32
 
   layout-v1-encrypted:
     _doc: |-
-      The encrypted layout of the first version of the data backup.
+      The encrypted layout of v1 of the data backup.
     fields:
       - name: layout-v1-box
         _doc: |-
-          The [`layout-v1`](ref:layout-v1) encrypted with:
+          The [`layout-v1`](ref:data-backup.layout-v1) encrypted by:
             ```
-            XChaCha20-Poly1305(
-              key=BLK,
+            ChaCha20-Poly1305(
+              key=DBLK,
               nonce=00..00,
               associated-data=header
             )
             ```
+            where `header` is the [`Header`](ref:data-backup.header) of the
+            data-backup.
         type: *layout-v1-encrypted-bytes
-
-  position: &position
-    _doc: |-
-      A position indicating the start and the size of an encrypted page.
-
-      Note: Setting `offset` and `encrypted-page-size` both to zero indicates that the position is _undefined_.
-    fields:
-      - name: offset
-        _doc: |-
-          The offset in bytes.
-        type: u64-le
-      - name: encrypted-page-size
-        _doc: |-
-          The size of an encrypted page in bytes.
-        type: u64-le
 
   layout-v1:
     _doc: |-
-      The layout v1.
-
-      Note: An _undefined_ indicates that a category is not present in the backup.
+      The layout of v1 of the data-backup. Fields are commonly referred to as
+      `category`.
     fields:
-      - name: essential-data
+      - name: user-data
         _doc: |-
-          [Position](ref:position) of the start of a sequence of `EssentialDataContainer`s.
-        type: *layout-v1-encrypted-bytes
+          The [`CategoryPosition`](ref:data-backup.category-position)
+          of `user-data`.
+        type: *category-position-bytes
+
+      - name: contacts
+        _doc: |-
+          The [`CategoryPosition`](ref:data-backup.category-position)
+          of `contacts`.
+        type: *category-position-bytes
+
+      - name: distribution-lists
+        _doc: |-
+          The [`CategoryPosition`](ref:data-backup.category-position)
+          of `distribution-lists`.
+        type: *category-position-bytes
+
+      - name: groups
+        _doc: |-
+          The [`CategoryPosition`](ref:data-backup.category-position)
+          of `groups`.
+        type: *category-position-bytes
+
       - name: hashed-csp-nonces
         _doc: |-
-          [Position](ref:position) of the start of a sequence of [`hashed-nonce-container`s](ref:hashed-nonce-container) containing hashed CSP nonces.
-        type: *position-bytes
+          The [`CategoryPosition`](ref:data-backup.category-position)
+          of `hashed-csp-nonces`.
+        type: *category-position-bytes
 
-      - name: hashed-d2d-nonces
+      - name: hashed-d2x-nonces
         _doc: |-
-          [Position](ref:position) of the start of a sequence of [`hashed-nonce-container`s](ref:hashed-nonce-container) containing hashed D2D nonces.
-        type: *position-bytes
+          The [`CategoryPosition`](ref:data-backup.category-position)
+          of the `hashed-d2x-nonces`.
+        type: *category-position-bytes
 
-      - name: past-messages
+      - name: polls
         _doc: |-
-          [Position](ref:position) of the start of a sequence of [`container`s](ref:container) containing `md-d2d-history.PastMessage`s.
-        type: *position-bytes
+          The [`CategoryPosition`](ref:data-backup.category-position)
+          of `polls`.
+        type: *category-position-bytes
 
-      - name: blobs
+      - name: messages
         _doc: |-
-          [Position](ref:position) of the start of a sequence of [`container`s](ref:container) containing `common.BlobData`.
-        type: *position-bytes
+          The [`CategoryPosition`](ref:data-backup.category-position)
+          of `messages`.
+        type: *category-position-bytes
 
-      - name: delta
+      - name: media
         _doc: |-
-          [Position](ref:position) of the start of a sequence of `DeltaContainers`.
-        type: *position-bytes
+          The [`CategoryPosition`](ref:data-backup.category-position)
+          of media (TODO(LIB-111)).
+        type: *category-position-bytes
+
+      - name: snapshot-seal
+        _doc: |-
+          The offset of the end of the original backup relative to the end of
+          the backup metadata (header and layout), indicating that from now on,
+          only incremental backups are allowed.
+        type: u64-le
+
+  category-position:
+    _doc: |-
+      The positional information of a category, including the page
+      length of this category.
+    fields:
+      - name: offset
+        _doc: |-
+          The relative offset in bytes.
+        type: u64-le
+      - name: page-length
+        _doc: |-
+          The length of the data that can be stored in a
+          [`Page`](ref:data-backup.page) in bytes.
+        type: u32-le
 
   encrypted-page:
     _doc: |-
-      An encrypted page containing a [`page`](ref:page).
-
-      When creating this message:
-
-      1. Let `message-type` be the type of the data.
-      1. Let `position` be the position where the page is written to.
-      1. Create a `page` and encrypt it with BPK.
-
+      An encrypted page containing a [`Page`](ref:data-backup.page).
     fields:
       - name: page-box
         _doc: |-
-          The [`encrypted-page`](ref:encrypted-page) encrypted with:
+          The [`Page`](ref:data-backup.page) encrypted with:
             ```
             ChaCha20-Poly1305(
-            key=BPK,
-            nonce= message-type || position
+               key = DBPK,
+               nonce = category || sequence-number
             )
             ```
-
-            where the message-type is a unique message type identifier of bytes length 2.
+            where `category` is a unique 8-byte little-endian message type
+            identifier. `sequence-number` is a monotonically increasing 4-byte
+            sequence number that tracks the index of the page within a category.
         type: b*
 
   page:
     _doc: |-
-      An page containing a chunk of a given message type.
-
-      The total length of this message is defined by the corresponding [`Position`](ref:position).
+      A page containing a chunk of bytes representing data-backup entries of the same category.
 
       When creating this message:
 
-      1. Let `chunk` be a chunk of a stream of bytes that all belong to the same data type.
-      1. If `chunk` does not fit into a single page, exceptionally abort these steps.
-      1. Let `chunk-length` be the length of `chunk`.
-      1. Let `padding` be a zero bytes string of length s.t. this message has length as defined for its data's type.
+      1. Let `category-position` be the position of the current category as laid
+         out by the [`Layout`](ref:data-backup.layout-v1), let
+         `length` be `category-position.page-length`.
+      2. Let `data` be the data written to the page.
+      3. Set `padding` to a zero-byte string so that the combined length of
+         `padding` and the `data` match `length`.
 
       When reading this message:
 
-      1. Check that the padding is all-zero. Otherwise discard the message.
-      1. Add `chunk` to the stream of bytes belonging to the same data type.
-      1. Continue with reading the encrypted page starting at `position`.
+      1. Check that the padding is all-zero. Otherwise discard the message and
+         exceptionally abort these steps.
+      2. Return `data`.
 
     fields:
-      - name: chunk-length
+      - name: data-length
         _doc: |-
-          The length of the chunk.
-        type: u16-le
-      - name: continue-at
+          The length of the data.
+        type: u32-le
+      - name: data
         _doc: |-
-          The position to the page where the data continues.
-        type: *position-bytes
-      - name: chunk
-        _doc: |-
-          The chunk containing multiple messages of the same type. The messages are not required to start/end at the page boundaries.
-        type: b{chunk-length}
+          The data containing bytes of messages of the same type.
+        type: b{data-length}
       - name: padding
         _doc: |-
           Zero byte padding.
@@ -200,23 +699,25 @@ data-backup: &data-backup
 
   variable-length-container:
     _doc: |-
-      Wraps a variable-length container.
+      A container of variable length.
     fields:
       - name: length
-        _doc: Length of the `data` field.
+        _doc: |-
+          Length of the `data` field.
         type: u32-le
 
       - name: data
-        _doc: The backup message.
+        _doc: |-
+          The data.
         type: b{length}
 
   hashed-nonce-container:
     _doc: |-
-      Container for a hashed nonce that was used for either CSP or D2D messages.
+      A container for a hashed nonce (for both CSP and D2X contexts).
     fields:
       - name: hashed-nonce
         _doc: |-
-          Hashed nonce. Computed from the nonce with HMAC-SHA256 using the identity as _key_.
+          A hashed nonce.
         type: b32
 
 namespaces:

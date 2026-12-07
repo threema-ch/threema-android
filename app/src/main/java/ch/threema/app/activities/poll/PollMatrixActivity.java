@@ -26,7 +26,7 @@ import androidx.lifecycle.Lifecycle;
 import ch.threema.android.FlowJavaCompat;
 import ch.threema.app.R;
 import ch.threema.app.activities.BackPressHandler;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.eventbus.GlobalEventFlows;
 import ch.threema.app.eventbus.events.PollEvent;
 import ch.threema.app.services.poll.PollMatrixData;
@@ -47,34 +47,23 @@ import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.poll.PollModel;
 import ch.threema.storage.models.poll.PollVoteModel;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 
 public class PollMatrixActivity extends PollDetailActivity implements BackPressHandler {
     private static final Logger logger = getThreemaLogger("PollMatrixActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
     @NonNull
     private final GlobalEventFlows globalEventFlows = KoinJavaComponent.get(GlobalEventFlows.class);
 
     private View scrollParent, noVotesView;
 
     @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-        if (!isSessionScopeReady()) {
-            finish();
-        }
-    }
-
-    @Override
-    protected boolean initActivity(@Nullable Bundle savedInstanceState) {
-        if (!super.initActivity(savedInstanceState)) {
-            return false;
-        }
-
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
         int pollId = IntentDataUtil.getPollId(this.getIntent());
 
         if (pollId != 0) {
@@ -89,9 +78,11 @@ public class PollMatrixActivity extends PollDetailActivity implements BackPressH
                 logger.error("Failed to init activity", e);
                 showToast(this, R.string.an_error_occurred);
                 finish();
-                return false;
+                return;
             }
         }
+
+        setContentView(R.layout.activity_poll_matrix);
 
         ActionBar actionBar = getSupportActionBar();
 
@@ -114,8 +105,6 @@ public class PollMatrixActivity extends PollDetailActivity implements BackPressH
 
         FlowJavaCompat.collect(this, Lifecycle.State.STARTED, globalEventFlows.getPolls(), this::handlePollEvent);
         this.updateView();
-
-        return true;
     }
 
     @UiThread
@@ -147,11 +136,6 @@ public class PollMatrixActivity extends PollDetailActivity implements BackPressH
             InsetSides.horizontal(),
             SpacingValues.all(R.dimen.grid_unit_x2)
         );
-    }
-
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_poll_matrix;
     }
 
     private void updateView() {

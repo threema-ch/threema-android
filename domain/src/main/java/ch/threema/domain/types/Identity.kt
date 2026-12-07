@@ -15,6 +15,9 @@ value class Identity(val value: IdentityString) {
 
     override fun toString() = value
 
+    fun isGatewayIdentity() =
+        value.startsWith(GATEWAY_ID_PREFIX)
+
     companion object {
         @JvmStatic
         fun isValidIdentity(value: String): Boolean =
@@ -27,6 +30,8 @@ value class Identity(val value: IdentityString) {
 
         private fun Char.isLatinUpperCaseLetter() =
             this in 'A'..'Z'
+
+        private const val GATEWAY_ID_PREFIX = "*"
     }
 }
 

@@ -1,6 +1,7 @@
 package ch.threema.app.tasks
 
-import ch.threema.app.managers.ServiceManager
+import ch.threema.app.di.ServiceManagerProvider
+import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.multidevice.unlinking.DropDevicesIntent
 import ch.threema.app.multidevice.unlinking.runDropDevicesSteps
 import ch.threema.base.utils.getThreemaLogger
@@ -16,20 +17,21 @@ private val logger = getThreemaLogger("DeactivateMultiDeviceIfAloneTask")
  * This task should be run periodically to check whether this is the only device in the device group. If this is the case, this task will deactivate
  * multi device.
  */
-class DeactivateMultiDeviceIfAloneTask() : ActiveTask<Unit>, PersistableTask, KoinComponent {
-    private val serviceManager: ServiceManager by inject()
+class DeactivateMultiDeviceIfAloneTask : ActiveTask<Unit>, PersistableTask, KoinComponent {
+    private val multiDeviceManager: MultiDeviceManager by inject()
+    private val serviceManagerProvider: ServiceManagerProvider by inject()
 
     override val type = "DeactivateMultiDeviceIfAloneTask"
 
     override suspend fun invoke(handle: ActiveTaskCodec) {
-        if (!serviceManager.multiDeviceManager.isMultiDeviceActive) {
+        if (!multiDeviceManager.isMultiDeviceActive) {
             logger.error("Multi device is already deactivated")
             return
         }
 
         runDropDevicesSteps(
             intent = DropDevicesIntent.DeactivateIfAlone,
-            serviceManager = serviceManager,
+            serviceManager = serviceManagerProvider.require(),
             handle = handle,
         )
     }

@@ -1,7 +1,6 @@
 package ch.threema.app.tasks
 
 import androidx.annotation.WorkerThread
-import ch.threema.app.managers.ServiceManager
 import ch.threema.app.multidevice.IS_FS_SUPPORTED_WITH_MD
 import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.multidevice.PersistedMultiDeviceProperties
@@ -40,6 +39,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("DeviceLinkingPartOneTask")
 
@@ -53,19 +54,17 @@ private val supportedVersionRange = 0..0
 class DeviceLinkingPartOneTask(
     private val deviceLinkingController: DeviceLinkingController,
     private val deviceJoinOfferUri: String,
-    private val serviceManager: ServiceManager,
     private val taskCancelledSignal: Deferred<Unit>,
-) : ActiveTask<Result<RendezvousConnection>> {
+) : ActiveTask<Result<RendezvousConnection>>, KoinComponent {
     override val type: String = "DeviceLinkingPartOneTask"
 
-    private val multiDeviceManager: MultiDeviceManager by lazy { serviceManager.multiDeviceManager }
-    private val contactService: ContactService by lazy { serviceManager.contactService }
-    private val userService: UserService by lazy { serviceManager.userService }
-    private val fsMessageProcessor: ForwardSecurityMessageProcessor by lazy { serviceManager.forwardSecurityMessageProcessor }
-    private val taskCreator: TaskCreator by lazy { serviceManager.taskCreator }
-
-    private val okHttpClient: OkHttpClient by lazy { serviceManager.okHttpClient }
-    private val secureRandom: SecureRandom by lazy { secureRandom() }
+    private val multiDeviceManager: MultiDeviceManager by inject()
+    private val contactService: ContactService by inject()
+    private val userService: UserService by inject()
+    private val fsMessageProcessor: ForwardSecurityMessageProcessor by inject()
+    private val taskCreator: TaskCreator by inject()
+    private val okHttpClient: OkHttpClient by inject()
+    private val secureRandom: SecureRandom by inject()
 
     override suspend fun invoke(handle: ActiveTaskCodec): Result<RendezvousConnection> {
         val establishRendezvousConnectionResult: Result<RendezvousConnection> = try {

@@ -19,7 +19,7 @@ import ch.threema.android.buildActivityIntent
 import ch.threema.android.buildIntent
 import ch.threema.app.R
 import ch.threema.app.activities.DisableBatteryOptimizationsActivity
-import ch.threema.app.activities.ThreemaToolbarActivity
+import ch.threema.app.activities.ThreemaLegacyActivity
 import ch.threema.app.logging.DebugLogHelper
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.ui.InsetSides
@@ -35,7 +35,7 @@ import org.koin.android.ext.android.inject
 
 private val logger = getThreemaLogger("ProblemSolverActivity")
 
-class ProblemSolverActivity : ThreemaToolbarActivity() {
+class ProblemSolverActivity : ThreemaLegacyActivity() {
     init {
         logScreenVisibility(logger)
     }
@@ -44,17 +44,11 @@ class ProblemSolverActivity : ThreemaToolbarActivity() {
     private val preferenceService: PreferenceService by inject()
     private val debugLogHelper: DebugLogHelper by inject()
 
-    override fun getLayoutResource() = R.layout.activity_problemsolver
-
-    override fun initActivity(savedInstanceState: Bundle?): Boolean {
-        if (!super.initActivity(savedInstanceState)) {
-            return false
-        }
+    override fun initActivity(savedInstanceState: Bundle?) {
+        setContentView(R.layout.activity_problemsolver)
 
         val toolbar = findViewById<MaterialToolbar>(R.id.material_toolbar)
         toolbar.setNavigationOnClickListener { finish() }
-
-        return true
     }
 
     override fun handleDeviceInsets() {
@@ -190,7 +184,7 @@ class ProblemSolverActivity : ThreemaToolbarActivity() {
                 startActivity(intent)
             }
             Problem.DEBUG_LOG_FORCE_ENABLED,
-            Problem.DEPRECATED_ANDROID_VERSION,
+            Problem.RETIRED_ANDROID_VERSION,
             -> Unit
         }
         updateViews()

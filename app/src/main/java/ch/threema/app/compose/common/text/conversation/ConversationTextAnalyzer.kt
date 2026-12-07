@@ -5,11 +5,11 @@ import ch.threema.android.ResolvableString
 import ch.threema.android.ResourceIdString
 import ch.threema.app.R
 import ch.threema.app.compose.common.text.conversation.ConversationTextAnalyzer.Result.SearchResult
-import ch.threema.app.emojis.EmojiParser
-import ch.threema.app.emojis.SpriteCoordinates
 import ch.threema.data.datatypes.ContactNameFormat
 import ch.threema.data.datatypes.MentionNameData
 import ch.threema.domain.types.Mention
+import ch.threema.feature.emoji.EmojiParser
+import ch.threema.feature.emoji.SpriteCoordinates
 
 object ConversationTextAnalyzer {
     /**

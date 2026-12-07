@@ -1,6 +1,5 @@
 package testdata
 
-import ch.threema.app.managers.ServiceManager
 import ch.threema.app.messagereceiver.ContactMessageReceiver
 import ch.threema.app.messagereceiver.DistributionListMessageReceiver
 import ch.threema.app.messagereceiver.GroupMessageReceiver
@@ -48,7 +47,9 @@ import ch.threema.domain.taskmanager.TaskManager
 import ch.threema.domain.types.GroupDatabaseId
 import ch.threema.domain.types.Identity
 import ch.threema.domain.types.IdentityString
-import ch.threema.storage.DatabaseService
+import ch.threema.storage.factories.ContactMessageModelFactory
+import ch.threema.storage.factories.DistributionListMessageModelFactory
+import ch.threema.storage.factories.GroupMessageModelFactory
 import ch.threema.storage.models.ContactModel
 import ch.threema.storage.models.ConversationModel
 import ch.threema.storage.models.DistributionListModel
@@ -114,10 +115,9 @@ object TestData {
         identity: Identity,
         conversationVisibility: ConversationVisibility = ConversationVisibility.NORMAL,
         databaseBackendMock: DatabaseBackend = mockk(relaxed = true),
-        databaseServiceMock: DatabaseService = mockk(relaxed = true),
+        contactMessageModelFactoryMock: ContactMessageModelFactory = mockk(relaxed = true),
         blockedIdentitiesServiceMock: BlockedIdentitiesService = mockk(relaxed = true),
         contactModelRepositoryMock: ContactModelRepository = mockk(relaxed = true),
-        serviceManagerMock: ServiceManager = mockk(relaxed = true),
         multiDeviceManager: MultiDeviceManager = mockk(relaxed = true),
         taskManager: TaskManager = mockk(relaxed = true),
         contactServiceMock: ContactService = mockk(relaxed = true),
@@ -129,8 +129,7 @@ object TestData {
                 conversationVisibility = conversationVisibility,
                 contactModelRepositoryMock = contactModelRepositoryMock,
                 databaseBackendMock = databaseBackendMock,
-                databaseServiceMock = databaseServiceMock,
-                serviceManagerMock = serviceManagerMock,
+                contactMessageModelFactoryMock = contactMessageModelFactoryMock,
                 multiDeviceManager = multiDeviceManager,
                 taskManager = taskManager,
                 blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
@@ -154,8 +153,7 @@ object TestData {
         conversationVisibility: ConversationVisibility = ConversationVisibility.NORMAL,
         contactModelRepositoryMock: ContactModelRepository = mockk(relaxed = true),
         databaseBackendMock: DatabaseBackend = mockk(relaxed = true),
-        databaseServiceMock: DatabaseService = mockk(relaxed = true),
-        serviceManagerMock: ServiceManager = mockk(relaxed = true),
+        contactMessageModelFactoryMock: ContactMessageModelFactory = mockk(relaxed = true),
         blockedIdentitiesServiceMock: BlockedIdentitiesService = mockk(relaxed = true),
         contactServiceMock: ContactService = mockk(relaxed = true),
         identityStoreMock: IdentityStore = mockk(relaxed = true),
@@ -195,16 +193,18 @@ object TestData {
             contactModelOld,
             /* contactService = */
             contactServiceMock,
-            /* serviceManager = */
-            serviceManagerMock,
-            /* databaseService = */
-            databaseServiceMock,
+            /* taskManager */
+            mockk<TaskManager>(),
+            /* contactMessageModelFactory = */
+            contactMessageModelFactoryMock,
             /* identityStore = */
             identityStoreMock,
             /* blockedIdentitiesService = */
             blockedIdentitiesServiceMock,
             /* contactModelRepository = */
             contactModelRepositoryMock,
+            /* multiDeviceManager */
+            mockk<MultiDeviceManager>(),
         )
     }
 
@@ -222,12 +222,10 @@ object TestData {
         createdAt: Instant = utcDate(2025, 10, 25),
         conversationVisibility: ConversationVisibility = ConversationVisibility.NORMAL,
         groupServiceMock: GroupService = mockk(relaxed = true),
-        databaseServiceMock: DatabaseService = mockk(relaxed = true),
         databaseBackendMock: DatabaseBackend = mockk(relaxed = true),
         userServiceMock: UserService = mockk(relaxed = true),
         contactModelRepositoryMock: ContactModelRepository = mockk(relaxed = true),
         groupModelRepositoryMock: GroupModelRepository = mockk(relaxed = true),
-        serviceManagerMock: ServiceManager = mockk(relaxed = true),
         multiDeviceManager: MultiDeviceManager = mockk(relaxed = true),
         taskManager: TaskManager = mockk(relaxed = true),
     ): ConversationModel {
@@ -242,14 +240,12 @@ object TestData {
                 createdAt = createdAt,
                 conversationVisibility = conversationVisibility,
                 groupServiceMock = groupServiceMock,
-                databaseServiceMock = databaseServiceMock,
                 databaseBackendMock = databaseBackendMock,
                 userServiceMock = userServiceMock,
                 contactModelRepositoryMock = contactModelRepositoryMock,
                 groupModelRepositoryMock = groupModelRepositoryMock,
-                serviceManagerMock = serviceManagerMock,
-                multiDeviceManager = multiDeviceManager,
-                taskManager = taskManager,
+                multiDeviceManagerMock = multiDeviceManager,
+                taskManagerMock = taskManager,
             ),
         ).apply {
             this.conversationVisibility = conversationVisibility
@@ -271,14 +267,13 @@ object TestData {
         createdAt: Instant = utcDate(2025, 10, 25),
         conversationVisibility: ConversationVisibility = ConversationVisibility.NORMAL,
         groupServiceMock: GroupService = mockk(relaxed = true),
-        databaseServiceMock: DatabaseService = mockk(relaxed = true),
+        groupMessageModelFactoryMock: GroupMessageModelFactory = mockk(relaxed = true),
         databaseBackendMock: DatabaseBackend = mockk(relaxed = true),
         userServiceMock: UserService = mockk(relaxed = true),
         contactModelRepositoryMock: ContactModelRepository = mockk(relaxed = true),
         groupModelRepositoryMock: GroupModelRepository = mockk(relaxed = true),
-        serviceManagerMock: ServiceManager = mockk(relaxed = true),
-        multiDeviceManager: MultiDeviceManager = mockk(relaxed = true),
-        taskManager: TaskManager = mockk(relaxed = true),
+        multiDeviceManagerMock: MultiDeviceManager = mockk(relaxed = true),
+        taskManagerMock: TaskManager = mockk(relaxed = true),
     ): GroupMessageReceiver {
         val groupIdentity = GroupIdentity(
             creatorIdentity = creatorIdentity.value,
@@ -311,8 +306,8 @@ object TestData {
             ),
             databaseBackend = databaseBackendMock,
             identityProvider = TestIdentityProvider(ownIdentity),
-            multiDeviceManager = multiDeviceManager,
-            taskManager = taskManager,
+            multiDeviceManager = multiDeviceManagerMock,
+            taskManager = taskManagerMock,
             globalEventBuses = mockk(relaxed = true),
         )
 
@@ -345,16 +340,18 @@ object TestData {
             groupModelOld,
             /* groupService = */
             groupServiceMock,
-            /* databaseService = */
-            databaseServiceMock,
+            /* groupMessageModelFactory = */
+            groupMessageModelFactoryMock,
             /* userService = */
             userServiceMock,
             /* contactModelRepository = */
             contactModelRepositoryMock,
             /* groupModelRepository = */
             groupModelRepositoryMock,
-            /* serviceManager = */
-            serviceManagerMock,
+            /* taskManager = */
+            taskManagerMock,
+            /* multiDeviceManager */
+            multiDeviceManagerMock,
         )
     }
 
@@ -371,8 +368,6 @@ object TestData {
         contactServiceMock: ContactService = mockk(relaxed = true),
         contactModelRepositoryMock: ContactModelRepository = mockk(relaxed = true),
         databaseBackendMock: DatabaseBackend = mockk(relaxed = true),
-        databaseServiceMock: DatabaseService = mockk(relaxed = true),
-        serviceManagerMock: ServiceManager = mockk(relaxed = true),
         multiDeviceManager: MultiDeviceManager = mockk(relaxed = true),
         taskManager: TaskManager = mockk(relaxed = true),
         blockedIdentitiesServiceMock: BlockedIdentitiesService = mockk(relaxed = true),
@@ -387,8 +382,6 @@ object TestData {
                 contactServiceMock = contactServiceMock,
                 contactModelRepositoryMock = contactModelRepositoryMock,
                 databaseBackendMock = databaseBackendMock,
-                databaseServiceMock = databaseServiceMock,
-                serviceManagerMock = serviceManagerMock,
                 multiDeviceManager = multiDeviceManager,
                 taskManager = taskManager,
                 blockedIdentitiesServiceMock = blockedIdentitiesServiceMock,
@@ -407,8 +400,8 @@ object TestData {
         contactServiceMock: ContactService = mockk(relaxed = true),
         contactModelRepositoryMock: ContactModelRepository = mockk(relaxed = true),
         databaseBackendMock: DatabaseBackend = mockk(relaxed = true),
-        databaseServiceMock: DatabaseService = mockk(relaxed = true),
-        serviceManagerMock: ServiceManager = mockk(relaxed = true),
+        contactMessageModelFactoryMock: ContactMessageModelFactory = mockk(relaxed = true),
+        distributionListMessageModelFactoryMock: DistributionListMessageModelFactory = mockk(relaxed = true),
         multiDeviceManager: MultiDeviceManager = mockk(relaxed = true),
         taskManager: TaskManager = mockk(relaxed = true),
         blockedIdentitiesServiceMock: BlockedIdentitiesService = mockk(relaxed = true),
@@ -440,16 +433,18 @@ object TestData {
                 contactModelOld,
                 /* contactService = */
                 contactServiceMock,
-                /* serviceManager = */
-                serviceManagerMock,
-                /* databaseService = */
-                databaseServiceMock,
+                /* taskManager */
+                mockk<TaskManager>(),
+                /* contactMessageModelFactory = */
+                contactMessageModelFactoryMock,
                 /* identityStore = */
                 identityStoreMock,
                 /* blockedIdentitiesService = */
                 blockedIdentitiesServiceMock,
                 /* contactModelRepository = */
                 contactModelRepositoryMock,
+                /* multiDeviceManager */
+                mockk<MultiDeviceManager>(),
             )
         }
 
@@ -459,8 +454,8 @@ object TestData {
         }
 
         return DistributionListMessageReceiver(
-            /* databaseService = */
-            databaseServiceMock,
+            /* distributionListMessageModelFactory = */
+            distributionListMessageModelFactoryMock,
             /* contactService = */
             contactServiceMock,
             /* distributionListModel = */
@@ -514,7 +509,7 @@ object TestData {
                 conversationVisibility = conversationVisibility,
                 conversationCategory = conversationCategory,
                 androidContactLookupInfo = null,
-                localAvatarExpires = null,
+                localProfilePictureExpires = null,
                 isRestored = isRestored,
                 profilePictureBlobId = null,
                 jobTitle = null,
@@ -551,7 +546,7 @@ object TestData {
         conversationVisibility: ConversationVisibility = ConversationVisibility.NORMAL,
         conversationCategory: ConversationCategory = ConversationCategory.DEFAULT,
         androidContactLookupInfo: AndroidContactLookupInfo? = null,
-        localAvatarExpires: Instant? = null,
+        localProfilePictureExpires: Instant? = null,
         isRestored: Boolean = false,
         profilePictureBlobId: ByteArray? = null,
         jobTitle: String? = null,
@@ -579,7 +574,7 @@ object TestData {
         conversationVisibility = conversationVisibility,
         conversationCategory = conversationCategory,
         androidContactLookupInfo = androidContactLookupInfo,
-        localAvatarExpires = localAvatarExpires,
+        localProfilePictureExpires = localProfilePictureExpires,
         isRestored = isRestored,
         profilePictureBlobId = profilePictureBlobId,
         jobTitle = jobTitle,

@@ -474,6 +474,7 @@ http://www.7-zip.org eller https://itunes.apple.com/us/app/the-unarchiver/id4254
     <string name="prefs_title_remove_wallpapers">Fjern alle bakgrunner</string>
     <string name="really_remove_wallpapers">Vil du virkelig fjerne alle bakgrunner?</string>
     <string name="wallpapers_removed">Bakgrunner fjernet</string>
+    <!-- Confirmation dialog text shown before removing duplicate contact names. %1$s is a placeholder for the contact name that will be removed, %2$d is a placeholder for the number of contacts that share that name. -->
     <string name="invalid_backup">Ugyldig sikkerhetskopi-data. Kan ikke gjenopprette.</string>
     <string name="invalid_zip_restore_failed">Gjenoppretting feilet. Ugyldig gjenopprettingsfil: %1$s</string>
     <string name="revocation_explain">Passordet du skriver inn her gjør at du kan trekke tilbake din ID hos https://myid.threema.ch/revoke i tilfelle du mister det eller det blir stjålet.</string>
@@ -581,6 +582,7 @@ http://www.7-zip.org eller https://itunes.apple.com/us/app/the-unarchiver/id4254
     <string name="confirm_your_pin">Bekreft din PIN-kode</string>
     <string name="too_many_incorrect_attempts">For mange feil forsøk. Prøv igjen om %s sekunder.</string>
     <string name="no_lockscreen_set">Ingen låseskjerm er angitt.</string>
+    <!-- Error message shown in toast when the user tries to access a screen that requires biometric authentication, but no biometrics are available -->
     <string name="on">På</string>
     <string name="off">Av</string>
     <string name="new_wizard_select_country">Velg ditt land</string>
@@ -1290,7 +1292,7 @@ Om du bytter til en ny enhet, vennligst avinstaller eller deaktiver %s på den g
     <string name="spam_report_dialog_block_checkbox">Blokker og slett samtalen også</string>
     <string name="spam_report_dialog_title">Rapporter %s</string>
     <string name="spam_successfully_reported">Denne IDen har blitt rapportert for å sende spam.</string>
-    <string name="spam_error_reporting">En feil skjedde under rapporteringen av spam: %s</string>
+    <string name="spam_error_reporting">En feil skjedde under rapporteringen av spam</string>
     <string name="spam_report_short">Rapporter</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="wizard_incompatible_contact_sync_params">Det er valgt inkompatible MDM parametre. ${app_name_short} MDM parameter th_contact_sync kan ikke bli satt til \"True\" om brukerbegrensning DISALLOW_MODIFY_ACCOUNTS er valgt. Vennligst kontakt enhetens administrator.</string>
@@ -1319,7 +1321,6 @@ Om du bytter til en ny enhet, vennligst avinstaller eller deaktiver %s på den g
     <string name="prefs_summary_hibernation_api_32">For å unngå at ${app_name} blir pauset av systemet etter en periode med inaktivitet, vennligst slå av innstillingen: \"Fjern tillatelser og frigjør plass\".</string>
     <!-- ${app_name} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="prefs_summary_hibernation_api">For å unngå at ${app_name} blir pauset av systemet etter en periode med inaktivitet, vennligst slå av innstillingen: \"Sett en app i dvale om den er ubrukt\"</string>
-    <string name="unable_to_fetch_configuration">Ute av stand til å hente data fra konfigurasjonsserver. Prøv igjen senere.</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="fetch2_failure">Synkronisering med server mislyktes.</string>
     <string name="no_members_support_group_calls">Det er ingen andre medlemmer i denne gruppen som er i stand til å svare på gruppesamtale</string>
@@ -1442,6 +1443,8 @@ Om du bytter til en ny enhet, vennligst avinstaller eller deaktiver %s på den g
     <string name="problemsolver_explain_app_battery_usgae_optimized">Appen har ikke tillatelse til å opprettholde en permanent tilkobling til serverne, noe som er nødvendig for at ${app_name_short} Push skal fungere. Du vil ikke få varsel om nye meldinger så lenge appen er i bakgrunnen. For å løse dette, trykk på \"Batteribruk\" og velg \"Ubegrenset\".</string>
     <!-- Title of warning message that informs the user that the version of Android they are using will soon no longer be supported. -->
     <!-- Details of warning message that informs the user that the version of Android they are using will soon no longer be supported. ${app_name} is a placeholder that should be kept as-is and not translated. -->
+    <!-- Title of warning message that informs the user that their app is no longer supported. -->
+    <!-- Details of warning message that informs the user that their app is no longer supported. ${company_name}, ${app_name} and ${app_name_short} are placeholders that need to be kept as-is and not translated. -->
     <string name="problemsolver_to_settings">Til innstillinger</string>
     <!-- Label on button to dismiss/hide a warning -->
     <string name="prefs_advanced_options">Avanserte innstillinger</string>

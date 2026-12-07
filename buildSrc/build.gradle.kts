@@ -35,7 +35,7 @@ fun RepositoryHandler.dependencyProxy() {
         return
     }
 
-    val repositoryUri = uri("${config.apiV4Url}/virtual_registries/packages/maven/1")
+    val repositoryUri = uri("${config.apiV4Url}/virtual_registries/packages/maven/2")
 
     maven {
         url = repositoryUri

@@ -1,12 +1,12 @@
 package ch.threema.app.tasks
 
 import androidx.work.await
+import ch.threema.app.androidcontactsync.ContactSyncService
 import ch.threema.app.managers.ServiceManager
 import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.multidevice.linking.DeviceLinkingCancelledException
 import ch.threema.app.multidevice.linking.DeviceLinkingDataCollector
 import ch.threema.app.multidevice.linking.DeviceLinkingException
-import ch.threema.app.services.ContactsSyncAdapterService
 import ch.threema.app.webclient.services.instance.DisconnectContext
 import ch.threema.app.workers.AutoDeleteWorker
 import ch.threema.app.workers.ContactUpdateWorker
@@ -42,6 +42,7 @@ class DeviceLinkingPartTwoTask(
     private val autoDeleteWorkerScheduler: AutoDeleteWorker.Scheduler by inject()
     private val workSyncWorkerScheduler: WorkSyncWorker.Scheduler by inject()
     private val contactUpdateWorkerScheduler: ContactUpdateWorker.Scheduler by inject()
+    private val contactSyncService: ContactSyncService by inject()
 
     override val type: String = "DeviceLinkingPartTwoTask"
 
@@ -130,7 +131,7 @@ class DeviceLinkingPartTwoTask(
     private fun getStateChangingProcesses(): List<StateChangingProcess> = listOf(
         StateChangingProcess(
             "ContactSyncAdapter",
-            { disableContactSyncAdapter() },
+            { disableContactSync() },
             { enableContactSyncAdapter() },
         ),
         StateChangingProcess("AutoDeleteWorker", ::pauseAutoDeleteWorker, ::resumeAutoDeleteWorker),
@@ -168,12 +169,12 @@ class DeviceLinkingPartTwoTask(
         }
     }
 
-    private fun disableContactSyncAdapter() {
-        ContactsSyncAdapterService.disableSync()
+    private suspend fun disableContactSync() {
+        contactSyncService.suppressSync(suppress = true)
     }
 
-    private fun enableContactSyncAdapter() {
-        ContactsSyncAdapterService.enableSync()
+    private suspend fun enableContactSyncAdapter() {
+        contactSyncService.suppressSync(suppress = false)
     }
 
     private suspend fun pauseAutoDeleteWorker() {
@@ -201,7 +202,7 @@ class DeviceLinkingPartTwoTask(
     }
 
     private fun pauseWebClientSessions() {
-        serviceManager.webClientServiceManager.sessionService.stopAll(
+        serviceManager.webClientServiceManager.webClientSessionService.stopAll(
             DisconnectContext.byUs(
                 DisconnectContext.REASON_SESSION_STOPPED,
             ),

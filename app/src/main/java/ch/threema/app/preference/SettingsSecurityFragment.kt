@@ -140,6 +140,11 @@ class SettingsSecurityFragment : ThreemaPreferenceFragment(), PasswordEntryDialo
         graceTimePreference = getPref(R.string.preferences__pin_lock_grace_time)
         masterKeyPreference = getPref(getString(R.string.preferences__masterkey_passphrase))
         masterKeySwitchPreference = getPref(getString(R.string.preferences__masterkey_switch))
+
+        // Stable view ids for UI tests
+        lockMechanismPreference.setViewId(R.id.security_lock_mechanism)
+        pinPreference.setViewId(R.id.security_set_pin)
+        uiLockSwitchPreference.setViewId(R.id.security_app_lock)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -299,7 +304,8 @@ class SettingsSecurityFragment : ThreemaPreferenceFragment(), PasswordEntryDialo
 
     private fun isBiometricLockSupported(): Boolean =
         when (appLockUtil.getBiometricsAuthenticatorState()) {
-            AppLockUtil.BiometricsState.AVAILABLE -> true
+            AppLockUtil.BiometricsState.AVAILABLE_OR_UNKNOWN,
+            -> true
             AppLockUtil.BiometricsState.OTHER,
             AppLockUtil.BiometricsState.NO_PERMISSION,
             AppLockUtil.BiometricsState.NO_HARDWARE,
@@ -412,7 +418,7 @@ class SettingsSecurityFragment : ThreemaPreferenceFragment(), PasswordEntryDialo
             AppLockUtil.BiometricsState.OTHER,
             -> showToast(R.string.biometrics_not_avilable)
 
-            AppLockUtil.BiometricsState.AVAILABLE -> setBiometricLock()
+            AppLockUtil.BiometricsState.AVAILABLE_OR_UNKNOWN -> setBiometricLock()
         }
     }
 
@@ -440,15 +446,21 @@ class SettingsSecurityFragment : ThreemaPreferenceFragment(), PasswordEntryDialo
                     Snackbar.make(fragmentView, R.string.biometric_authentication_successful, Snackbar.LENGTH_LONG).show()
                     updateLockPreferences()
                 }
-
                 AppLockUtil.AuthenticationResult.CancelledByUser -> Unit
+                AppLockUtil.AuthenticationResult.Error.MissingBiometrics -> {
+                    logger.error("Failed to enable the biometric app lock: missing biometrics")
+                    showToast(R.string.an_error_occurred)
+                }
+                is AppLockUtil.AuthenticationResult.Error.BiometricsFailed -> {
+                    logger.error("Failed to enable biometric app lock: biometrics failed")
+                    showToast(R.string.an_error_occurred)
+                }
                 AppLockUtil.AuthenticationResult.Error.MissingDeviceLock -> {
                     logger.error("Failed to enable the biometric app lock because no device lock is currently configured")
-                    showToast(R.string.error)
+                    showToast(R.string.an_error_occurred)
                 }
-
                 is AppLockUtil.AuthenticationResult.Error.Other -> {
-                    logger.error("Failed to enable the biometric app lock")
+                    logger.error("Failed to enable the biometric app lock: code {}", result.code)
                     showToast("${result.message} (${result.code})")
                 }
             }

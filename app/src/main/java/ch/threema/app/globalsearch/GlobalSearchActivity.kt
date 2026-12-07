@@ -20,7 +20,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import ch.threema.android.buildActivityIntent
 import ch.threema.app.R
 import ch.threema.app.activities.ComposeMessageActivity
-import ch.threema.app.activities.ThreemaToolbarActivity
+import ch.threema.app.activities.ThreemaLegacyActivity
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.ContactService
 import ch.threema.app.services.GroupService
@@ -55,7 +55,7 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
 
 private val logger = getThreemaLogger("GlobalSearchActivity")
 
-class GlobalSearchActivity : ThreemaToolbarActivity(), SearchView.OnQueryTextListener {
+class GlobalSearchActivity : ThreemaLegacyActivity(), SearchView.OnQueryTextListener {
     init {
         logScreenVisibility(logger)
     }
@@ -110,8 +110,6 @@ class GlobalSearchActivity : ThreemaToolbarActivity(), SearchView.OnQueryTextLis
         return true
     }
 
-    override fun getLayoutResource(): Int = R.layout.activity_global_search
-
     override fun handleDeviceInsets() {
         super.handleDeviceInsets()
 
@@ -120,10 +118,8 @@ class GlobalSearchActivity : ThreemaToolbarActivity(), SearchView.OnQueryTextLis
         )
     }
 
-    override fun initActivity(savedInstanceState: Bundle?): Boolean {
-        if (!super.initActivity(savedInstanceState)) {
-            return false
-        }
+    override fun initActivity(savedInstanceState: Bundle?) {
+        setContentView(R.layout.activity_global_search)
 
         if (supportActionBar != null) {
             searchBar = toolbar as SearchBar
@@ -215,7 +211,6 @@ class GlobalSearchActivity : ThreemaToolbarActivity(), SearchView.OnQueryTextLis
         }
 
         onQueryTextChange(null)
-        return true
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -224,10 +219,7 @@ class GlobalSearchActivity : ThreemaToolbarActivity(), SearchView.OnQueryTextLis
         val searchMenuItem = menu.findItem(R.id.menu_action_search)
         searchView = searchMenuItem.actionView as ThreemaSearchView?
         searchView?.let {
-            if (ConfigUtils.isLandscape(this)) {
-                it.maxWidth = Int.MAX_VALUE
-            }
-
+            it.maxWidth = Int.MAX_VALUE
             ConfigUtils.adjustSearchViewPadding(it)
             it.queryHint = getString(R.string.global_search_empty_view_text)
             it.setOnQueryTextListener(this)

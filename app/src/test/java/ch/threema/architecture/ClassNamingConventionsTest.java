@@ -16,8 +16,13 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 @RunWith(ArchUnitRunner.class)
 @AnalyzeClasses(packages = THREEMA_ROOT_PACKAGE)
 public class ClassNamingConventionsTest {
+
+    /**
+     * Excludes classes that extend ViewModel purely as a retention mechanism rather than as a role, see {@code SingleConversationViewModelStoreOwner}
+     */
     @ArchTest
     public static final ArchRule viewModelImplementations = classes().that().areAssignableTo(ViewModel.class)
+        .and().haveSimpleNameNotEndingWith("ViewModelStoreOwner")
         .should().haveSimpleNameEndingWith("ViewModel");
 
     @ArchTest

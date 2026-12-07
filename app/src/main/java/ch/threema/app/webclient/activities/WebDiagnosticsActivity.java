@@ -63,10 +63,10 @@ import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 import androidx.appcompat.app.ActionBar;
 import ch.threema.app.R;
-import ch.threema.app.activities.ThreemaToolbarActivity;
+import ch.threema.app.activities.ThreemaLegacyActivity;
 import ch.threema.app.asynctasks.SendToSupportBackgroundTask;
 import ch.threema.app.asynctasks.SendToSupportResult;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.TextEntryDialog;
 import ch.threema.app.messagereceiver.MessageReceiver;
 import ch.threema.app.ui.InsetSides;
@@ -89,8 +89,12 @@ import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
 @SuppressWarnings("FieldCanBeLocal")
 @UiThread
-public class WebDiagnosticsActivity extends ThreemaToolbarActivity implements TextEntryDialog.TextEntryDialogClickListener {
+public class WebDiagnosticsActivity extends ThreemaLegacyActivity implements TextEntryDialog.TextEntryDialogClickListener {
     private static final Logger logger = getThreemaLogger("WebDiagnosticsActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
+
     private static final String DIALOG_TAG_SEND_VOIP_DEBUG = "svd";
 
     // Config
@@ -103,7 +107,7 @@ public class WebDiagnosticsActivity extends ThreemaToolbarActivity implements Te
     private static final int RTC_TEST_TIMEOUT_MS = 12000;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     // Views
     @Nullable
@@ -151,19 +155,6 @@ public class WebDiagnosticsActivity extends ThreemaToolbarActivity implements Te
     private BackgroundExecutor backgroundExecutor;
 
     @Override
-    protected void onCreate(@Nullable Bundle savedInstanceState) {
-        logger.trace("onCreate");
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        final ActionBar actionBar = getSupportActionBar();
-        if (actionBar != null) {
-            actionBar.setDisplayHomeAsUpEnabled(true);
-            actionBar.setTitle(R.string.webclient_diagnostics);
-        }
-    }
-
-    @Override
     protected void handleDeviceInsets() {
         super.handleDeviceInsets();
         ViewExtensionsKt.applyDeviceInsetsAsPadding(
@@ -173,9 +164,13 @@ public class WebDiagnosticsActivity extends ThreemaToolbarActivity implements Te
     }
 
     @Override
-    protected boolean initActivity(Bundle savedInstanceState) {
-        if (!super.initActivity(savedInstanceState)) {
-            return false;
+    protected void initActivity(Bundle savedInstanceState) {
+        setContentView(R.layout.activity_webclient_debug);
+
+        final ActionBar actionBar = getSupportActionBar();
+        if (actionBar != null) {
+            actionBar.setDisplayHomeAsUpEnabled(true);
+            actionBar.setTitle(R.string.webclient_diagnostics);
         }
 
         // Get view references
@@ -213,13 +208,6 @@ public class WebDiagnosticsActivity extends ThreemaToolbarActivity implements Te
         final ListView eventLog = findViewById(R.id.webclient_diagnostics_event_log);
         this.adapter = new ArrayAdapter<>(this, R.layout.item_webrtc_debug_list, this.eventLog);
         eventLog.setAdapter(this.adapter);
-
-        return true;
-    }
-
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_webclient_debug;
     }
 
     @Override

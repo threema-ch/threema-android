@@ -22,6 +22,7 @@ public class ArchitectureDefinitions {
         DATA = "data",
         DOMAIN = "domain",
         COMMON = "common",
+        FEATURE = "feature",
         LOCALCRYPTO = "localcrypto",
         LOGGING = "logging",
         STORAGE = "storage",
@@ -37,6 +38,7 @@ public class ArchitectureDefinitions {
         PACKAGE_DATA = THREEMA_ROOT_PACKAGE_DOT + DATA,
         PACKAGE_DOMAIN = THREEMA_ROOT_PACKAGE_DOT + DOMAIN,
         PACKAGE_COMMON = THREEMA_ROOT_PACKAGE_DOT + COMMON,
+        PACKAGE_FEATURE = THREEMA_ROOT_PACKAGE_DOT + FEATURE,
         PACKAGE_LOCALCRYPTO = THREEMA_ROOT_PACKAGE_DOT + LOCALCRYPTO,
         PACKAGE_LOGGING = THREEMA_ROOT_PACKAGE_DOT + LOGGING,
         PACKAGE_STORAGE = THREEMA_ROOT_PACKAGE_DOT + STORAGE,
@@ -55,6 +57,7 @@ public class ArchitectureDefinitions {
             .layer(ANDROID).definedBy(PACKAGE_ANDROID + "..")
             .layer(COMMON).definedBy(PACKAGE_COMMON + "..")
             .layer(BASE).definedBy(PACKAGE_BASE + "..")
+            .layer(FEATURE).definedBy(PACKAGE_FEATURE + "..")
             .layer(LOGGING).definedBy(PACKAGE_LOGGING + "..")
             .layer(ANNOTATION).definedBy(PACKAGE_ANNOTATION + "..")
             .layer(PROTOBUF).definedBy(PACKAGE_PROTOBUF + "..")

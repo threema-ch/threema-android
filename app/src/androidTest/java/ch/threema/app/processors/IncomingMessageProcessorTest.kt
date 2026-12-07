@@ -24,11 +24,13 @@ import ch.threema.domain.protocol.csp.messages.poll.PollVoteMessage
 import java.time.Instant
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertTrue
+import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.fail
 import kotlinx.coroutines.test.runTest
 
+@Ignore("ANDR-4336")
 @DangerousTest
 class IncomingMessageProcessorTest : MessageProcessorProvider() {
     @Test

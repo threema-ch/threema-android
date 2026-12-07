@@ -2,15 +2,17 @@
 use js_sys::Error;
 use serde::Serialize;
 use serde_bytes::ByteBuf;
-use tsify::Tsify;
+use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
 
-use crate::d2d_rendezvous::{self, RendezvousAuthenticationKey};
+use crate::{
+    bindings::wasm::utils::error::to_js_sys_error,
+    d2d_rendezvous::{self, RendezvousAuthenticationKey},
+};
 
 /// Binding version of [`d2d_rendezvous::RendezvousPathStateUpdate`].
 #[derive(Tsify, Serialize)]
 #[serde(tag = "state", rename_all = "kebab-case", rename_all_fields = "camelCase")]
-#[tsify(into_wasm_abi)]
 pub enum RendezvousPathStateUpdate {
     #[expect(missing_docs, reason = "Binding version")]
     AwaitingNominate { measured_rtt_ms: u32 },
@@ -40,7 +42,6 @@ impl From<d2d_rendezvous::RendezvousPathStateUpdate> for RendezvousPathStateUpda
 /// Binding version of [`d2d_rendezvous::RendezvousPathProcessResult`].
 #[derive(Tsify, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[tsify(into_wasm_abi)]
 pub struct RendezvousPathProcessResult {
     /// Binding version of [`d2d_rendezvous::RendezvousPathProcessResult::state_update`].
     pub state_update: Option<RendezvousPathStateUpdate>,
@@ -66,7 +67,6 @@ impl From<d2d_rendezvous::RendezvousPathProcessResult> for RendezvousPathProcess
 
 /// A list of outgoing frames to be enqueued on the respective paths.
 #[derive(Clone, Tsify, Serialize)]
-#[tsify(into_wasm_abi)]
 pub struct RendezvousOutgoingFrames(Vec<RendezvousOutgoingFrame>);
 
 impl From<Vec<(u32, d2d_rendezvous::RendezvousOutgoingFrame)>> for RendezvousOutgoingFrames {
@@ -78,7 +78,6 @@ impl From<Vec<(u32, d2d_rendezvous::RendezvousOutgoingFrame)>> for RendezvousOut
 /// An outgoing frame for an explicit path PID.
 #[derive(Clone, Tsify, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[tsify(into_wasm_abi)]
 pub struct RendezvousOutgoingFrame {
     /// The path's PID the outgoing frame should be sent on.
     pub pid: u32,
@@ -151,9 +150,16 @@ impl RendezvousProtocol {
     /// The initial outgoing frames to be enqueued on the respective paths.
     ///
     /// Only relevant when constructing the protocol with the RRD role.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the (de)serialization fails.
     #[wasm_bindgen(js_name = initialOutgoingFrames)]
-    pub fn initial_outgoing_frames(&mut self) -> Option<RendezvousOutgoingFrames> {
-        self.initial_outgoing_frames.take()
+    pub fn initial_outgoing_frames(&mut self) -> Result<Option<Ts<RendezvousOutgoingFrames>>, Error> {
+        self.initial_outgoing_frames
+            .take()
+            .map(|result| result.into_ts().map_err(to_js_sys_error))
+            .transpose()
     }
 
     /// See [`d2d_rendezvous::RendezvousProtocol::is_nominator`].
@@ -182,30 +188,48 @@ impl RendezvousProtocol {
     /// Binding version of [`d2d_rendezvous::RendezvousProtocol::process_frame`].
     #[expect(clippy::missing_errors_doc, reason = "Binding version")]
     #[wasm_bindgen(js_name = processFrame)]
-    pub fn process_frame(&mut self, pid: u32) -> Result<Option<RendezvousPathProcessResult>, Error> {
-        self.inner
+    pub fn process_frame(&mut self, pid: u32) -> Result<Option<Ts<RendezvousPathProcessResult>>, Error> {
+        let Some(result) = self
+            .inner
             .process_frame(pid)
-            .map(|result| result.map(RendezvousPathProcessResult::from))
-            .map_err(|error| Error::new(format!("Could not process frame: {error}").as_ref()))
+            .map_err(|error| Error::new(format!("Could not process frame: {error}").as_ref()))?
+        else {
+            return Ok(None);
+        };
+
+        Ok(Some(
+            RendezvousPathProcessResult::from(result)
+                .into_ts()
+                .map_err(to_js_sys_error)?,
+        ))
     }
 
     /// Binding version of [`d2d_rendezvous::RendezvousProtocol::nominate_path`].
     #[expect(clippy::missing_errors_doc, reason = "Binding version")]
     #[wasm_bindgen(js_name = nominatePath)]
-    pub fn nominate_path(&mut self, pid: u32) -> Result<RendezvousPathProcessResult, Error> {
-        self.inner
-            .nominate_path(pid)
-            .map(RendezvousPathProcessResult::from)
-            .map_err(|error| Error::new(format!("Could not nominate path: {error}").as_ref()))
+    pub fn nominate_path(&mut self, pid: u32) -> Result<Ts<RendezvousPathProcessResult>, Error> {
+        RendezvousPathProcessResult::from(
+            self.inner
+                .nominate_path(pid)
+                .map_err(|error| Error::new(format!("Could not nominate path: {error}").as_ref()))?,
+        )
+        .into_ts()
+        .map_err(to_js_sys_error)
     }
 
     /// Binding version of [`d2d_rendezvous::RendezvousProtocol::create_ulp_frame`].
     #[expect(clippy::missing_errors_doc, reason = "Binding version")]
     #[wasm_bindgen(js_name = createUlpFrame)]
-    pub fn create_ulp_frame(&mut self, outgoing_data: Vec<u8>) -> Result<RendezvousPathProcessResult, Error> {
-        self.inner
-            .create_ulp_frame(outgoing_data)
-            .map(RendezvousPathProcessResult::from)
-            .map_err(|error| Error::new(format!("Could not create ULP frame: {error}").as_ref()))
+    pub fn create_ulp_frame(
+        &mut self,
+        outgoing_data: Vec<u8>,
+    ) -> Result<Ts<RendezvousPathProcessResult>, Error> {
+        RendezvousPathProcessResult::from(
+            self.inner
+                .create_ulp_frame(outgoing_data)
+                .map_err(|error| Error::new(format!("Could not create ULP frame: {error}").as_ref()))?,
+        )
+        .into_ts()
+        .map_err(to_js_sys_error)
     }
 }

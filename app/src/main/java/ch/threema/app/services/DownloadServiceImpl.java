@@ -3,6 +3,7 @@ package ch.threema.app.services;
 import android.content.Context;
 import android.os.PowerManager;
 
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.base.crypto.NaCl;
 
 import org.slf4j.Logger;
@@ -29,7 +30,7 @@ import ch.threema.common.ByteArrayExtensionsKt;
 import ch.threema.domain.protocol.blob.BlobLoader;
 import ch.threema.domain.protocol.blob.BlobScope;
 
-public class DownloadServiceImpl implements DownloadService {
+public class DownloadServiceImpl implements DownloadService, JavaCompatSessionAware {
     private static final Logger logger = getThreemaLogger("DownloadServiceImpl");
 
     private static final String TAG = "DownloadService";
@@ -290,5 +291,15 @@ public class DownloadServiceImpl implements DownloadService {
     private File getTemporaryDownloadFile(byte[] blobId) {
         final String fileName = ByteArrayExtensionsKt.toHexString(blobId, 0);
         return new File(appContext.getCacheDir(), fileName);
+    }
+
+    @Override
+    public void onSessionEndedJavaCompat() {
+        synchronized (downloads) {
+            for (Download download : downloads) {
+                download.blobLoader.cancelDownload();
+            }
+            downloads.clear();
+        }
     }
 }

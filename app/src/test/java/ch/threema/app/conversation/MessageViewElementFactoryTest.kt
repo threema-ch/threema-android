@@ -28,23 +28,26 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import org.koin.core.context.startKoin
-import org.koin.test.AutoCloseKoinTest
-import org.koin.test.mock.declare
 import testdata.TestData
 
-class MessageViewElementFactoryTest : AutoCloseKoinTest() {
+class MessageViewElementFactoryTest {
 
-    private lateinit var messageViewElementFactory: MessageViewElementFactory
     private lateinit var contextMock: Context
+    private lateinit var contactModelRepositoryMock: ContactModelRepository
+    private lateinit var pollServiceMock: PollService
+    private lateinit var messageViewElementFactory: MessageViewElementFactory
 
     @BeforeTest
     fun setUp() {
-        startKoin { }
         contextMock = TestContext.create()
+        contactModelRepositoryMock = mockk()
+        pollServiceMock = mockk()
+
         messageViewElementFactory = MessageViewElementFactory(
             appContext = contextMock,
             identityProvider = TestIdentityProvider(identity = TestData.Identities.ME),
+            contactModelRepository = contactModelRepositoryMock,
+            pollService = pollServiceMock,
         )
     }
 
@@ -258,13 +261,9 @@ class MessageViewElementFactoryTest : AutoCloseKoinTest() {
     @Test
     fun `poll message for open poll`() {
         val pollId = 123
-        declare<PollService> {
-            mockk {
-                every { get(pollId) } returns mockk {
-                    every { state } returns PollModel.State.OPEN
-                    every { name } returns "What?"
-                }
-            }
+        every { pollServiceMock.get(pollId) } returns mockk {
+            every { state } returns PollModel.State.OPEN
+            every { name } returns "What?"
         }
         val element = messageViewElementFactory.getElement(
             messageType = MessageType.POLL,
@@ -283,13 +282,9 @@ class MessageViewElementFactoryTest : AutoCloseKoinTest() {
     @Test
     fun `poll message for closed poll`() {
         val pollId = 123
-        declare<PollService> {
-            mockk {
-                every { get(pollId) } returns mockk {
-                    every { state } returns PollModel.State.CLOSED
-                    every { name } returns "What?"
-                }
-            }
+        every { pollServiceMock.get(pollId) } returns mockk {
+            every { state } returns PollModel.State.CLOSED
+            every { name } returns "What?"
         }
         val element = messageViewElementFactory.getElement(
             messageType = MessageType.POLL,
@@ -308,13 +303,9 @@ class MessageViewElementFactoryTest : AutoCloseKoinTest() {
     @Test
     fun `group status`() {
         val displayName = "Pedro Ramirez"
-        declare<ContactModelRepository> {
-            mockk {
-                every { getByIdentity(TestData.Identities.OTHER_1.value) } returns mockk {
-                    every { data } returns mockk {
-                        every { getDisplayName(ContactNameFormat.FIRSTNAME_LASTNAME, true) } returns displayName
-                    }
-                }
+        every { contactModelRepositoryMock.getByIdentity(TestData.Identities.OTHER_1.value) } returns mockk {
+            every { data } returns mockk {
+                every { getDisplayName(ContactNameFormat.FIRSTNAME_LASTNAME, true) } returns displayName
             }
         }
         val element = messageViewElementFactory.getElement(
@@ -536,13 +527,9 @@ class MessageViewElementFactoryTest : AutoCloseKoinTest() {
     @Test
     fun `started group call, with known name`() {
         val shortName = "Pedro"
-        declare<ContactModelRepository> {
-            mockk {
-                every { getByIdentity(TestData.Identities.OTHER_1.value) } returns mockk {
-                    every { data } returns mockk {
-                        every { getShortName() } returns shortName
-                    }
-                }
+        every { contactModelRepositoryMock.getByIdentity(TestData.Identities.OTHER_1.value) } returns mockk {
+            every { data } returns mockk {
+                every { getShortName() } returns shortName
             }
         }
         val element = messageViewElementFactory.getElement(
@@ -567,11 +554,7 @@ class MessageViewElementFactoryTest : AutoCloseKoinTest() {
 
     @Test
     fun `started group call, without known name`() {
-        declare<ContactModelRepository> {
-            mockk {
-                every { getByIdentity(TestData.Identities.OTHER_1.value) } returns null
-            }
-        }
+        every { contactModelRepositoryMock.getByIdentity(TestData.Identities.OTHER_1.value) } returns null
         val element = messageViewElementFactory.getElement(
             messageType = MessageType.GROUP_CALL_STATUS,
             messageBody = StatusDataModel.serialize(

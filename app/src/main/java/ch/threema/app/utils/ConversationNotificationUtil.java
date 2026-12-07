@@ -414,6 +414,11 @@ public class ConversationNotificationUtil {
             logger.error("Missing createdAt from message {}", messageModel.getUid());
             return null;
         }
+        final @Nullable String messageUid = messageModel.getUid();
+        if (messageUid == null) {
+            logger.error("Missing uid from message with api id {}", messageModel.getApiMessageId());
+            return null;
+        }
         synchronized (conversationHandleCache) {
             NotificationConversationHandle conversationHandle = conversationHandleCache.get(conversationId);
             final boolean isPrivateConversation = contactModelData.conversationCategory == ConversationCategory.PROTECTED;
@@ -446,7 +451,7 @@ public class ConversationNotificationUtil {
 
             return new ConversationMessageNotification(
                 messageModel.getId(),
-                messageModel.getUid(),
+                messageUid,
                 conversationHandle,
                 messageCreatedAt,
                 getThumbnailMimeType(messageModel),
@@ -496,6 +501,11 @@ public class ConversationNotificationUtil {
             logger.error("Missing createdAt from message {}", messageModel.getUid());
             return null;
         }
+        final @Nullable String messageUid = messageModel.getUid();
+        if (messageUid == null) {
+            logger.error("Missing uid from message with api id {}", messageModel.getApiMessageId());
+            return null;
+        }
 
         synchronized (conversationHandleCache) {
             @Nullable NotificationConversationHandle conversationHandle = conversationHandleCache.get(conversationId);
@@ -528,7 +538,7 @@ public class ConversationNotificationUtil {
 
             return new ConversationMessageNotification(
                 messageModel.getId(),
-                messageModel.getUid(),
+                messageUid,
                 conversationHandle,
                 messageCreatedAt,
                 getThumbnailMimeType(messageModel),

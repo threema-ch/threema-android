@@ -1,6 +1,5 @@
 package ch.threema.app.libthreema.provider
 
-import ch.threema.app.libthreema.helper.BatchSizeProvider
 import ch.threema.data.datatypes.GroupIdentity
 import ch.threema.data.repositories.ContactModelRepository
 import ch.threema.data.repositories.GroupModelRepository
@@ -36,6 +35,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import testdata.TestData
 
 class PollProviderTest {
@@ -51,7 +51,6 @@ class PollProviderTest {
     private val guaranteedIdentityProvider = GuaranteedIdentityProvider(
         TestIdentityProvider(myIdentity),
     )
-    private val batchSize = 10
     private lateinit var pollProvider: PollProvider
 
     @BeforeTest
@@ -72,18 +71,15 @@ class PollProviderTest {
             contactModelRepository = contactModelRepositoryMock,
             groupModelRepository = groupModelRepositoryMock,
             guaranteedIdentityProvider = guaranteedIdentityProvider,
-            batchSizeProvider = BatchSizeProvider(
-                pollBatchSize = batchSize,
-            ),
         )
     }
 
     @Test
-    fun `get many`() {
-        every { pollModelFactoryMock.getBatch(batchSize, batchSize * 20) } returns listOf(
+    fun `get iterator yields polls and terminates`() {
+        every { pollModelFactoryMock.getBatch(2048, 0) } returns listOf(
             PollModel(
                 id = 1,
-                apiPollId = "ff000000000000aa",
+                apiPollId = "fe000000000000ab",
                 creatorIdentity = TestData.Identities.OTHER_1.value,
                 name = "Poll 1",
                 state = PollModel.State.OPEN,
@@ -202,13 +198,16 @@ class PollProviderTest {
             ),
         )
 
-        val result = pollProvider.getMany(batchIndex = 20.toULong())
+        every { pollModelFactoryMock.getBatch(2048, 2048) } returns emptyList()
+        val pollIterator = pollProvider.getIterator()
+        val result = pollIterator.next()
+        assertNull(pollIterator.next())
 
         assertEquals(
             listOf(
                 LibthreemaPoll(
-                    id = 0xff000000000000aaUL,
-                    conversation = LibthreemaConversationId.Group(
+                    id = 0xab000000000000feUL,
+                    conversationId = LibthreemaConversationId.Group(
                         LibthreemaGroupIdentity(
                             groupId = 1000UL,
                             creatorIdentity = TestData.Identities.OTHER_2.value,
@@ -247,8 +246,8 @@ class PollProviderTest {
                     ),
                 ),
                 LibthreemaPoll(
-                    id = 0xaa000000000000ffUL,
-                    conversation = LibthreemaConversationId.Contact(TestData.Identities.OTHER_1.value),
+                    id = 0xff000000000000aaUL,
+                    conversationId = LibthreemaConversationId.Contact(TestData.Identities.OTHER_1.value),
                     creatorIdentity = TestData.Identities.OTHER_1.value,
                     createdAt = utcDate(2026, 1, 1).toEpochMilli().toULong(),
                     state = LibthreemaPollState.CLOSED,
@@ -290,7 +289,7 @@ class PollProviderTest {
             pollProvider.add(
                 listOf(
                     mockk {
-                        every { conversation } returns LibthreemaConversationId.Contact(TestData.Identities.OTHER_1.value)
+                        every { conversationId } returns LibthreemaConversationId.Contact(TestData.Identities.OTHER_1.value)
                     },
                 ),
             )
@@ -305,7 +304,7 @@ class PollProviderTest {
             pollProvider.add(
                 listOf(
                     mockk {
-                        every { conversation } returns LibthreemaConversationId.Group(
+                        every { conversationId } returns LibthreemaConversationId.Group(
                             LibthreemaGroupIdentity(
                                 creatorIdentity = TestData.Identities.OTHER_1.value,
                                 groupId = 123UL,
@@ -323,7 +322,7 @@ class PollProviderTest {
             pollProvider.add(
                 listOf(
                     mockk {
-                        every { conversation } returns LibthreemaConversationId.DistributionList(123UL)
+                        every { conversationId } returns LibthreemaConversationId.DistributionList(123UL)
                     },
                 ),
             )
@@ -339,7 +338,7 @@ class PollProviderTest {
             pollProvider.add(
                 listOf(
                     mockk {
-                        every { conversation } returns LibthreemaConversationId.Contact(TestData.Identities.OTHER_1.value)
+                        every { conversationId } returns LibthreemaConversationId.Contact(TestData.Identities.OTHER_1.value)
                         every { creatorIdentity } returns TestData.Identities.OTHER_2.value
                     },
                 ),
@@ -350,14 +349,14 @@ class PollProviderTest {
     @Test
     fun `cannot add poll with same id in same contact conversation`() {
         every { contactModelRepositoryMock.countExisting(setOf(TestData.Identities.OTHER_1.value)) } returns 1u
-        every { identityPollModelFactoryMock.exists(apiPollId = 123UL.toHexString(), identity = TestData.Identities.OTHER_1.value) } returns true
+        every { identityPollModelFactoryMock.exists(apiPollId = "fe000000000000ab", identity = TestData.Identities.OTHER_1.value) } returns true
         assertFailsWith<LibthreemaProviderException.ContractViolation> {
             pollProvider.add(
                 listOf(
                     mockk {
-                        every { conversation } returns LibthreemaConversationId.Contact(TestData.Identities.OTHER_1.value)
+                        every { conversationId } returns LibthreemaConversationId.Contact(TestData.Identities.OTHER_1.value)
                         every { creatorIdentity } returns TestData.Identities.OTHER_1.value
-                        every { id } returns 123UL
+                        every { id } returns 0xfe000000000000abUL
                     },
                 ),
             )
@@ -369,19 +368,19 @@ class PollProviderTest {
         val groupIdentity = GroupIdentity(creatorIdentity = TestData.Identities.OTHER_1.value, groupId = 123L)
         every { contactModelRepositoryMock.countExisting(setOf(TestData.Identities.OTHER_1.value)) } returns 1u
         every { groupModelRepositoryMock.allExist(setOf(groupIdentity)) } returns true
-        every { groupPollModelFactoryMock.exists(apiPollId = 123UL.toHexString(), groupIdentity = groupIdentity) } returns true
+        every { groupPollModelFactoryMock.exists(apiPollId = "fe000000000000ab", groupIdentity = groupIdentity) } returns true
         assertFailsWith<LibthreemaProviderException.ContractViolation> {
             pollProvider.add(
                 listOf(
                     mockk {
-                        every { conversation } returns LibthreemaConversationId.Group(
+                        every { conversationId } returns LibthreemaConversationId.Group(
                             LibthreemaGroupIdentity(
                                 creatorIdentity = TestData.Identities.OTHER_1.value,
                                 groupId = 123UL,
                             ),
                         )
                         every { creatorIdentity } returns TestData.Identities.OTHER_1.value
-                        every { id } returns 123UL
+                        every { id } returns 0xfe000000000000abUL
                     },
                 ),
             )
@@ -400,7 +399,7 @@ class PollProviderTest {
             pollProvider.add(
                 listOf(
                     mockk {
-                        every { conversation } returns LibthreemaConversationId.Group(
+                        every { conversationId } returns LibthreemaConversationId.Group(
                             LibthreemaGroupIdentity(
                                 creatorIdentity = TestData.Identities.OTHER_1.value,
                                 groupId = 123UL,
@@ -438,8 +437,8 @@ class PollProviderTest {
         pollProvider.add(
             listOf(
                 LibthreemaPoll(
-                    id = 100u,
-                    conversation = LibthreemaConversationId.Contact(TestData.Identities.OTHER_1.value),
+                    id = 0xab000000000000feUL,
+                    conversationId = LibthreemaConversationId.Contact(TestData.Identities.OTHER_1.value),
                     creatorIdentity = TestData.Identities.OTHER_1.value,
                     createdAt = utcDate(2026, 1, 1).toEpochMilli().toULong(),
                     state = LibthreemaPollState.CLOSED,
@@ -481,7 +480,7 @@ class PollProviderTest {
                     // the id is actually expected to be 0, but because PollModel is mutable by design, we have to do a workaround here
                     // and explicitly set the id for the purpose of the equality check in Mockk
                     id = pollId,
-                    apiPollId = 100UL.toHexString(),
+                    apiPollId = "fe000000000000ab",
                     creatorIdentity = TestData.Identities.OTHER_1.value,
                     name = "Poll",
                     state = PollModel.State.CLOSED,
@@ -585,8 +584,8 @@ class PollProviderTest {
         pollProvider.add(
             listOf(
                 LibthreemaPoll(
-                    id = 100u,
-                    conversation = LibthreemaConversationId.Group(
+                    id = 0xab000000000000feUL,
+                    conversationId = LibthreemaConversationId.Group(
                         LibthreemaGroupIdentity(
                             creatorIdentity = TestData.Identities.OTHER_1.value,
                             groupId = 123UL,
@@ -628,7 +627,7 @@ class PollProviderTest {
                     // the id is actually expected to be 0, but because PollModel is mutable by design, we have to do a workaround here
                     // and explicitly set the id for the purpose of the equality check in Mockk
                     id = pollId,
-                    apiPollId = 100UL.toHexString(),
+                    apiPollId = "fe000000000000ab",
                     creatorIdentity = TestData.Identities.OTHER_1.value,
                     name = "Poll",
                     state = PollModel.State.OPEN,

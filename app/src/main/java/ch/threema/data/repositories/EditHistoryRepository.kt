@@ -2,7 +2,6 @@ package ch.threema.data.repositories
 
 import android.database.sqlite.SQLiteException
 import ch.threema.app.multidevice.MultiDeviceManager
-import ch.threema.base.SessionScoped
 import ch.threema.base.ThreemaException
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.toEpochMilliInstant
@@ -24,7 +23,6 @@ import java.time.Instant
 
 private val logger = getThreemaLogger("EditHistoryRepository")
 
-@SessionScoped
 class EditHistoryRepository(
     private val cache: ModelTypeCache<MessageUid, EditHistoryListModel>,
     private val editHistoryDao: EditHistoryDao,

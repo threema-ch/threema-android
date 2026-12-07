@@ -1,6 +1,8 @@
 package ch.threema.app.conversation
 
+import ch.threema.app.conversation.messages.ConversationMessageRepository
 import ch.threema.app.conversation.wallpaper.ConversationWallpaperViewModel
+import ch.threema.app.routines.MarkAsReadRoutine
 import ch.threema.app.usecases.contacts.WatchContactAvatarIterationUseCase
 import ch.threema.app.usecases.conversation.MarkConversationAsReadUseCase
 import ch.threema.app.usecases.conversation.ReportConversationShortcutUsedUseCase
@@ -13,6 +15,10 @@ val conversationFeatureModule = module {
     viewModel<ConversationViewModel>()
     viewModel<ConversationWallpaperViewModel>()
 
+    factory<ConversationMessageRepository>()
+    factory<ConversationMessagePageProducerFactory>()
+
+    factory<GetConversationUnreadStateUseCase>()
     factory<MarkConversationAsReadUseCase>()
     factory<ReportConversationShortcutUsedUseCase>()
 
@@ -22,4 +28,6 @@ val conversationFeatureModule = module {
 
     factory<WatchContactAvatarIterationUseCase>()
     factory<WatchGroupAvatarIterationUseCase>()
+
+    factory<MarkAsReadRoutine>()
 }

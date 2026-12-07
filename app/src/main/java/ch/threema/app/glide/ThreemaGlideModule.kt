@@ -28,4 +28,6 @@ class ThreemaGlideModule : AppGlideModule() {
             prepend(MessageModel::class.java, Bitmap::class.java, ThumbnailLoaderFactory())
         }
     }
+
+    override fun isManifestParsingEnabled() = false
 }

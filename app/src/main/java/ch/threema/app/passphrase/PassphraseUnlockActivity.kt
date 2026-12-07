@@ -20,11 +20,13 @@ import ch.threema.android.dismissDialog
 import ch.threema.android.getColorFromAttribute
 import ch.threema.android.textwatchers.SimpleTextWatcher
 import ch.threema.app.R
+import ch.threema.app.activities.AppLockExempt
+import ch.threema.app.activities.SerialLicenseCheckExempt
 import ch.threema.app.activities.ThreemaActivity
-import ch.threema.app.di.awaitAppFullyReady
 import ch.threema.app.dialogs.GenericProgressDialog
 import ch.threema.app.services.LifetimeService
 import ch.threema.app.services.withConnection
+import ch.threema.app.startup.awaitAppReady
 import ch.threema.app.ui.InsetSides
 import ch.threema.app.ui.SpacingValues
 import ch.threema.app.ui.ThreemaTextInputEditText
@@ -45,8 +47,7 @@ import org.koin.android.ext.android.inject
 
 private val logger = getThreemaLogger("PassphraseUnlockActivity")
 
-// Note: This should NOT extend ThreemaToolbarActivity
-class PassphraseUnlockActivity : ThreemaActivity() {
+class PassphraseUnlockActivity : ThreemaActivity(), SerialLicenseCheckExempt, AppLockExempt {
     init {
         logScreenVisibility(logger)
     }
@@ -62,8 +63,11 @@ class PassphraseUnlockActivity : ThreemaActivity() {
     private val isCheckOnly by bindExtra { isCheckOnly() }
     private val shouldReturnPassphrase by bindExtra { shouldReturnPassphrase() }
 
-    public override fun onCreate(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
 
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContentView(R.layout.activity_unlock_masterkey)
@@ -192,12 +196,13 @@ class PassphraseUnlockActivity : ThreemaActivity() {
     }
 
     private suspend fun triggerConnection() {
-        awaitAppFullyReady()
         waitAtMost(timeout = 3.seconds) {
+            awaitAppReady()
+
             // in most cases, the app will be in the foreground after unlocking the passphrase, so a connection will be acquired anyway.
             // to be on the safe side, however, we briefly acquire a connection here anyway, to also handle the case where the app goes to
             // the background immediately after unlocking
-            lifetimeService.withConnection(sourceTag = "passphraseUnlock", linger = 30.seconds)
+            lifetimeService.withConnection(sourceTag = "passphraseUnlock", linger = 20.seconds)
         }
     }
 

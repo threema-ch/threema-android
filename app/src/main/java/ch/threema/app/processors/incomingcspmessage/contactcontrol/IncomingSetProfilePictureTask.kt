@@ -5,6 +5,7 @@ import ch.threema.app.eventbus.events.ContactEvent
 import ch.threema.app.managers.ServiceManager
 import ch.threema.app.processors.incomingcspmessage.IncomingCspMessageSubTask
 import ch.threema.app.processors.incomingcspmessage.ReceiveStepsResult
+import ch.threema.app.profilepicture.RawProfilePicture
 import ch.threema.app.tasks.ReflectContactSyncUpdateImmediateTask.ReflectContactProfilePicture
 import ch.threema.app.utils.ExifInterface
 import ch.threema.base.crypto.NaCl
@@ -72,14 +73,12 @@ class IncomingSetProfilePictureTask(
             logger.warn("Received a profile picture that is not a jpeg")
         }
 
-        if (fileService.getContactDefinedProfilePictureStream(identity)
-                .contentEquals(blob)
-        ) {
+        if (fileService.getContactDefinedProfilePicture(identity).contentEquals(blob)) {
             logger.info("Profile picture did not change")
             return ReceiveStepsResult.SUCCESS
         }
 
-        this.fileService.writeContactDefinedProfilePicture(identity, blob)
+        this.fileService.writeContactDefinedProfilePicture(identity, RawProfilePicture.getFromBytes(blob))
         globalEventBuses.contacts.emit(ContactEvent.ContactProfilePictureUpdated(Identity(identity)))
 
         return ReceiveStepsResult.SUCCESS

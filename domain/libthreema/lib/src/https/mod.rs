@@ -23,8 +23,7 @@ pub mod work_directory;
         content = "details",
         rename_all = "kebab-case",
         rename_all_fields = "camelCase"
-    ),
-    tsify(from_wasm_abi)
+    )
 )]
 pub enum HttpsError {
     /// The request was invalid, e.g. an invalid header name has been used. This usually indicates an error in
@@ -55,8 +54,7 @@ pub enum HttpsError {
 #[cfg_attr(
     feature = "wasm",
     derive(tsify::Tsify, serde::Serialize),
-    serde(rename_all = "kebab-case"),
-    tsify(into_wasm_abi)
+    serde(rename_all = "kebab-case")
 )]
 pub enum HttpsMethod {
     /// Make a DELETE request.
@@ -112,8 +110,7 @@ impl HttpsHeadersBuilder {
 #[cfg_attr(
     feature = "wasm",
     derive(tsify::Tsify, serde::Serialize),
-    serde(rename_all = "camelCase"),
-    tsify(into_wasm_abi)
+    serde(rename_all = "camelCase")
 )]
 pub struct HttpsHeader {
     /// HTTPS header name.

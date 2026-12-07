@@ -72,6 +72,8 @@ sealed class MessageModel {
 
     var type: MessageType? = null
 
+    // TODO(#235): Replace with dedicated checks at caller side
+    @Deprecated("This value holds little meaning and should be replaced with a named check")
     val isStatusMessage: Boolean
         get() = type?.isStatus == true
 

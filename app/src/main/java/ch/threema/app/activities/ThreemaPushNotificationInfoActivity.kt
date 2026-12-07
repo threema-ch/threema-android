@@ -25,14 +25,12 @@ class ThreemaPushNotificationInfoActivity : ThreemaActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        logger.debug("onCreate")
-
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
 
-        // Load layout
         setContentView(R.layout.activity_threema_push_notification_info)
-
-        // Set up click handlers
         findViewById<View>(R.id.close_button).setOnClickListener { finish() }
 
         findViewById<ScrollView>(R.id.scroll_container).applyDeviceInsetsAsPadding(

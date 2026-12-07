@@ -1,7 +1,7 @@
 package ch.threema.app.apptaskexecutor.tasks
 
-import ch.threema.app.di.awaitAppFullyReady
 import ch.threema.app.protocolsteps.ApplicationSetupSteps
+import ch.threema.app.startup.awaitAppReady
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.repeatingLast
 import kotlin.time.Duration.Companion.minutes
@@ -30,7 +30,7 @@ class RunApplicationSetupStepsAppTask : PersistableAppTask, KoinComponent {
 
     override suspend fun run() {
         while (true) {
-            awaitAppFullyReady()
+            awaitAppReady()
 
             try {
                 when (applicationSetupSteps.run()) {

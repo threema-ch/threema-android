@@ -27,6 +27,9 @@ import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 
 public class FormatTextEntryDialog extends ThreemaDialogFragment {
     private static final Logger logger = getThreemaLogger("FormatTextEntryDialog");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     public static final String ARG_TITLE = "title";
     public static final String ARG_MESSAGE = "message";
@@ -62,12 +65,6 @@ public class FormatTextEntryDialog extends ThreemaDialogFragment {
         void onYes(String text);
 
         void onNo();
-    }
-
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
     }
 
     @NonNull

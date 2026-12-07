@@ -71,8 +71,8 @@ class BackupCreateManagerTest {
             BackupCreateResult.Success(
                 fileSize = 0.bytes,
                 filename = "filename",
-                fileLocation = "fileLocation",
                 includesMedia = false,
+                directoryUri = mockk(),
             ),
         )
 

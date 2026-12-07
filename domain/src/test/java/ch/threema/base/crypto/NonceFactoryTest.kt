@@ -74,7 +74,12 @@ class NonceFactoryTest {
     fun testNextDoesNotStoreNonce() {
         val nonceStoreMock = mockk<NonceStore>(relaxed = true)
 
-        val factory = NonceFactory(nonceStoreMock)
+        val factory = NonceFactory(
+            nonceStore = nonceStoreMock,
+            nonceBytesProvider = { length ->
+                ByteArray(length) { it.toByte() }
+            },
+        )
         val createdNonce = factory.next(NonceScope.CSP)
 
         verify(exactly = 0) { nonceStoreMock.store(any<NonceScope>(), createdNonce) }
@@ -97,7 +102,12 @@ class NonceFactoryTest {
             nonce.contentEquals(existingNonce.bytes)
         }
 
-        val factory = NonceFactory(nonceStoreMock)
+        val factory = NonceFactory(
+            nonceStore = nonceStoreMock,
+            nonceBytesProvider = { length ->
+                ByteArray(length) { it.toByte() }
+            },
+        )
         assertTrue(factory.exists(NonceScope.CSP, existingNonce))
 
         every { nonceStoreMock.exists(any<NonceScope>(), existingNonce) } answers {

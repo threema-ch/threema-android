@@ -1,5 +1,4 @@
 //! Test that the [`libthreema_macros::concat_fixed_bytes`] works as expected.
-#![expect(unused_crate_dependencies, reason = "False positive")]
 #![expect(clippy::min_ident_chars, reason = "Test variable names")]
 #![expect(clippy::tests_outside_test_module, reason = "trybuild tests work that way")]
 

@@ -1,6 +1,5 @@
 package ch.threema.app.services
 
-import ch.threema.base.SessionScoped
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -16,7 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
  * service), then set the `unpauseable` flag (or use [acquireUnpauseableConnection])
  * when acquiring the connection.
  */
-@SessionScoped
 interface LifetimeService {
 
     typealias SourceTag = String
@@ -95,6 +93,4 @@ interface LifetimeService {
     fun unpause()
 
     fun runAfterNextConnectionStop(runnable: Runnable)
-
-    fun destroy()
 }

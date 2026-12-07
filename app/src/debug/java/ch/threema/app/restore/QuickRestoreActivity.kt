@@ -7,7 +7,7 @@ import androidx.lifecycle.lifecycleScope
 import ch.threema.android.context
 import ch.threema.android.showToast
 import ch.threema.app.backuprestore.csv.RestoreService
-import ch.threema.app.di.awaitAppFullyReady
+import ch.threema.app.startup.awaitAppReady
 import ch.threema.common.DispatcherProvider
 import ch.threema.common.deleteOrThrow
 import ch.threema.data.IdentityProvider
@@ -48,7 +48,7 @@ class QuickRestoreActivity : AppCompatActivity() {
 
             val backupPassword = intent.getStringExtra("password")!!
 
-            awaitAppFullyReady()
+            awaitAppReady()
             startRestore(backupFile, backupPassword)
             finish()
         }

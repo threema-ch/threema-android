@@ -24,6 +24,10 @@ fun mockAppReady(): AppStartupMonitor =
         every { isReady(any()) } returns true
         coEvery { awaitSystem(any()) } just runs
         coEvery { awaitAll() } just runs
+        coEvery { repeatWhenReady(any()) } coAnswers {
+            firstArg<suspend () -> Unit>().invoke()
+            awaitCancellation()
+        }
     }
 
 fun mockAppNotReady(): AppStartupMonitor =
@@ -32,4 +36,5 @@ fun mockAppNotReady(): AppStartupMonitor =
         every { isReady(any()) } returns false
         coEvery { awaitSystem(any()) } coAnswers { awaitCancellation() }
         coEvery { awaitAll() } coAnswers { awaitCancellation() }
+        coEvery { repeatWhenReady(any()) } coAnswers { awaitCancellation() }
     }

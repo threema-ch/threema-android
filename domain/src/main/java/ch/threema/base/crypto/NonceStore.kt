@@ -1,12 +1,9 @@
 package ch.threema.base.crypto
 
 import ch.threema.base.utils.getThreemaLogger
-import ch.threema.common.generateRandomBytes
-import ch.threema.common.secureRandom
 import ch.threema.domain.types.IdentityString
 import java.security.InvalidKeyException
 import java.security.NoSuchAlgorithmException
-import java.security.SecureRandom
 import kotlin.Throws
 
 private val logger = getThreemaLogger("NonceStore")
@@ -55,16 +52,14 @@ fun interface NonceFactoryNonceBytesProvider {
 class NonceFactory(
     private val nonceStore: NonceStore,
     // Nonce Provider is injectable for testing purposes
-    private val nonceProvider: NonceFactoryNonceBytesProvider,
+    private val nonceBytesProvider: NonceFactoryNonceBytesProvider,
 ) {
-    constructor(nonceStore: NonceStore, secureRandom: SecureRandom = secureRandom()) :
-        this(nonceStore, { length -> secureRandom.generateRandomBytes(length) })
 
     @JvmName("nextNonce")
     fun next(scope: NonceScope): Nonce {
         return sequence {
             while (true) {
-                val nonce = Nonce(nonceProvider.next(NaCl.NONCE_BYTES))
+                val nonce = Nonce(nonceBytesProvider.next(NaCl.NONCE_BYTES))
                 yield(nonce)
             }
         }

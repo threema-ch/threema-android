@@ -12,7 +12,7 @@ import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.types.IdentityString
 import java.time.Instant
 
-abstract class OutgoingCspGroupControlMessageTask : OutgoingCspMessageTask() {
+abstract class OutgoingCspGroupControlMessageTask : OutgoingCspMessageTask<Unit>() {
     protected abstract val messageId: MessageId
     protected abstract val creatorIdentity: IdentityString
     protected abstract val groupId: GroupId

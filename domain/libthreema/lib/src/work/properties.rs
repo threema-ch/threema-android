@@ -43,8 +43,7 @@ use crate::{
         content = "details",
         rename_all = "kebab-case",
         rename_all_fields = "camelCase"
-    ),
-    tsify(into_wasm_abi)
+    )
 )]
 pub enum WorkPropertiesUpdateError {
     /// Some provided parameter could not be converted into the required internal representation.
@@ -195,8 +194,7 @@ impl From<WorkAvailabilityStatus> for protobuf::d2d_sync::WorkAvailabilityStatus
 #[cfg_attr(
     feature = "wasm",
     derive(tsify::Tsify, serde::Deserialize),
-    serde(rename_all = "camelCase"),
-    tsify(from_wasm_abi)
+    serde(rename_all = "camelCase")
 )]
 pub struct WorkProperties {
     /// Availability status of the user.

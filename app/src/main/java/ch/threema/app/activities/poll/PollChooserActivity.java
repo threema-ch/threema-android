@@ -26,9 +26,9 @@ import androidx.lifecycle.Lifecycle;
 import ch.threema.android.FlowJavaCompat;
 import ch.threema.app.R;
 import ch.threema.app.activities.BackPressHandler;
-import ch.threema.app.activities.ThreemaToolbarActivity;
+import ch.threema.app.activities.ThreemaLegacyActivity;
 import ch.threema.app.adapters.poll.PollOverviewListAdapter;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.eventbus.GlobalEventFlows;
 import ch.threema.app.eventbus.events.PollEvent;
 import ch.threema.app.exceptions.NotAllowedException;
@@ -41,34 +41,25 @@ import ch.threema.app.utils.IntentDataUtil;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import ch.threema.storage.models.poll.PollModel;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 
-public class PollChooserActivity extends ThreemaToolbarActivity implements ListView.OnItemClickListener, BackPressHandler {
+public class PollChooserActivity extends ThreemaLegacyActivity implements ListView.OnItemClickListener, BackPressHandler {
     private static final Logger logger = getThreemaLogger("PollChooserActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
     @NonNull
     private final GlobalEventFlows globalEventFlows = KoinJavaComponent.get(GlobalEventFlows.class);
 
     private PollOverviewListAdapter listAdapter = null;
     private ListView listView;
 
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        if (!isSessionScopeReady()) {
-            finish();
-        }
-    }
-
     @Override
-    protected boolean initActivity(@Nullable Bundle savedInstanceState) {
-        if (!super.initActivity(savedInstanceState)) {
-            return false;
-        }
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
+        setContentView(R.layout.activity_list_toolbar);
 
         listView = this.findViewById(android.R.id.list);
         listView.setOnItemClickListener(this);
@@ -105,8 +96,6 @@ public class PollChooserActivity extends ThreemaToolbarActivity implements ListV
         this.updateList();
 
         FlowJavaCompat.collect(this, Lifecycle.State.STARTED, globalEventFlows.getPolls(), this::handlePollEvent);
-
-        return true;
     }
 
     @UiThread
@@ -121,11 +110,6 @@ public class PollChooserActivity extends ThreemaToolbarActivity implements ListV
             findViewById(android.R.id.list),
             InsetSides.lbr()
         );
-    }
-
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_list_toolbar;
     }
 
     private void setupList() {

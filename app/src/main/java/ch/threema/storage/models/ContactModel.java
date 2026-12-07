@@ -51,7 +51,7 @@ public class ContactModel extends Contact implements ReceiverModel {
     public static final String COLUMN_FEATURE_MASK = "featureLevel";
     public static final String COLUMN_STATE = "state";
     public static final String COLUMN_ID_COLOR_INDEX = "idColorIndex";
-    public static final String COLUMN_LOCAL_AVATAR_EXPIRES = "avatarExpires";
+    public static final String COLUMN_LOCAL_PROFILE_PICTURE_EXPIRES = "avatarExpires";
     public static final String COLUMN_IS_WORK = "isWork";
     public static final String COLUMN_TYPE = "type";
     public static final String COLUMN_PROFILE_PIC_BLOB_ID = "profilePicBlobID"; /* the blob ID of the profile pic that was last sent to this contact */
@@ -97,9 +97,6 @@ public class ContactModel extends Contact implements ReceiverModel {
     public @interface ForwardSecurityState {
     }
 
-    // Timeout for avatars of linked contacts
-    public static long DEFAULT_ANDROID_CONTACT_AVATAR_EXPIRY = DateUtils.DAY_IN_MILLIS * 14;
-
     private String publicNickName;
     private IdentityState state;
     private String androidContactId;
@@ -111,7 +108,8 @@ public class ContactModel extends Contact implements ReceiverModel {
     @NonNull
     private ConversationCategory conversationCategory = ConversationCategory.DEFAULT;
     private AcquaintanceLevel acquaintanceLevel = AcquaintanceLevel.DIRECT;
-    private Instant localAvatarExpires, dateCreated;
+    private @Nullable Instant localProfilePictureExpires;
+    private @Nullable Instant dateCreated;
     private @Nullable Instant lastUpdate;
     private byte[] profilePicBlobID;
     private @Nullable IdentityType type;
@@ -248,19 +246,19 @@ public class ContactModel extends Contact implements ReceiverModel {
     }
 
     /**
-     * Get the expiration date of a local avatar (either a gateway contact avatar,
-     * or the avatar of a contact linked to an Android system contact).
+     * Get the expiration date of a local profile picture (either a gateway contact profile picture,
+     * or the profile picture of a contact linked to an Android system contact).
      */
-    public @Nullable Instant getLocalAvatarExpires() {
-        return localAvatarExpires;
+    public @Nullable Instant getLocalProfilePictureExpires() {
+        return localProfilePictureExpires;
     }
 
     /**
-     * Update the expiration date of a local avatar (either a gateway contact avatar,
-     * or the avatar of a contact linked to an Android system contact).
+     * Update the expiration date of a local profile picture (either a gateway contact profile picture,
+     * or the profile picture of a contact linked to an Android system contact).
      */
-    public @NonNull ContactModel setLocalAvatarExpires(@Nullable Instant avatarExpires) {
-        this.localAvatarExpires = avatarExpires;
+    public @NonNull ContactModel setLocalProfilePictureExpires(@Nullable Instant localProfilePictureExpires) {
+        this.localProfilePictureExpires = localProfilePictureExpires;
         return this;
     }
 

@@ -21,7 +21,7 @@ import ch.threema.domain.protocol.csp.messages.GroupSetProfilePictureMessage
 import ch.threema.domain.protocol.csp.messages.GroupSetupMessage
 import ch.threema.domain.protocol.csp.messages.groupcall.GroupCallStartMessage
 import ch.threema.domain.taskmanager.ActiveTaskCodec
-import ch.threema.storage.DatabaseService
+import ch.threema.storage.factories.IncomingGroupSyncRequestLogModelFactory
 import ch.threema.storage.models.IncomingGroupSyncRequestLogModel
 import java.time.Instant
 
@@ -35,7 +35,7 @@ suspend fun runActiveGroupStateResyncSteps(
     groupProfilePictureUploader: GroupProfilePictureUploader,
     fileService: FileService,
     groupCallManager: GroupCallManager,
-    databaseService: DatabaseService,
+    incomingGroupSyncRequestLogModelFactory: IncomingGroupSyncRequestLogModelFactory,
     outgoingCspMessageServices: OutgoingCspMessageServices,
     identityBlockedSteps: IdentityBlockedSteps,
     handle: ActiveTaskCodec,
@@ -98,8 +98,6 @@ suspend fun runActiveGroupStateResyncSteps(
 
     handle.runBundledMessagesSendSteps(messages, outgoingCspMessageServices, identityBlockedSteps)
 
-    val incomingGroupSyncRequestLogModelFactory =
-        databaseService.incomingGroupSyncRequestLogModelFactory
     updatedTargetMembers.map {
         IncomingGroupSyncRequestLogModel(
             groupModel.getDatabaseId(),
@@ -163,7 +161,7 @@ private fun createProfilePictureMessageHandle(
     fileService: FileService,
 ): OutgoingCspMessageHandle? {
     val uploadResult = fileService.getGroupProfilePictureBytes(groupModel.getDatabaseId())?.let { bytes ->
-        groupProfilePictureUploader.tryUploadingGroupProfilePicture(RawProfilePicture(bytes))
+        groupProfilePictureUploader.tryUploadingGroupProfilePicture(RawProfilePicture.getFromBytes(bytes))
     }
 
     val groupProfilePictureMessageCreator = when (uploadResult) {

@@ -684,7 +684,7 @@ class CameraFragment : Fragment() {
                     preStartVideoRecording()
                 } else {
                     shutterButton.reset()
-                    recordAudioPermissionLauncher.launch(Unit)
+                    recordAudioPermissionLauncher.launch()
                 }
             }
 

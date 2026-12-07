@@ -1,6 +1,8 @@
 package ch.threema.app.emojis.search
 
-import androidx.room.*
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import androidx.room.TypeConverters
 
 @Entity
 data class Emoji(
@@ -8,14 +10,4 @@ data class Emoji(
     val order: Long,
     @TypeConverters(DiversityConverters::class)
     val diversities: List<String>?,
-)
-
-data class EmojiOrder(
-    val sequence: String,
-    val order: Long = 9999,
-)
-
-data class EmojiDiversities(
-    val sequence: String,
-    val diversities: List<String>,
 )

@@ -31,9 +31,9 @@ import ch.threema.android.FlowJavaCompat;
 import ch.threema.app.AppConstants;
 import ch.threema.app.R;
 import ch.threema.app.activities.BackPressHandler;
-import ch.threema.app.activities.ThreemaToolbarActivity;
+import ch.threema.app.activities.ThreemaLegacyActivity;
 import ch.threema.app.adapters.poll.PollOverviewListAdapter;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.GenericAlertDialog;
 import ch.threema.app.dialogs.SelectorDialog;
 import ch.threema.app.eventbus.GlobalEventFlows;
@@ -54,14 +54,16 @@ import ch.threema.domain.models.MessageId;
 import ch.threema.domain.taskmanager.TriggerSource;
 import ch.threema.storage.models.poll.PollModel;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 
-public class PollOverviewActivity extends ThreemaToolbarActivity implements ListView.OnItemClickListener,
+public class PollOverviewActivity extends ThreemaLegacyActivity implements ListView.OnItemClickListener,
     GenericAlertDialog.DialogClickListener,
     SelectorDialog.SelectorDialogClickListener,
     BackPressHandler {
     private static final Logger logger = getThreemaLogger("PollOverviewActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String DIALOG_TAG_POLL_DELETE = "bd";
     private static final String DIALOG_TAG_CHOOSE_ACTION = "ca";
@@ -70,7 +72,7 @@ public class PollOverviewActivity extends ThreemaToolbarActivity implements List
     private static final int SELECTOR_ID_CLOSE = 3;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
     @NonNull
     private final GlobalEventFlows globalEventFlows = KoinJavaComponent.get(GlobalEventFlows.class);
 
@@ -91,20 +93,9 @@ public class PollOverviewActivity extends ThreemaToolbarActivity implements List
         );
     }
 
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-        if (!isSessionScopeReady()) {
-            finish();
-        }
-    }
-
     @Override
-    protected boolean initActivity(@Nullable Bundle savedInstanceState) {
-        if (!super.initActivity(savedInstanceState)) {
-            return false;
-        }
-
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
+        setContentView(R.layout.activity_list_toolbar);
         ActionBar actionBar = getSupportActionBar();
         actionBar.setDisplayHomeAsUpEnabled(true);
         actionBar.setTitle(R.string.ballot_overview);
@@ -136,15 +127,13 @@ public class PollOverviewActivity extends ThreemaToolbarActivity implements List
         if (this.messageReceiver == null) {
             logger.error("cannot instantiate receiver");
             finish();
-            return false;
+            return;
         }
 
         this.setupList();
         this.updateList();
 
         FlowJavaCompat.collect(this, Lifecycle.State.STARTED, globalEventFlows.getPolls(), this::handlePollEvent);
-
-        return true;
     }
 
     @UiThread
@@ -156,11 +145,6 @@ public class PollOverviewActivity extends ThreemaToolbarActivity implements List
         ) {
             updateList();
         }
-    }
-
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_list_toolbar;
     }
 
     private void setupList() {

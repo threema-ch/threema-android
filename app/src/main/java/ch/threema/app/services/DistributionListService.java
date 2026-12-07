@@ -6,7 +6,6 @@ import java.util.Set;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import ch.threema.app.messagereceiver.DistributionListMessageReceiver;
-import ch.threema.base.SessionScoped;
 import ch.threema.base.ThreemaException;
 import ch.threema.data.datatypes.ConversationCategory;
 import ch.threema.data.datatypes.ConversationVisibility;
@@ -14,7 +13,6 @@ import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.DistributionListMemberModel;
 import ch.threema.storage.models.DistributionListModel;
 
-@SessionScoped
 public interface DistributionListService extends AvatarService<Long> {
     interface DistributionListFilter {
         boolean sortingByDate();

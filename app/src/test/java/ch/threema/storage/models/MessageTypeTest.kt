@@ -48,7 +48,6 @@ class MessageTypeTest {
     @Test
     fun `status messages`() {
         assertTrue(MessageType.STATUS.isStatus)
-        assertTrue(MessageType.VOIP_STATUS.isStatus)
         assertTrue(MessageType.VIRTUAL.isStatus)
         assertTrue(MessageType.GROUP_CALL_STATUS.isStatus)
         assertTrue(MessageType.FORWARD_SECURITY_STATUS.isStatus)
@@ -58,6 +57,7 @@ class MessageTypeTest {
         assertFalse(MessageType.FILE.isStatus)
         assertFalse(MessageType.LOCATION.isStatus)
         assertFalse(MessageType.POLL.isStatus)
+        assertFalse(MessageType.VOIP_STATUS.isStatus)
     }
 
     @Test

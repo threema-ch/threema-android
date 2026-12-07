@@ -5,19 +5,13 @@ import ch.threema.common.Base64
 import ch.threema.common.lastLine
 import ch.threema.common.secureContentEquals
 import ch.threema.common.withoutLastLine
-import java.io.IOException
-import java.security.InvalidAlgorithmParameterException
-import java.security.InvalidKeyException
 import java.security.MessageDigest
-import java.security.NoSuchAlgorithmException
 import java.security.Signature
-import java.security.SignatureException
 import net.i2p.crypto.eddsa.EdDSAEngine
 import net.i2p.crypto.eddsa.EdDSAPublicKey
 import net.i2p.crypto.eddsa.spec.EdDSANamedCurveTable
 import net.i2p.crypto.eddsa.spec.EdDSAParameterSpec
 import net.i2p.crypto.eddsa.spec.EdDSAPublicKeySpec
-import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -60,17 +54,9 @@ class OnPremConfigVerifier(
             }
 
             return jsonObject
-        } catch (e: NoSuchAlgorithmException) {
-            throw ThreemaException("Failed to verify OnPrem config", e)
-        } catch (e: IOException) {
-            throw ThreemaException("Failed to verify OnPrem config", e)
-        } catch (e: InvalidKeyException) {
-            throw ThreemaException("Failed to verify OnPrem config", e)
-        } catch (e: InvalidAlgorithmParameterException) {
-            throw ThreemaException("Failed to verify OnPrem config", e)
-        } catch (e: SignatureException) {
-            throw ThreemaException("Failed to verify OnPrem config", e)
-        } catch (e: JSONException) {
+        } catch (e: ThreemaException) {
+            throw e
+        } catch (e: Exception) {
             throw ThreemaException("Failed to verify OnPrem config", e)
         }
     }

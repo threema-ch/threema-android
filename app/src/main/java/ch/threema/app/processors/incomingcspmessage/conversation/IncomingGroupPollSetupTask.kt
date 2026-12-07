@@ -7,16 +7,20 @@ import ch.threema.app.processors.incomingcspmessage.groupcontrol.runCommonGroupR
 import ch.threema.domain.protocol.csp.messages.poll.GroupPollSetupMessage
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.TriggerSource
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 class IncomingGroupPollSetupTask(
     private val groupPollSetupMessage: GroupPollSetupMessage,
     triggerSource: TriggerSource,
     serviceManager: ServiceManager,
-) : IncomingCspMessageSubTask<Nothing?>(null, triggerSource, serviceManager) {
+) : IncomingCspMessageSubTask<Nothing?>(null, triggerSource, serviceManager), KoinComponent {
+    private val outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory by inject()
     private val messageService = serviceManager.messageService
 
     override suspend fun executeMessageStepsFromRemote(handle: ActiveTaskCodec): ReceiveStepsResult {
-        if (runCommonGroupReceiveSteps(groupPollSetupMessage, handle, serviceManager) == null) {
+        if (runCommonGroupReceiveSteps(groupPollSetupMessage, handle, outgoingGroupSyncRequestLogModelFactory, serviceManager) == null) {
             return ReceiveStepsResult.DISCARD
         }
         return processPollSetupMessage()

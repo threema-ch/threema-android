@@ -9,6 +9,7 @@ import android.os.PersistableBundle;
 import android.text.Editable;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -25,9 +26,9 @@ import androidx.annotation.WorkerThread;
 import androidx.appcompat.app.ActionBar;
 import ch.threema.android.LifecycleAwareAsyncTask;
 import ch.threema.app.R;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.home.HomeActivity;
-import ch.threema.app.activities.ThreemaToolbarActivity;
+import ch.threema.app.activities.ThreemaLegacyActivity;
 import ch.threema.app.dialogs.GenericAlertDialog;
 import ch.threema.app.dialogs.GenericProgressDialog;
 import ch.threema.app.fragments.wizard.WizardFragment1;
@@ -46,8 +47,11 @@ import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.common.JavaCompat.isNullOrBlank;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
-public class ThreemaSafeConfigureActivity extends ThreemaToolbarActivity implements ThreemaSafeAdvancedDialog.WizardDialogCallback, GenericAlertDialog.DialogClickListener {
+public class ThreemaSafeConfigureActivity extends ThreemaLegacyActivity implements ThreemaSafeAdvancedDialog.WizardDialogCallback, GenericAlertDialog.DialogClickListener {
     private static final Logger logger = getThreemaLogger("ThreemaSafeConfigureActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String DIALOG_TAG_PREPARING = "prep";
     private static final String DIALOG_TAG_ADVANCED = "adv";
@@ -59,7 +63,7 @@ public class ThreemaSafeConfigureActivity extends ThreemaToolbarActivity impleme
     private static final String DIALOG_TAG_UNSAFE_PASSWORD_WORK = "unsafework";
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
     private final CheckBadPasswordUseCase badPasswordUseCase = KoinJavaComponent.get(CheckBadPasswordUseCase.class);
 
     private EditText password1, password2;
@@ -69,12 +73,6 @@ public class ThreemaSafeConfigureActivity extends ThreemaToolbarActivity impleme
     private boolean updatePasswordOnly;
     private ThreemaSafeServerInfo serverInfo;
     private boolean openHomeActivity = false;
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-    }
 
     @Override
     protected void handleDeviceInsets() {
@@ -87,15 +85,12 @@ public class ThreemaSafeConfigureActivity extends ThreemaToolbarActivity impleme
 
     @SuppressLint("SetTextI18n")
     @Override
-    protected boolean initActivity(Bundle savedInstanceState) {
-        if (!super.initActivity(savedInstanceState)) {
-            return false;
-        }
+    protected void initActivity(Bundle savedInstanceState) {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+
+        setContentView(R.layout.activity_threema_safe_configure);
 
         ActionBar actionBar = getSupportActionBar();
-        if (actionBar == null) {
-            return false;
-        }
         actionBar.setDisplayHomeAsUpEnabled(true);
 
         Intent intent = getIntent();
@@ -148,8 +143,6 @@ public class ThreemaSafeConfigureActivity extends ThreemaToolbarActivity impleme
 
         openHomeActivity = (intent != null && intent.getBooleanExtra(EXTRA_OPEN_HOME_ACTIVITY, false))
             || (savedInstanceState != null && savedInstanceState.getBoolean(EXTRA_OPEN_HOME_ACTIVITY, false));
-
-        return true;
     }
 
     @Override
@@ -157,11 +150,6 @@ public class ThreemaSafeConfigureActivity extends ThreemaToolbarActivity impleme
         super.onSaveInstanceState(outState, outPersistentState);
 
         outState.putBoolean(EXTRA_OPEN_HOME_ACTIVITY, openHomeActivity);
-    }
-
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_threema_safe_configure;
     }
 
     @Override

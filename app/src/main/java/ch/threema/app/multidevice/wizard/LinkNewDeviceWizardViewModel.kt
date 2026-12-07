@@ -7,7 +7,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ch.threema.app.R
-import ch.threema.app.managers.ServiceManager
+import ch.threema.app.di.ServiceManagerProvider
 import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.multidevice.linking.DeviceLinkingInvalidContactException
 import ch.threema.app.multidevice.linking.DeviceLinkingInvalidQrCodeException
@@ -20,9 +20,10 @@ import ch.threema.app.multidevice.wizard.steps.LinkNewDeviceResultFragment
 import ch.threema.app.multidevice.wizard.steps.LinkNewDeviceVerifyFragment
 import ch.threema.app.tasks.TaskCreator
 import ch.threema.base.utils.getThreemaLogger
+import ch.threema.common.DispatcherProvider
 import java.net.UnknownHostException
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -35,14 +36,14 @@ import kotlinx.coroutines.withContext
 private val logger = getThreemaLogger("LinkNewDeviceWizardViewModel")
 
 class LinkNewDeviceWizardViewModel(
-    private val serviceManager: ServiceManager,
+    private val serviceManagerProvider: ServiceManagerProvider,
     private val multiDeviceManager: MultiDeviceManager,
     private val taskCreator: TaskCreator,
+    private val dispatcherProvider: DispatcherProvider,
 ) : ViewModel() {
 
     private var linkingJob: Job? = null
     private var sendDataJob: Job? = null
-    private var continueOnNewDeviceJob: Job? = null
 
     private val mutableLinkingProgressStringRes = MutableLiveData<Int>()
     val linkingProgressStringRes: LiveData<Int> get() = mutableLinkingProgressStringRes
@@ -85,9 +86,9 @@ class LinkNewDeviceWizardViewModel(
             logger.error("Missing qr code scan result to start linking")
             return
         }
-        linkingJob = CoroutineScope(Dispatchers.Default).launch {
+        linkingJob = CoroutineScope(dispatcherProvider.worker).launch {
             multiDeviceManager.linkDevice(
-                serviceManager = serviceManager,
+                serviceManager = serviceManagerProvider.require(),
                 deviceJoinOfferUri = deviceJoinUri,
                 taskCreator = taskCreator,
             ).collect(::handleLinkingStatus)
@@ -95,7 +96,7 @@ class LinkNewDeviceWizardViewModel(
     }
 
     private suspend fun handleLinkingStatus(deviceLinkingStatus: DeviceLinkingStatus) {
-        withContext(Dispatchers.Main) {
+        withContext(dispatcherProvider.main) {
             try {
                 when (deviceLinkingStatus) {
                     is DeviceLinkingStatus.Connected -> {
@@ -139,9 +140,6 @@ class LinkNewDeviceWizardViewModel(
         if (sendDataJob?.isActive == true) {
             sendDataJob?.cancel()
         }
-        if (continueOnNewDeviceJob?.isActive == true) {
-            continueOnNewDeviceJob?.cancel()
-        }
     }
 
     /**
@@ -151,21 +149,11 @@ class LinkNewDeviceWizardViewModel(
     fun showLinkingProgress() {
         switchToFragment(LinkNewDeviceLinkingProgressFragment::class.java)
 
-        sendDataJob = CoroutineScope(Dispatchers.IO).launch {
-            delay(5000)
-            withContext(Dispatchers.Main) {
-                mutableLinkingProgressStringRes.value = R.string.sending_data
-                continueOnNewDevice()
-            }
-        }
-    }
-
-    private fun continueOnNewDevice() {
-        continueOnNewDeviceJob = CoroutineScope(Dispatchers.IO).launch {
-            delay(10000)
-            withContext(Dispatchers.Main) {
-                mutableLinkingProgressStringRes.value = R.string.continue_on_new_device
-            }
+        sendDataJob = viewModelScope.launch {
+            delay(5.seconds)
+            mutableLinkingProgressStringRes.value = R.string.sending_data
+            delay(10.seconds)
+            mutableLinkingProgressStringRes.value = R.string.continue_on_new_device
         }
     }
 

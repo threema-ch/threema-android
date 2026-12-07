@@ -1,6 +1,5 @@
 package ch.threema.domain.taskmanager
 
-import ch.threema.base.SessionScoped
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.emptyByteArray
 import ch.threema.domain.protocol.connection.ConnectionLock
@@ -24,7 +23,6 @@ private val logger = getThreemaLogger("TaskManager")
 /**
  * This is the public task manager interface. It can be used by the client to schedule new tasks.
  */
-@SessionScoped
 interface TaskManager {
     /**
      * Schedule a new task asynchronously. The task is executed when all prior tasks have finished

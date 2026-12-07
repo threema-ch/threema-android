@@ -3,12 +3,10 @@ package ch.threema.app.backuprestore.libthreema
 import app.cash.turbine.test
 import ch.threema.libthreema.DataBackupRestoreException
 import ch.threema.testhelpers.expectItem
-import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.unmockkConstructor
-import java.util.concurrent.CancellationException
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -49,27 +47,16 @@ class BackupRestoreJobTest {
     }
 
     @Test
-    fun `job completes with failure exception on cancel restore event`() = runTest {
-        val creator = getJobCreator()
-
-        val restoreJob = creator.startBackupRestoreJob(createBackupRestoreParameters())
-
-        backupReaderEventChannel.send(BackupReader.BackupRestoreEvent.Finished.Failure.Canceled(CancellationException("That was cancelled")))
-        backupReaderEventChannel.close()
-
-        val result = restoreJob.backupRestorationFinished.await()
-
-        assert(result is BackupRestoreResult.Failure)
-    }
-
-    @Test
     fun `job completes with failure exception on decryption failed restore event`() = runTest {
         val creator = getJobCreator()
 
         val restoreJob = creator.startBackupRestoreJob(createBackupRestoreParameters())
 
         backupReaderEventChannel.send(
-            BackupReader.BackupRestoreEvent.Finished.Failure.DecryptionFailed(DataBackupRestoreException.DecryptionFailed("Decryption has failed")),
+            BackupReader.BackupRestoreEvent.Finished.Failure.DecryptionFailed(
+                shouldResetApp = true,
+                DataBackupRestoreException.DecryptionFailed("Decryption has failed"),
+            ),
         )
         backupReaderEventChannel.close()
 
@@ -110,38 +97,39 @@ class BackupRestoreJobTest {
         val backupRestoreStateFlow = MutableStateFlow<BackupRestoreState>(BackupRestoreState.Initial)
         val backupRestoreStateManager: BackupRestoreStateManager = mockk {
             every { backupRestoreState } returns backupRestoreStateFlow
-            coEvery { emitRestoreState(any()) } coAnswers {
+            every { updateState(any()) } coAnswers {
                 backupRestoreStateFlow.emit(firstArg())
             }
         }
 
         val creator = getJobCreator(backupRestoreStateManager)
 
-        val restoreJob = creator.startBackupRestoreJob(createBackupRestoreParameters())
+        val parameters = createBackupRestoreParameters()
+        val restoreJob = creator.startBackupRestoreJob(parameters)
 
         backupRestoreStateFlow.test {
             expectItem(BackupRestoreState.Initial)
 
             backupReaderEventChannel.send(BackupReader.BackupRestoreEvent.InProgress(BackupRestoreStep.USER_DATA))
-            expectItem(BackupRestoreState.InProgress(BackupRestoreStep.USER_DATA))
+            expectItem(BackupRestoreState.InProgress(parameters.backupFile, BackupRestoreStep.USER_DATA))
 
             backupReaderEventChannel.send(BackupReader.BackupRestoreEvent.InProgress(BackupRestoreStep.CONTACTS))
-            expectItem(BackupRestoreState.InProgress(BackupRestoreStep.CONTACTS))
+            expectItem(BackupRestoreState.InProgress(parameters.backupFile, BackupRestoreStep.CONTACTS))
 
             backupReaderEventChannel.send(BackupReader.BackupRestoreEvent.InProgress(BackupRestoreStep.GROUPS))
-            expectItem(BackupRestoreState.InProgress(BackupRestoreStep.GROUPS))
+            expectItem(BackupRestoreState.InProgress(parameters.backupFile, BackupRestoreStep.GROUPS))
 
             backupReaderEventChannel.send(BackupReader.BackupRestoreEvent.InProgress(BackupRestoreStep.DISTRIBUTION_LISTS))
-            expectItem(BackupRestoreState.InProgress(BackupRestoreStep.DISTRIBUTION_LISTS))
+            expectItem(BackupRestoreState.InProgress(parameters.backupFile, BackupRestoreStep.DISTRIBUTION_LISTS))
 
             backupReaderEventChannel.send(BackupReader.BackupRestoreEvent.InProgress(BackupRestoreStep.CSP_NONCES))
-            expectItem(BackupRestoreState.InProgress(BackupRestoreStep.CSP_NONCES))
+            expectItem(BackupRestoreState.InProgress(parameters.backupFile, BackupRestoreStep.CSP_NONCES))
 
             backupReaderEventChannel.send(BackupReader.BackupRestoreEvent.InProgress(BackupRestoreStep.POLLS))
-            expectItem(BackupRestoreState.InProgress(BackupRestoreStep.POLLS))
+            expectItem(BackupRestoreState.InProgress(parameters.backupFile, BackupRestoreStep.POLLS))
 
             backupReaderEventChannel.send(BackupReader.BackupRestoreEvent.InProgress(BackupRestoreStep.MESSAGES))
-            expectItem(BackupRestoreState.InProgress(BackupRestoreStep.MESSAGES))
+            expectItem(BackupRestoreState.InProgress(parameters.backupFile, BackupRestoreStep.MESSAGES))
 
             backupReaderEventChannel.send(BackupReader.BackupRestoreEvent.Finished.Success)
             backupReaderEventChannel.close()

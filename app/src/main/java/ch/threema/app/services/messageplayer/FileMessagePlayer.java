@@ -7,7 +7,7 @@ import java.io.File;
 
 import androidx.annotation.NonNull;
 import ch.threema.app.activities.MediaViewerActivity;
-import ch.threema.app.activities.ThreemaActivity;
+import ch.threema.app.activities.RequestCodes;
 import ch.threema.app.messagereceiver.MessageReceiver;
 import ch.threema.app.services.MessageService;
 import ch.threema.app.utils.FileProviderUtil;
@@ -54,7 +54,7 @@ public class FileMessagePlayer extends MessagePlayer {
                         IntentDataUtil.append(getMessageModel(), intent);
                         intent.putExtra(MediaViewerActivity.EXTRA_ID_IMMEDIATE_PLAY, true);
                         intent.putExtra(MediaViewerActivity.EXTRA_ID_REVERSE_ORDER, true);
-                        currentActivityRef.get().startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_MEDIA_VIEWER);
+                        currentActivityRef.get().startActivityForResult(intent, RequestCodes.ACTIVITY_ID_MEDIA_VIEWER);
                     }
                 });
                 // don't call super - the gallery will handle the decryption

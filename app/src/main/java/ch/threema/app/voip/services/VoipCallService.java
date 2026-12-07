@@ -70,7 +70,7 @@ import ch.threema.annotation.SameThread;
 import ch.threema.app.BuildConfig;
 import ch.threema.app.R;
 import ch.threema.app.apptaskexecutor.AppTaskExecutor;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.eventbus.GlobalEventBuses;
 import ch.threema.app.eventbus.events.VoipCallEvent;
 import ch.threema.app.listeners.VoipCallListener;
@@ -109,6 +109,7 @@ import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import static ch.threema.common.JavaCompat.areEqual;
 import static ch.threema.logging.ErrorReportingKt.logAndReportError;
 
+import ch.threema.data.datatypes.CallTimeouts;
 import ch.threema.data.datatypes.ContactConversationId;
 import ch.threema.data.models.ContactModelData;
 import ch.threema.domain.models.VerificationLevel;
@@ -208,7 +209,7 @@ public class VoipCallService extends LifecycleService implements PeerConnectionC
     // Using `DependencyContainer` here is acceptable, as calls are explicitly ended when the master key is locked,
     // ensuring that this service is stopped and its dependencies released eventually.
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
     @NonNull
     private final Lazy<CallIdGenerator> callIdGeneratorLazy = KoinJavaComponent.inject(CallIdGenerator.class);
     @NonNull
@@ -249,9 +250,13 @@ public class VoipCallService extends LifecycleService implements PeerConnectionC
     private TimerTask transportDisconnectedSoundTimeout;
     private static final int ICE_DISCONNECTED_SOUND_TIMEOUT_MS = 1000;
 
-    private final @NonNull Timer initializationTimeoutTimer = new Timer();
+    // Shared timer for the call setup timeouts: the initialization timeout and the ringing timeout
+    private final @NonNull Timer callTimeoutTimer = new Timer();
     private @Nullable TimerTask initializationTimeoutTask;
     private static final long INITIALIZATION_TIMEOUT_MS = 60000;
+    private @Nullable TimerTask ringingTimeoutTask;
+    // The call id the ringing timeout was started for; guarded by callTimeoutTimer
+    private long ringingTimeoutCallId = 0L;
 
     // Camera handling
     private final AtomicBoolean switchCamInProgress = new AtomicBoolean(false);
@@ -1241,11 +1246,38 @@ public class VoipCallService extends LifecycleService implements PeerConnectionC
                 long callId = data.getCallIdOrDefault(0L);
                 logCallInfo(callId, "Peer device is ringing");
 
-                // Cancel the running initialization timeout task
-                synchronized (initializationTimeoutTimer) {
+                // Cancel the running initialization timeout task: the peer device is now
+                // ringing, so the initialization timeout no longer applies
+                synchronized (callTimeoutTimer) {
                     if (initializationTimeoutTask != null) {
                         initializationTimeoutTask.cancel();
                     }
+                }
+
+                // Start the ringing timeout: if the peer device is still ringing after the
+                // timeout, the call is aborted with a hangup message. Only for outgoing calls;
+                // multiple ringing messages for the same call only start the timeout once,
+                // at the first ringing.
+                if (dependencies.getVoipStateService().isInitiator() == Boolean.TRUE) {
+                    startRingingTimeout(callId, () -> {
+                        logCallInfo(
+                            callId,
+                            "Ringing timed out after {} milliseconds - hanging up",
+                            CallTimeouts.outgoingRingingJavaCompatMs
+                        );
+                        // Play problem sound and hang up
+                        VoipCallService.this.playHangupSoundOnConnectionClosed = false;
+                        // Suppress the disconnect toast: an aborted call needs no user message
+                        // (the service is stopped right after the disconnect)
+                        VoipCallService.this.didShowDisconnectMessage = true;
+                        playSound(
+                            callId,
+                            VoipSound.PROBLEM,
+                            () -> RuntimeUtil.runOnUiThread(
+                                () -> onCallHangUp(null)
+                            )
+                        );
+                    });
                 }
 
                 startLoopingSound(callId, VoipSound.RINGING);
@@ -1300,9 +1332,15 @@ public class VoipCallService extends LifecycleService implements PeerConnectionC
      */
     @AnyThread
     private void startInitializationTimeout(final @NonNull Runnable onInitializationTimedOut) {
-        synchronized (initializationTimeoutTimer) {
+        synchronized (callTimeoutTimer) {
             if (initializationTimeoutTask != null) {
                 initializationTimeoutTask.cancel();
+            }
+            // A new call supersedes a ringing timeout of a previous call
+            if (ringingTimeoutTask != null) {
+                ringingTimeoutTask.cancel();
+                ringingTimeoutTask = null;
+                ringingTimeoutCallId = 0L;
             }
             initializationTimeoutTask = new TimerTask() {
                 @Override
@@ -1314,12 +1352,55 @@ public class VoipCallService extends LifecycleService implements PeerConnectionC
                 }
             };
             try {
-                initializationTimeoutTimer.schedule(
+                callTimeoutTimer.schedule(
                     initializationTimeoutTask,
                     INITIALIZATION_TIMEOUT_MS
                 );
             } catch (Exception e) {
                 logger.error("Failed to schedule initialization timeout task", e);
+            }
+        }
+    }
+
+    /**
+     * Starts a timer that runs the given callback if the peer device is still ringing after
+     * {@code CallTimeouts.outgoingRinging}. The callback is only invoked if the call with the
+     * given call ID is still initializing.
+     * <p>
+     * The timeout is started at the first ringing: calls for a call id that already has a running
+     * ringing timeout are ignored, as multiple ringing messages may arrive for the same call.
+     * A running ringing timeout for a different call gets cancelled.
+     */
+    @AnyThread
+    private void startRingingTimeout(final long callId, final @NonNull Runnable onRingingTimedOut) {
+        synchronized (callTimeoutTimer) {
+            // The timeout is already running for this call; a further ringing message resets nothing
+            if (ringingTimeoutTask != null && ringingTimeoutCallId == callId) {
+                return;
+            }
+            if (ringingTimeoutTask != null) {
+                ringingTimeoutTask.cancel();
+            }
+            ringingTimeoutCallId = callId;
+            ringingTimeoutTask = new TimerTask() {
+                @Override
+                public void run() {
+                    final CallStateSnapshot callState = dependencies.getVoipStateService().getCallState();
+                    final boolean isStillRinging = callState.isInitializing()
+                        && callState.getCallId() == callId
+                        && dependencies.getVoipStateService().isPeerRinging();
+                    if (isStillRinging) {
+                        onRingingTimedOut.run();
+                    }
+                }
+            };
+            try {
+                callTimeoutTimer.schedule(
+                    ringingTimeoutTask,
+                    CallTimeouts.outgoingRingingJavaCompatMs
+                );
+            } catch (Exception e) {
+                logger.error("Failed to schedule ringing timeout task", e);
             }
         }
     }
@@ -1451,13 +1532,18 @@ public class VoipCallService extends LifecycleService implements PeerConnectionC
                 this.transportDisconnectedSoundTimeout = null;
             }
         }
-        synchronized (this.initializationTimeoutTimer) {
-            logger.info("Cancel initializationTimeoutTimer");
+        synchronized (this.callTimeoutTimer) {
+            logger.info("Cancel callTimeoutTimer");
             if (this.initializationTimeoutTask != null) {
                 this.initializationTimeoutTask.cancel();
                 this.initializationTimeoutTask = null;
             }
-            this.initializationTimeoutTimer.cancel();
+            if (this.ringingTimeoutTask != null) {
+                this.ringingTimeoutTask.cancel();
+                this.ringingTimeoutTask = null;
+                this.ringingTimeoutCallId = 0L;
+            }
+            this.callTimeoutTimer.cancel();
         }
 
         // Remove listeners

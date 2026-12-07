@@ -4,12 +4,10 @@ import androidx.core.app.Person
 import androidx.core.graphics.drawable.IconCompat
 import ch.threema.android.buildPerson
 import ch.threema.app.services.ContactService
-import ch.threema.base.SessionScoped
 import ch.threema.data.datatypes.AndroidContactLookupInfo
 import ch.threema.data.datatypes.ContactConversationId
 import ch.threema.domain.types.IdentityString
 
-@SessionScoped
 class GetPersonUseCase(
     private val contactService: ContactService,
 ) {

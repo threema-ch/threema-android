@@ -14,7 +14,7 @@ class OutgoingContactDeliveryReceiptMessageTask(
     private val messageIds: Array<MessageId>,
     private val date: Long,
     private val toIdentity: IdentityString,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     override val type: String = "OutgoingContactDeliveryReceiptMessageTask"
 
     override suspend fun runSendingSteps(handle: ActiveTaskCodec) {

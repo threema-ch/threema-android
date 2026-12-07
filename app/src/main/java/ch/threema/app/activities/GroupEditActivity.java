@@ -8,12 +8,12 @@ import ch.threema.app.R;
 import ch.threema.app.dialogs.ContactEditDialog;
 import ch.threema.storage.models.group.GroupModelOld;
 
-public abstract class GroupEditActivity extends ThreemaToolbarActivity {
+public abstract class GroupEditActivity extends ThreemaLegacyActivity {
     protected static final String DIALOG_TAG_GROUPNAME = "groupName";
 
     @Override
     protected void handleDeviceInsets() {
-        // Prevent super method behaviour
+        // Prevent super method behavior
     }
 
     protected void launchGroupSetNameAndAvatarDialog() {
@@ -23,7 +23,6 @@ public abstract class GroupEditActivity extends ThreemaToolbarActivity {
                 R.string.group_name,
                 -1,
                 inputType,
-                null,
                 false,
                 GroupModelOld.GROUP_NAME_MAX_LENGTH_BYTES)
             .show(getSupportFragmentManager(), DIALOG_TAG_GROUPNAME);

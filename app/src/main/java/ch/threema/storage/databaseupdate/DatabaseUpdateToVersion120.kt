@@ -1,8 +1,8 @@
 package ch.threema.storage.databaseupdate
 
+import ch.threema.android.buildContentValues
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.JsonArrayIterator
-import ch.threema.storage.buildContentValues
 import ch.threema.storage.runQuery
 import ch.threema.storage.runUpdate
 import kotlinx.serialization.ExperimentalSerializationApi

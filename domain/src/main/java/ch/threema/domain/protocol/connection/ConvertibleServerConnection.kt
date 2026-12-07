@@ -19,7 +19,7 @@ private val logger = ConnectionLoggingUtil.getConnectionLogger("ConvertibleServe
  * The [connectionSupplier] is responsible to provide a [ServerConnection] that can be used without
  * interfering with the previous connection.
  */
-open class ConvertibleServerConnection(
+class ConvertibleServerConnection(
     private val connectionSupplier: Supplier<ServerConnection>,
 ) : ServerConnection, ReconnectableServerConnection {
     private var connection: ServerConnection? = null

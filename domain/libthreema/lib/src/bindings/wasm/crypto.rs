@@ -3,10 +3,10 @@ use duplicate::duplicate_item;
 use js_sys::Error;
 use libthreema_dependencies::crypto::{argon2, blake2b, chacha20, deprecated::scrypt, salsa20, sha2, x25519};
 use serde::{Deserialize, Serialize};
-use tsify::Tsify;
+use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
 
-use crate::{common::Nonce, crypto::chunked};
+use crate::{bindings::wasm::utils::error::to_js_sys_error, common::Nonce, crypto::chunked};
 
 /// Compute the SHA-256 hash of the provided data.
 #[must_use]
@@ -99,7 +99,6 @@ pub fn blake2b_mac_512(
 /// Parameters for [`argon2id`].
 #[derive(Clone, Copy, Tsify, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[tsify(from_wasm_abi, into_wasm_abi)]
 pub struct Argon2idParameters {
     /// Memory size in 1 KiB blocks. Between 8*`parallelism` and (2^32)-1.
     pub memory_cost: u32,
@@ -136,10 +135,11 @@ impl TryFrom<Argon2idParameters> for argon2::Params {
 ///
 /// # Errors
 ///
-/// Returns an error if the passed parameters are invalid (see
-/// [`Argon2idParameters`] for the requirements).
+/// Returns an error if the passed parameters are invalid (see [`Argon2idParameters`] for the requirements) or
+/// if the deserialization fails.
 #[wasm_bindgen(js_name = argon2id)]
-pub fn argon2id(password: &[u8], salt: &[u8], parameters: Argon2idParameters) -> Result<Vec<u8>, Error> {
+pub fn argon2id(password: &[u8], salt: &[u8], parameters: &Ts<Argon2idParameters>) -> Result<Vec<u8>, Error> {
+    let parameters = parameters.to_rust().map_err(to_js_sys_error)?;
     let context = argon2::Argon2::new(argon2::Argon2id, argon2::Version::V0x13, parameters.try_into()?);
     let mut output = vec![0; parameters.output_length as usize];
     context
@@ -152,7 +152,6 @@ pub fn argon2id(password: &[u8], salt: &[u8], parameters: Argon2idParameters) ->
 /// Parameters for [`scrypt()`].
 #[derive(Clone, Tsify, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[tsify(from_wasm_abi, into_wasm_abi)]
 pub struct ScryptParameters {
     /// The logarithm of the CPU/memory cost parameter (aka `N`). Less than 64. The resulting
     /// memory cost will be `2 ^ log_memory_cost` in KiB. For example, `log_memory_cost = 17` would
@@ -187,9 +186,10 @@ impl TryFrom<ScryptParameters> for scrypt::Params {
 /// # Errors
 ///
 /// Returns an error if the passed parameters are invalid (see [`ScryptParameters`] for the
-/// requirements).
+/// requirements) or if the deserialization fails.
 #[wasm_bindgen()]
-pub fn scrypt(password: &[u8], salt: &[u8], parameters: ScryptParameters) -> Result<Vec<u8>, Error> {
+pub fn scrypt(password: &[u8], salt: &[u8], parameters: &Ts<ScryptParameters>) -> Result<Vec<u8>, Error> {
+    let parameters = parameters.to_rust().map_err(to_js_sys_error)?;
     let mut output = vec![0; parameters.output_length as usize];
     scrypt::scrypt(password, salt, &parameters.try_into()?, &mut output)
         .map_err(|error| Error::new(format!("Invalid Scrypt Parameters: {error}").as_ref()))?;

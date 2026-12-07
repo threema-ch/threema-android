@@ -13,7 +13,6 @@ import ch.threema.android.setBackoffCriteria
 import ch.threema.android.setInitialDelay
 import ch.threema.android.setInputData
 import ch.threema.app.GlobalAppState
-import ch.threema.app.di.awaitAppFullyReadyWithTimeout
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.eventbus.events.ConversationEvent
 import ch.threema.app.preference.service.PreferenceService
@@ -22,6 +21,7 @@ import ch.threema.app.services.ConversationService
 import ch.threema.app.services.FileService
 import ch.threema.app.services.MessageService
 import ch.threema.app.services.poll.PollService
+import ch.threema.app.startup.awaitAppReadyWithTimeout
 import ch.threema.app.utils.AutoDeleteUtil
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
@@ -39,28 +39,25 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("AutoDeleteWorker")
 
 class AutoDeleteWorker(
     context: Context,
     workerParameters: WorkerParameters,
-) : CoroutineWorker(context, workerParameters), KoinComponent {
-
-    private val conversationService: ConversationService by inject()
-    private val messageService: MessageService by inject()
-    private val fileService: FileService by inject()
-    private val pollService: PollService by inject()
-    private val globalEventBuses: GlobalEventBuses by inject()
-    private val globalAppState: GlobalAppState by inject()
+    private val conversationService: ConversationService,
+    private val messageService: MessageService,
+    private val fileService: FileService,
+    private val pollService: PollService,
+    private val globalEventBuses: GlobalEventBuses,
+    private val globalAppState: GlobalAppState,
+) : CoroutineWorker(context, workerParameters) {
 
     override suspend fun doWork(): Result {
         if (globalAppState.specialMode != null) {
             return Result.retry()
         }
-        awaitAppFullyReadyWithTimeout(20.seconds)
+        awaitAppReadyWithTimeout(20.seconds)
             ?: return Result.retry()
 
         val graceDays: Int = inputData.getInt(

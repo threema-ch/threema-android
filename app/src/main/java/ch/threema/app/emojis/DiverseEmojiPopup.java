@@ -11,9 +11,9 @@ import android.widget.ImageView;
 import android.widget.PopupWindow;
 
 import ch.threema.app.R;
-import ch.threema.app.ThreemaApplication;
 import ch.threema.app.managers.ServiceManager;
 import ch.threema.app.utils.AnimationUtil;
+import ch.threema.feature.emoji.EmojiInfo;
 
 public class DiverseEmojiPopup extends PopupWindow implements View.OnClickListener {
 

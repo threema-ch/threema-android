@@ -33,7 +33,7 @@ import androidx.compose.ui.tooling.preview.PreviewWrapper
 import ch.threema.android.buildActivityIntent
 import ch.threema.app.BuildConfig
 import ch.threema.app.R
-import ch.threema.app.activities.ThreemaComposeActivity
+import ch.threema.app.activities.ThreemaActivity
 import ch.threema.app.compose.common.ScreenContentContainer
 import ch.threema.app.compose.common.appbars.AppBar
 import ch.threema.app.compose.common.appbars.NavigationIcon
@@ -53,7 +53,6 @@ import ch.threema.app.compose.preview.PreviewThreemaAll
 import ch.threema.app.compose.theme.ThreemaPreviewWrapper
 import ch.threema.app.compose.theme.ThreemaTheme
 import ch.threema.app.compose.theme.dimens.GridUnit
-import ch.threema.app.di.isSessionScopeReady
 import ch.threema.app.framework.EventHandler
 import ch.threema.app.framework.WithViewState
 import ch.threema.app.utils.logScreenVisibility
@@ -65,18 +64,16 @@ import org.koin.androidx.compose.koinViewModel
 
 private val logger = getThreemaLogger("ThreemaSafeActivity")
 
-class ThreemaSafeActivity : ThreemaComposeActivity() {
+class ThreemaSafeActivity : ThreemaActivity() {
     init {
         logScreenVisibility(logger)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!isSessionScopeReady()) {
-            finish()
+        if (isFinishing) {
             return
         }
-
         @Suppress("SimplifyBooleanWithConstants")
         if (!BuildConfig.CROSS_PLATFORM_BACKUPS_ENABLED) {
             finish()
@@ -176,7 +173,7 @@ private fun ThreemaSafeScreenContent(
             )
 
             if (state.changePasswordButtonVisible) {
-                SpacerVertical(GridUnit.x1)
+                SpacerVertical(GridUnit.x2)
 
                 ButtonOutlined(
                     modifier = horizontalPaddingModifier.fillMaxWidth(),

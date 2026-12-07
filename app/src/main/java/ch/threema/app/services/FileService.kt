@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.annotation.WorkerThread
 import ch.threema.app.cache.ThumbnailCache
+import ch.threema.app.profilepicture.ProfilePicture
 import ch.threema.app.utils.ResettableInputStream
 import ch.threema.data.datatypes.GroupIdentity
 import ch.threema.data.models.ContactModel
@@ -104,41 +105,19 @@ interface FileService {
      */
     @Throws(IOException::class)
     @WorkerThread
-    fun writeGroupProfilePicture(groupModel: GroupModel, data: ByteArray) {
-        writeGroupProfilePicture(groupModel, ByteArrayInputStream(data))
-    }
-
-    /**
-     * Save a group profile picture. Additionally, this resets the avatar cache for this group.
-     */
-    @Throws(IOException::class)
-    @WorkerThread
-    fun writeGroupProfilePicture(groupModel: GroupModel, data: InputStream) {
-        writeGroupProfilePicture(groupModel.groupIdentity, groupModel.getDatabaseId(), data)
-    }
-
-    @Throws(IOException::class)
-    @WorkerThread
-    fun writeGroupProfilePicture(groupIdentity: GroupIdentity, groupDatabaseId: GroupDatabaseId, data: InputStream)
+    fun writeGroupProfilePicture(groupIdentity: GroupIdentity, groupDatabaseId: GroupDatabaseId, groupProfilePicture: ProfilePicture)
 
     /**
      * @return the group profile picture as InputStream, or null if there is no group profile picture
      */
     @Throws(IOException::class)
-    fun getGroupProfilePictureStream(groupDatabaseId: GroupDatabaseId): InputStream?
+    fun getGroupProfilePicture(groupDatabaseId: GroupDatabaseId): InputStream?
 
     /**
      * @return the group profile picture as byte array, or null if there is no group profile picture
      */
     @Throws(IOException::class)
     fun getGroupProfilePictureBytes(groupDatabaseId: GroupDatabaseId): ByteArray?
-
-    /**
-     * It is the caller's responsibility to recycle the [Bitmap] after it is no longer used.
-     *
-     * @return the group profile picture, or null if there is no group profile picture or the file does not exist or is not a valid bitmap
-     */
-    fun getGroupProfilePictureBitmap(groupDatabaseId: GroupDatabaseId): Bitmap?
 
     @WorkerThread
     fun removeGroupProfilePicture(groupIdentity: GroupIdentity, groupDatabaseId: GroupDatabaseId)
@@ -153,30 +132,9 @@ interface FileService {
 
     fun hasGroupProfilePicture(groupDatabaseId: GroupDatabaseId): Boolean
 
-    /**
-     * Write the contact profile picture set by the user. Additionally, this resets the avatar cache
-     * for this contact.
-     */
-    @WorkerThread
-    fun writeUserDefinedProfilePicture(identity: IdentityString, file: File): Boolean
-
-    /**
-     * Write the contact profile picture set by the user. Additionally, this resets the avatar cache
-     * for this contact.
-     */
     @Throws(IOException::class)
     @WorkerThread
-    fun writeUserDefinedProfilePicture(identity: IdentityString, file: ByteArray) {
-        writeUserDefinedProfilePicture(identity, ByteArrayInputStream(file))
-    }
-
-    /**
-     * Write the contact profile picture set by the user. Additionally, this resets the avatar cache
-     * for this contact.
-     */
-    @Throws(IOException::class)
-    @WorkerThread
-    fun writeUserDefinedProfilePicture(identity: IdentityString, inputStream: InputStream)
+    fun writeUserDefinedProfilePicture(identity: IdentityString, profilePicture: ProfilePicture)
 
     /**
      * Write the contact profile picture received by the contact. Additionally, this resets the
@@ -184,17 +142,7 @@ interface FileService {
      */
     @Throws(IOException::class)
     @WorkerThread
-    fun writeContactDefinedProfilePicture(identity: IdentityString, imageData: ByteArray) {
-        writeContactDefinedProfilePicture(identity, ByteArrayInputStream(imageData))
-    }
-
-    /**
-     * Write the contact profile picture received by the contact. Additionally, this resets the
-     * avatar cache for this contact.
-     */
-    @Throws(IOException::class)
-    @WorkerThread
-    fun writeContactDefinedProfilePicture(identity: IdentityString, imageData: InputStream)
+    fun writeContactDefinedProfilePicture(identity: IdentityString, profilePicture: ProfilePicture)
 
     /**
      * Write the contact profile picture from Android's address book. Additionally, this resets the
@@ -202,41 +150,22 @@ interface FileService {
      */
     @Throws(IOException::class)
     @WorkerThread
-    fun writeAndroidDefinedProfilePicture(identity: IdentityString, imageData: ByteArray)
-
-    /**
-     * It is the caller's responsibility to recycle the [Bitmap] after it is no longer used.
-     *
-     * @return the decrypted bitmap of a contact profile picture, or null if no file exists
-     */
-    @WorkerThread
-    fun getUserDefinedProfilePicture(identity: IdentityString): Bitmap?
-
-    /**
-     * It is the caller's responsibility to recycle the [Bitmap] after it is no longer used.
-     */
-    @WorkerThread
-    fun getAndroidDefinedProfilePicture(contactModel: ContactModel): Bitmap?
+    fun writeAndroidDefinedProfilePicture(identity: IdentityString, profilePicture: ProfilePicture)
 
     /**
      * Return an input stream of a local saved contact profile picture
      */
     @Throws(IOException::class)
-    fun getUserDefinedProfilePictureStream(identity: IdentityString): InputStream?
+    fun getUserDefinedProfilePicture(identity: IdentityString): InputStream?
 
     /**
      * @return an input stream of a contact photo, or null if no contact defined profile picture exists
      */
     @Throws(IOException::class)
-    fun getContactDefinedProfilePictureStream(identity: IdentityString): InputStream?
+    fun getContactDefinedProfilePicture(identity: IdentityString): InputStream?
 
-    /**
-     * It is the caller's responsibility to recycle the [Bitmap] after it is no longer used.
-     *
-     * @return the decrypted bitmap of a contact-provided profile picture, or null if no contact defined profile picture exists
-     */
     @WorkerThread
-    fun getContactDefinedProfilePicture(identity: IdentityString): Bitmap?
+    fun getAndroidDefinedProfilePicture(contactModel: ContactModel): InputStream?
 
     /**
      * Remove the user defined profile picture for the contact with the given identity.

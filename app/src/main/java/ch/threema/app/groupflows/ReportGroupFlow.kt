@@ -3,7 +3,6 @@ package ch.threema.app.groupflows
 import android.content.Context
 import ch.threema.app.apptaskexecutor.AppTaskExecutor
 import ch.threema.app.apptaskexecutor.tasks.ReportGroupToDirectoryServerTask
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.services.BlockedIdentitiesService
 import ch.threema.app.services.GroupService
@@ -28,11 +27,11 @@ import ch.threema.domain.protocol.connection.ServerConnection
 import ch.threema.domain.taskmanager.TaskManager
 import ch.threema.domain.types.IdentityString
 import kotlinx.coroutines.runBlocking
-import org.koin.core.component.KoinComponent
 
 private val logger = getThreemaLogger("ReportGroupFlow")
 
 class ReportGroupFlow(
+    private val appContext: Context,
     private val groupModel: GroupModel,
     private val reportGroupIntent: ReportGroupIntent,
     private val groupModelRepository: GroupModelRepository,
@@ -45,9 +44,7 @@ class ReportGroupFlow(
     private val groupService: GroupService,
     private val blockedIdentitiesService: BlockedIdentitiesService,
     private val identityProvider: IdentityProvider,
-) : BackgroundTask<GroupFlowResult>, KoinComponent {
-
-    private val appContext: Context? by injectNullableNonBinding<Context>()
+) : BackgroundTask<GroupFlowResult> {
 
     private val userIdentity by lazy { identityProvider.requireIdentity() }
 

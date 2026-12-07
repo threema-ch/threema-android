@@ -16,8 +16,6 @@ sealed interface VoiceRecorderViewModelEvent {
 
     data object FailedToDetermineDuration : VoiceRecorderViewModelEvent
 
-    data class PlaybackFinished(val endProgress: Int) : VoiceRecorderViewModelEvent
-
     data object Sent : VoiceRecorderViewModelEvent
 
     data object ConfirmationRequiredToDiscard : VoiceRecorderViewModelEvent

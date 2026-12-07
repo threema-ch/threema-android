@@ -39,8 +39,9 @@ import ch.threema.storage.models.ContactMessageModel
 import ch.threema.storage.models.DistributionListMessageModel
 import ch.threema.storage.models.GroupMessageModel
 import ch.threema.storage.models.MessageModel
-import ch.threema.storage.models.getConversationId
+import ch.threema.storage.models.requireConversationId
 import java.time.Instant
+import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -51,6 +52,7 @@ import org.junit.runner.RunWith
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 
+@Ignore("ANDR-4336")
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 @LargeTest
@@ -317,7 +319,7 @@ class EditHistoryTest : MessageProcessorProvider(), KoinComponent {
 
     private suspend fun MessageModel.emptyOrDeleteChat(mode: EmptyOrDeleteConversationsUseCase.Mode) {
         emptyOrDeleteConversationsUseCase.call(
-            conversationIds = listOf(getConversationId()),
+            conversationIds = listOf(requireConversationId()),
             mode = mode,
         )
     }

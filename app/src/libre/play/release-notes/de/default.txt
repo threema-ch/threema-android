@@ -1,2 +1,5 @@
-- Neu: Sie erhalten eine Benachrichtigung, wenn jemand auf Ihre Nachricht reagiert
-- Verbesserungen und Behebung verschiedener Fehler
+- Hinweis: Die Versionsreihe 6.7.x ist die letzte, die Android 7, 8 und 9 unterstützt
+- Anpassung der biometrischen App-Sperre aufgrund einer Beobachtung aus einem unabhängigen Audit
+- Behebung eines Fehlers, wodurch sich nach einiger Zeit keine Dateien (Bilder, Videos, Dokumente, Sprachnachrichten) mehr versenden liessen
+- Behebung eines Fehlers, wodurch Anrufe nicht mehr als letzte Aktivität in der Chat-Übersicht angezeigt wurden
+- Verbesserungen und Behebung weiterer Fehler

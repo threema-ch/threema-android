@@ -128,4 +128,20 @@ class CollectionExtensionsTest {
             result,
         )
     }
+
+    @Test
+    fun `take while not null`() {
+        assertEquals(
+            listOf(1, 2, 3),
+            sequenceOf(1, 2, 3).takeWhileNotNull().toList(),
+        )
+        assertEquals(
+            listOf(1, 2),
+            sequenceOf(1, 2, null, 3, 4).takeWhileNotNull().toList(),
+        )
+        assertEquals(
+            emptyList(),
+            sequenceOf(null as Int?, 1, 2).takeWhileNotNull().toList(),
+        )
+    }
 }

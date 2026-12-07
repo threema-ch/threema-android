@@ -3,16 +3,24 @@ package ch.threema.data.storage
 import android.content.ContentValues
 import android.database.Cursor
 import android.database.sqlite.SQLiteException
-import androidx.annotation.IntRange
 import androidx.core.database.getBlobOrNull
 import androidx.core.database.getIntOrNull
 import androidx.core.database.getLongOrNull
 import androidx.core.database.getStringOrNull
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteQueryBuilder
-import androidx.sqlite.db.transaction
+import ch.threema.android.bindInstant
+import ch.threema.android.bindInstantOrNull
+import ch.threema.android.bindLongOrNull
+import ch.threema.android.bindStringOrNull
+import ch.threema.android.buildContentValues
 import ch.threema.android.firstOrNull
+import ch.threema.android.getInstant
+import ch.threema.android.getInstantOrNull
+import ch.threema.android.getIntAsBooleanOrNull
 import ch.threema.android.map
+import ch.threema.android.put
+import ch.threema.android.runTransaction
 import ch.threema.app.BuildConfig
 import ch.threema.base.crypto.NaCl
 import ch.threema.base.utils.getThreemaLogger
@@ -22,7 +30,6 @@ import ch.threema.data.IdentityProvider
 import ch.threema.data.datatypes.AvailabilityStatus
 import ch.threema.data.datatypes.ConversationVisibility
 import ch.threema.data.datatypes.GroupIdentity
-import ch.threema.data.storage.SqliteDatabaseBackend.Companion.MAX_VARIABLE_NUMBER
 import ch.threema.domain.models.AcquaintanceLevel
 import ch.threema.domain.models.ContactSyncState
 import ch.threema.domain.models.GroupId
@@ -39,9 +46,6 @@ import ch.threema.domain.types.Identity
 import ch.threema.domain.types.IdentityString
 import ch.threema.storage.DatabaseProvider
 import ch.threema.storage.DbAvailabilityStatus
-import ch.threema.storage.bindLongOrNull
-import ch.threema.storage.bindStringOrNull
-import ch.threema.storage.buildContentValues
 import ch.threema.storage.exists
 import ch.threema.storage.models.ContactModel
 import ch.threema.storage.models.GroupMessageModel
@@ -49,79 +53,15 @@ import ch.threema.storage.models.IncomingGroupSyncRequestLogModel
 import ch.threema.storage.models.group.GroupMemberModel
 import ch.threema.storage.models.group.GroupModelOld
 import ch.threema.storage.runQuery
-import ch.threema.storage.runTransaction
 import java.time.Instant
 import java.util.Collections
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 
+private val logger = getThreemaLogger("data.SqliteDatabaseBackend")
+
 class DatabaseException internal constructor(message: String, cause: Throwable?) :
     RuntimeException(message, cause) {
     internal constructor(message: String) : this(message, null)
-}
-
-/**
- * Returns the value of the requested column as an Instant, assuming that it contains
- * the unix timestamp in milliseconds as a numeric value.
- *
- * If that is not the case, an exception is thrown.
- */
-fun Cursor.getInstant(@IntRange(from = 0) columnIndex: Int): Instant {
-    val timestampMs = this.getLong(columnIndex)
-    return Instant.ofEpochMilli(timestampMs)
-}
-
-/**
- * Returns the value of the requested column as an Instant, assuming that it contains
- * the unix timestamp in milliseconds as a numeric value.
- *
- * If the column contains a null value, then null is returned.
- */
-private fun Cursor.getInstantOrNull(@IntRange(from = 0) columnIndex: Int): Instant? {
-    val timestampMs = this.getLongOrNull(columnIndex) ?: return null
-    return Instant.ofEpochMilli(timestampMs)
-}
-
-/**
- * Returns the value of the requested column as a Boolean, assuming that it contains a numeric value
- * of 0 (false) or not 0 (true).
- */
-private fun Cursor.getBoolean(@IntRange(from = 0) columnIndex: Int): Boolean {
-    val numericBool = this.getInt(columnIndex)
-    return when (numericBool) {
-        0 -> false
-        else -> true
-    }
-}
-
-/**
- * Returns the value of the requested column as a Boolean, assuming that it contains
- * a numeric 1 or 0 value.
- *
- * If the column contains another value than 0 or 1, then null is returned.
- */
-private fun Cursor.getBooleanOrNull(@IntRange(from = 0) columnIndex: Int): Boolean? {
-    val numericBool = this.getIntOrNull(columnIndex) ?: return null
-    return when (numericBool) {
-        0 -> false
-        1 -> true
-        else -> null
-    }
-}
-
-private val logger = getThreemaLogger("data.SqliteDatabaseBackend")
-
-/**
- * Return the column index for the specified [columName].
- *
- * If the column cannot be found in the [cursor], a [DatabaseException] is thrown.
- */
-@IntRange(from = 0)
-fun getColumnIndexOrThrow(cursor: Cursor, columName: String): Int {
-    val index = cursor.getColumnIndex(columName)
-    if (index < 0) {
-        throw DatabaseException("Cannot find column with name $columName")
-    }
-    return index
 }
 
 class SqliteDatabaseBackend(
@@ -132,8 +72,8 @@ class SqliteDatabaseBackend(
     /**
      * @return All existing contacts from the database or an empty list in case of an error while reading.
      */
-    override fun getAllContacts(): List<DbContact> {
-        return try {
+    override fun getAllContacts(): List<DbContact> =
+        try {
             /*
              * SELECT contacts.*, contact_availability_status.category, contact_availability_status.description
              *  FROM contacts LEFT JOIN contact_availability_status
@@ -144,32 +84,26 @@ class SqliteDatabaseBackend(
                 FROM ${ContactModel.TABLE} LEFT JOIN ${DbAvailabilityStatus.TABLE}
                 ON $COLUMN_CONTACTS_IDENTITY = $COLUMN_AVAILABILITY_STATUS_IDENTITY;
             """.trimIndent()
-            val cursor = databaseProvider.readableDatabase.query(query)
-            val dbContacts = mutableListOf<DbContact>()
-            cursor.use { cursor ->
-                while (cursor.moveToNext()) {
-                    dbContacts.add(cursor.mapToDbContact())
+            databaseProvider.readableDatabase
+                .query(query)
+                .map { cursor ->
+                    cursor.mapToDbContact()
                 }
-            }
-            dbContacts
-        } catch (exception: Exception) {
-            logger.error("Failed to read contacts.", exception)
+        } catch (e: Exception) {
+            logger.error("Failed to read contacts.", e)
             emptyList()
         }
-    }
 
-    override fun getAllContactIdentities(): Set<IdentityString> {
-        val identities = mutableSetOf<String>()
-
-        val query = "SELECT ${ContactModel.COLUMN_IDENTITY} FROM ${ContactModel.TABLE}"
-        databaseProvider.readableDatabase.rawQuery(query, null).use { cursor ->
-            while (cursor.moveToNext()) {
-                identities.add(cursor.getString(cursor.getColumnIndexOrThrow(ContactModel.COLUMN_IDENTITY)))
+    override fun getAllContactIdentities(): Set<IdentityString> =
+        databaseProvider.readableDatabase
+            .runQuery(
+                table = ContactModel.TABLE,
+                columns = arrayOf(ContactModel.COLUMN_IDENTITY),
+            )
+            .map { cursor ->
+                cursor.getString(0)
             }
-        }
-
-        return identities
-    }
+            .toSet()
 
     override fun contactExists(identity: IdentityString): Boolean =
         databaseProvider.readableDatabase.exists(
@@ -186,13 +120,11 @@ class SqliteDatabaseBackend(
         return identities.chunked(MAX_VARIABLE_NUMBER).sumOf { chunk ->
             val placeholders = makePlaceholders(chunk.size)
             val query = "SELECT COUNT(*) FROM ${ContactModel.TABLE} WHERE ${ContactModel.COLUMN_IDENTITY} IN ($placeholders)"
-            databaseProvider.readableDatabase.rawQuery(query, chunk.toTypedArray()).use { cursor ->
-                if (cursor.moveToFirst()) {
+            databaseProvider.readableDatabase.rawQuery(query, chunk.toTypedArray())
+                .firstOrNull { cursor ->
                     cursor.getInt(0).toUInt()
-                } else {
-                    0u
                 }
-            }
+                ?: 0U
         }
     }
 
@@ -224,7 +156,7 @@ class SqliteDatabaseBackend(
                 val contentValuesContact = buildContentValues {
                     put(ContactModel.COLUMN_IDENTITY, dbContact.identity)
                     put(ContactModel.COLUMN_PUBLIC_KEY, dbContact.publicKey)
-                    put(ContactModel.COLUMN_CREATED_AT, dbContact.createdAt.toEpochMilli())
+                    put(ContactModel.COLUMN_CREATED_AT, dbContact.createdAt)
                     update(dbContact)
                 }
 
@@ -305,14 +237,10 @@ class SqliteDatabaseBackend(
             WHERE $COLUMN_CONTACTS_IDENTITY IN ($placeholders);
         """.trimIndent()
         val bindArgs = identities.toTypedArray()
-        val cursor = databaseProvider.readableDatabase.query(query, bindArgs)
-        return cursor.use { usedCursor ->
-            val results = mutableListOf<DbContact>()
-            while (usedCursor.moveToNext()) {
-                results.add(usedCursor.mapToDbContact())
+        return databaseProvider.readableDatabase.query(query, bindArgs)
+            .map { cursor ->
+                cursor.mapToDbContact()
             }
-            results
-        }
     }
 
     /**
@@ -346,16 +274,12 @@ class SqliteDatabaseBackend(
                 AND ${ContactModel.COLUMN_ACQUAINTANCE_LEVEL} = ?;
             """.trimIndent()
             val bindArgs = identitiesChunk.toTypedArray() + acquaintanceLevelRaw.toString()
-            databaseProvider.readableDatabase.query(query, bindArgs).use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val count = cursor.getLong(0)
-                    if (count < identitiesChunk.size) {
-                        return false
-                    }
-                } else {
-                    // Cursor is empty
-                    return false
+            val count = databaseProvider.readableDatabase.query(query, bindArgs)
+                .firstOrNull { cursor ->
+                    cursor.getLong(0)
                 }
+            if (count == null || count < identitiesChunk.size) {
+                return false
             }
         }
         return true
@@ -367,46 +291,38 @@ class SqliteDatabaseBackend(
      * @throws DatabaseException if the cursor does not contain all required columns.
      */
     private fun Cursor.mapToDbContact(): DbContact {
-        val identity = getString(getColumnIndexOrThrow(this, ContactModel.COLUMN_IDENTITY))
-        val publicKey = getBlob(getColumnIndexOrThrow(this, ContactModel.COLUMN_PUBLIC_KEY))
-        val createdAt = getInstant(getColumnIndexOrThrow(this, ContactModel.COLUMN_CREATED_AT))
-        val lastUpdateAt = getInstantOrNull(getColumnIndexOrThrow(this, ContactModel.COLUMN_LAST_UPDATE_AT))
-        val firstName = getStringOrNull(getColumnIndexOrThrow(this, ContactModel.COLUMN_FIRST_NAME)) ?: ""
-        val lastName = getStringOrNull(getColumnIndexOrThrow(this, ContactModel.COLUMN_LAST_NAME)) ?: ""
-        val nickname = getStringOrNull(getColumnIndexOrThrow(this, ContactModel.COLUMN_PUBLIC_NICK_NAME))
-        var colorIndex = getInt(getColumnIndexOrThrow(this, ContactModel.COLUMN_ID_COLOR_INDEX))
-        val verificationLevelRaw = getInt(getColumnIndexOrThrow(this, ContactModel.COLUMN_VERIFICATION_LEVEL))
-        val isWorkVerifiedRaw = getInt(getColumnIndexOrThrow(this, ContactModel.COLUMN_IS_WORK))
-        val identityTypeRaw = getInt(getColumnIndexOrThrow(this, ContactModel.COLUMN_TYPE))
-        val acquaintanceLevelRaw = getInt(getColumnIndexOrThrow(this, ContactModel.COLUMN_ACQUAINTANCE_LEVEL))
-        val activityStateRaw = getStringOrNull(getColumnIndexOrThrow(this, ContactModel.COLUMN_STATE))
-        val syncStateRaw = getInt(getColumnIndexOrThrow(this, ContactModel.COLUMN_SYNC_STATE))
-        var featureMask = getLong(getColumnIndexOrThrow(this, ContactModel.COLUMN_FEATURE_MASK))
-        val readReceipts = getInt(getColumnIndexOrThrow(this, ContactModel.COLUMN_READ_RECEIPTS))
-        val typingIndicators = getInt(getColumnIndexOrThrow(this, ContactModel.COLUMN_TYPING_INDICATORS))
-        val conversationVisibilityRaw = getInt(getColumnIndexOrThrow(this, ContactModel.COLUMN_CONVERSATION_VISIBILITY))
-        val conversationCategory = getInt(getColumnIndexOrThrow(this, ContactModel.COLUMN_CONVERSATION_CATEGORY))
-        val androidContactLookupKey = getStringOrNull(getColumnIndexOrThrow(this, ContactModel.COLUMN_ANDROID_CONTACT_LOOKUP_KEY))
-        val localAvatarExpires = getInstantOrNull(getColumnIndexOrThrow(this, ContactModel.COLUMN_LOCAL_AVATAR_EXPIRES))
-        val isRestored = getBooleanOrNull(getColumnIndexOrThrow(this, ContactModel.COLUMN_IS_RESTORED)) ?: false
-        val profilePictureBlobId = getBlobOrNull(getColumnIndexOrThrow(this, ContactModel.COLUMN_PROFILE_PIC_BLOB_ID))
-        val jobTitle = getStringOrNull(getColumnIndexOrThrow(this, ContactModel.COLUMN_JOB_TITLE))
-        val department = getStringOrNull(getColumnIndexOrThrow(this, ContactModel.COLUMN_DEPARTMENT))
-        val notificationTriggerPolicyOverridePolicy = getIntOrNull(
-            getColumnIndexOrThrow(this, ContactModel.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_POLICY),
-        )
-        val notificationTriggerPolicyOverrideExpiresAt = getInstantOrNull(
-            getColumnIndexOrThrow(this, ContactModel.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_EXPIRES_AT),
-        )
-        val availabilityStatusCategoryRaw = getIntOrNull(
-            getColumnIndexOrThrow(this, DbAvailabilityStatus.COLUMN_CATEGORY),
-        )
-        val availabilityStatusDescription = getStringOrNull(
-            getColumnIndexOrThrow(this, DbAvailabilityStatus.COLUMN_DESCRIPTION),
-        )
-        val workLastFullSyncAtRaw = getLongOrNull(
-            getColumnIndexOrThrow(this, ContactModel.COLUMN_WORK_LAST_FULL_SYNC_AT),
-        )
+        val identity = getString(getColumnIndexOrThrow(ContactModel.COLUMN_IDENTITY))
+        val publicKey = getBlob(getColumnIndexOrThrow(ContactModel.COLUMN_PUBLIC_KEY))
+        val createdAt = getInstant(getColumnIndexOrThrow(ContactModel.COLUMN_CREATED_AT))
+        val lastUpdateAt = getInstantOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_LAST_UPDATE_AT))
+        val firstName = getStringOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_FIRST_NAME)) ?: ""
+        val lastName = getStringOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_LAST_NAME)) ?: ""
+        val nickname = getStringOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_PUBLIC_NICK_NAME))
+        var colorIndex = getInt(getColumnIndexOrThrow(ContactModel.COLUMN_ID_COLOR_INDEX))
+        val verificationLevelRaw = getInt(getColumnIndexOrThrow(ContactModel.COLUMN_VERIFICATION_LEVEL))
+        val isWorkVerifiedRaw = getInt(getColumnIndexOrThrow(ContactModel.COLUMN_IS_WORK))
+        val identityTypeRaw = getInt(getColumnIndexOrThrow(ContactModel.COLUMN_TYPE))
+        val acquaintanceLevelRaw = getInt(getColumnIndexOrThrow(ContactModel.COLUMN_ACQUAINTANCE_LEVEL))
+        val activityStateRaw = getStringOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_STATE))
+        val syncStateRaw = getInt(getColumnIndexOrThrow(ContactModel.COLUMN_SYNC_STATE))
+        var featureMask = getLong(getColumnIndexOrThrow(ContactModel.COLUMN_FEATURE_MASK))
+        val readReceipts = getInt(getColumnIndexOrThrow(ContactModel.COLUMN_READ_RECEIPTS))
+        val typingIndicators = getInt(getColumnIndexOrThrow(ContactModel.COLUMN_TYPING_INDICATORS))
+        val conversationVisibilityRaw = getInt(getColumnIndexOrThrow(ContactModel.COLUMN_CONVERSATION_VISIBILITY))
+        val conversationCategory = getInt(getColumnIndexOrThrow(ContactModel.COLUMN_CONVERSATION_CATEGORY))
+        val androidContactLookupKey = getStringOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_ANDROID_CONTACT_LOOKUP_KEY))
+        val localProfilePictureExpires = getInstantOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_LOCAL_PROFILE_PICTURE_EXPIRES))
+        val isRestored = getIntAsBooleanOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_IS_RESTORED)) ?: false
+        val profilePictureBlobId = getBlobOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_PROFILE_PIC_BLOB_ID))
+        val jobTitle = getStringOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_JOB_TITLE))
+        val department = getStringOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_DEPARTMENT))
+        val notificationTriggerPolicyOverridePolicy =
+            getIntOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_POLICY))
+        val notificationTriggerPolicyOverrideExpiresAt =
+            getInstantOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_EXPIRES_AT))
+        val availabilityStatusCategoryRaw = getIntOrNull(getColumnIndexOrThrow(DbAvailabilityStatus.COLUMN_CATEGORY))
+        val availabilityStatusDescription = getStringOrNull(getColumnIndexOrThrow(DbAvailabilityStatus.COLUMN_DESCRIPTION))
+        val workLastFullSyncAtRaw = getLongOrNull(getColumnIndexOrThrow(ContactModel.COLUMN_WORK_LAST_FULL_SYNC_AT))
 
         // Validation and mapping
         if (colorIndex !in 0..255) {
@@ -559,7 +475,7 @@ class SqliteDatabaseBackend(
             conversationVisibility = conversationVisibility,
             conversationCategory = conversationCategory,
             androidContactLookupKey = androidContactLookupKey,
-            localAvatarExpires = localAvatarExpires,
+            localProfilePictureExpires = localProfilePictureExpires,
             isRestored = isRestored,
             profilePictureBlobId = profilePictureBlobId,
             jobTitle = jobTitle,
@@ -604,7 +520,7 @@ class SqliteDatabaseBackend(
         if (workLastFullSyncAtTimestamps.isEmpty()) {
             return
         }
-        databaseProvider.writableDatabase.transaction {
+        databaseProvider.writableDatabase.runTransaction {
             compileStatement(
                 sql = """
                     UPDATE ${ContactModel.TABLE}
@@ -613,7 +529,7 @@ class SqliteDatabaseBackend(
                 """.trimIndent(),
             ).use { statement ->
                 workLastFullSyncAtTimestamps.forEach { (identity, instant) ->
-                    statement.bindLong(1, instant.toEpochMilli())
+                    statement.bindInstant(1, instant)
                     statement.bindString(2, identity)
                     statement.executeUpdateDelete()
                     statement.clearBindings()
@@ -636,7 +552,7 @@ class SqliteDatabaseBackend(
         val availabilityStatusesToUpsert: List<DbAvailabilityStatus> = availabilityStatuses
             .filter { (_, availabilityStatus) -> availabilityStatus !is AvailabilityStatus.None }
             .map { (identity, availabilityStatus) -> availabilityStatus.toDatabaseModel(identity) }
-        databaseProvider.writableDatabase.transaction {
+        databaseProvider.writableDatabase.runTransaction {
             deleteAvailabilityStatuses(
                 identities = availabilityStatusesToDelete,
             )
@@ -738,7 +654,7 @@ class SqliteDatabaseBackend(
 
     private fun ContentValues.update(contact: DbContact) {
         // Note: Identity, public key and created at cannot be updated.
-        put(ContactModel.COLUMN_LAST_UPDATE_AT, contact.lastUpdateAt?.toEpochMilli())
+        put(ContactModel.COLUMN_LAST_UPDATE_AT, contact.lastUpdateAt)
         put(ContactModel.COLUMN_FIRST_NAME, contact.firstName)
         put(ContactModel.COLUMN_LAST_NAME, contact.lastName)
         put(ContactModel.COLUMN_PUBLIC_NICK_NAME, contact.nickname)
@@ -801,14 +717,14 @@ class SqliteDatabaseBackend(
         put(ContactModel.COLUMN_CONVERSATION_VISIBILITY, contact.conversationVisibility.serializedValue)
         put(ContactModel.COLUMN_CONVERSATION_CATEGORY, contact.conversationCategory)
         put(ContactModel.COLUMN_ANDROID_CONTACT_LOOKUP_KEY, contact.androidContactLookupKey)
-        put(ContactModel.COLUMN_LOCAL_AVATAR_EXPIRES, contact.localAvatarExpires?.toEpochMilli())
+        put(ContactModel.COLUMN_LOCAL_PROFILE_PICTURE_EXPIRES, contact.localProfilePictureExpires)
         put(ContactModel.COLUMN_IS_RESTORED, contact.isRestored)
         put(ContactModel.COLUMN_PROFILE_PIC_BLOB_ID, contact.profilePictureBlobId)
         put(ContactModel.COLUMN_JOB_TITLE, contact.jobTitle)
         put(ContactModel.COLUMN_DEPARTMENT, contact.department)
         put(ContactModel.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_POLICY, contact.notificationTriggerPolicyOverridePolicy)
-        put(ContactModel.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_EXPIRES_AT, contact.notificationTriggerPolicyOverrideExpiresAt?.toEpochMilli())
-        put(ContactModel.COLUMN_WORK_LAST_FULL_SYNC_AT, contact.workLastFullSyncAt?.toEpochMilli())
+        put(ContactModel.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_EXPIRES_AT, contact.notificationTriggerPolicyOverrideExpiresAt)
+        put(ContactModel.COLUMN_WORK_LAST_FULL_SYNC_AT, contact.workLastFullSyncAt)
     }
 
     private fun DbAvailabilityStatus.toContentValues() = buildContentValues {
@@ -833,14 +749,14 @@ class SqliteDatabaseBackend(
     override fun isContactInGroup(identity: IdentityString): Boolean {
         val query = "SELECT EXISTS(SELECT 1 FROM ${GroupModelOld.TABLE} g INNER JOIN ${GroupMemberModel.TABLE} m " +
             "ON m.${GroupMemberModel.COLUMN_GROUP_ID} = g.${GroupModelOld.COLUMN_ID} WHERE m.${GroupMemberModel.COLUMN_IDENTITY} = ?)"
-        databaseProvider.readableDatabase.query(query, arrayOf(identity)).use {
-            return if (it.moveToFirst()) {
-                it.getInt(0) == 1
-            } else {
+        return databaseProvider.readableDatabase.query(query, arrayOf(identity))
+            .firstOrNull { cursor ->
+                cursor.getInt(0) == 1
+            }
+            ?: run {
                 logger.error("Could not execute query to check whether contact is group member")
                 false
             }
-        }
     }
 
     /**
@@ -855,7 +771,7 @@ class SqliteDatabaseBackend(
         val contentValues = buildContentValues {
             put(GroupModelOld.COLUMN_CREATOR_IDENTITY, group.creatorIdentity)
             put(GroupModelOld.COLUMN_API_GROUP_ID, group.groupId)
-            put(GroupModelOld.COLUMN_CREATED_AT, group.createdAt.toEpochMilli())
+            put(GroupModelOld.COLUMN_CREATED_AT, group.createdAt)
             update(group)
         }
 
@@ -923,24 +839,24 @@ class SqliteDatabaseBackend(
         )
         val newGroupIdentities = mutableSetOf<GroupIdentity>()
         try {
-            databaseProvider.writableDatabase.transaction {
+            databaseProvider.writableDatabase.runTransaction {
                 for (group in groups) {
                     val groupRowId = with(insertGroupStatement) {
                         clearBindings()
                         bindString(1, group.creatorIdentity)
                         bindString(2, group.groupId)
-                        bindLong(3, group.createdAt.toEpochMilli())
+                        bindInstant(3, group.createdAt)
                         bindStringOrNull(4, group.name)
-                        bindLongOrNull(5, group.lastUpdate?.toEpochMilli())
-                        bindLongOrNull(6, group.synchronizedAt?.toEpochMilli())
+                        bindInstantOrNull(5, group.lastUpdate)
+                        bindInstantOrNull(6, group.synchronizedAt)
                         bindLong(7, group.conversationVisibility.serializedValue.toLong())
                         bindLong(8, group.conversationCategory.toLong())
                         bindLong(9, group.colorIndex.toLong())
                         bindStringOrNull(10, group.groupDescription)
-                        bindLongOrNull(11, group.groupDescriptionChangedAt?.toEpochMilli())
+                        bindInstantOrNull(11, group.groupDescriptionChangedAt)
                         bindLong(12, group.userState.value.toLong())
                         bindLongOrNull(13, group.notificationTriggerPolicyOverridePolicy?.toLong())
-                        bindLongOrNull(14, group.notificationTriggerPolicyOverrideExpiresAt?.toEpochMilli())
+                        bindInstantOrNull(14, group.notificationTriggerPolicyOverrideExpiresAt)
                         bindLong(15, group.spamReportingState.toLong())
                         executeInsert()
                             .also { rowId ->
@@ -1021,13 +937,10 @@ class SqliteDatabaseBackend(
             .selection("TRUE", emptyArray())
             .create()
 
-        databaseProvider.readableDatabase.query(query).use { cursor ->
-            val groups = mutableListOf<DbGroup>()
-            while (cursor.moveToNext()) {
-                groups.add(cursor.getGroup())
+        return databaseProvider.readableDatabase.query(query)
+            .map { cursor ->
+                cursor.getGroup()
             }
-            return groups
-        }
     }
 
     override fun getAllArchivedGroups(): Collection<DbGroup> {
@@ -1038,13 +951,10 @@ class SqliteDatabaseBackend(
                 GroupModelOld.COLUMN_CONVERSATION_VISIBILITY + " = ?",
                 arrayOf(ConversationVisibility.ARCHIVED.serializedValue),
             ).create()
-        databaseProvider.readableDatabase.query(query).use { cursor ->
-            val groups = mutableListOf<DbGroup>()
-            while (cursor.moveToNext()) {
-                groups.add(cursor.getGroup())
+        return databaseProvider.readableDatabase.query(query)
+            .map { cursor ->
+                cursor.getGroup()
             }
-            return groups
-        }
     }
 
     override fun getGroupsByCreator(identity: Identity): Collection<DbGroup> =
@@ -1145,16 +1055,12 @@ class SqliteDatabaseBackend(
                     add(groupIdentity.creatorIdentity)
                 }
             }.toTypedArray()
-            databaseProvider.readableDatabase.rawQuery(sql, bindArgs).use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val count = cursor.getLong(0)
-                    if (count < groupIdentitiesChunk.size) {
-                        return false
-                    }
-                } else {
-                    // Cursor is empty
-                    return false
+            val count = databaseProvider.readableDatabase.rawQuery(sql, bindArgs)
+                .firstOrNull { cursor ->
+                    cursor.getLong(0)
                 }
+            if (count == null || count < groupIdentitiesChunk.size) {
+                return false
             }
         }
         return true
@@ -1169,13 +1075,10 @@ class SqliteDatabaseBackend(
                 arrayOf<String?>(groupIdentity.apiGroupIdHexString, groupIdentity.creatorIdentity),
             ).create()
 
-        return databaseProvider.readableDatabase.query(query).use { cursor ->
-            if (cursor.moveToFirst()) {
+        return databaseProvider.readableDatabase.query(query)
+            .firstOrNull { cursor ->
                 cursor.getLong(cursor.getColumnIndexOrThrow(GroupModelOld.COLUMN_ID))
-            } else {
-                null
             }
-        }
     }
 
     /**
@@ -1209,13 +1112,13 @@ class SqliteDatabaseBackend(
             databaseProvider.readableDatabase.rawQuery(sql, bindArgs).use { cursor ->
                 while (cursor.moveToNext()) {
                     val groupDatabaseId = cursor.getLong(
-                        getColumnIndexOrThrow(cursor, GroupModelOld.COLUMN_ID),
+                        cursor.getColumnIndexOrThrow(GroupModelOld.COLUMN_ID),
                     )
                     val groupApiId = cursor.getString(
-                        getColumnIndexOrThrow(cursor, GroupModelOld.COLUMN_API_GROUP_ID),
+                        cursor.getColumnIndexOrThrow(GroupModelOld.COLUMN_API_GROUP_ID),
                     )
                     val creatorIdentity = cursor.getString(
-                        getColumnIndexOrThrow(cursor, GroupModelOld.COLUMN_CREATOR_IDENTITY),
+                        cursor.getColumnIndexOrThrow(GroupModelOld.COLUMN_CREATOR_IDENTITY),
                     )
                     val groupIdentity = GroupIdentity(
                         creatorIdentity = creatorIdentity,
@@ -1228,8 +1131,8 @@ class SqliteDatabaseBackend(
         return results
     }
 
-    private fun getGroup(addSelection: (SupportSQLiteQueryBuilder) -> Unit): DbGroup? {
-        return databaseProvider.readableDatabase.query(
+    private fun getGroup(addSelection: (SupportSQLiteQueryBuilder) -> Unit): DbGroup? =
+        databaseProvider.readableDatabase.query(
             SupportSQLiteQueryBuilder.builder(GroupModelOld.TABLE)
                 .columns(
                     arrayOf(
@@ -1253,14 +1156,10 @@ class SqliteDatabaseBackend(
                 )
                 .apply(addSelection)
                 .create(),
-        ).use { cursor ->
-            if (cursor.moveToFirst()) {
+        )
+            .firstOrNull { cursor ->
                 cursor.getGroup()
-            } else {
-                null
             }
-        }
-    }
 
     override fun updateGroup(group: DbGroup) {
         val localGroupDbId = getLocalGroupDbId(group)
@@ -1346,9 +1245,10 @@ class SqliteDatabaseBackend(
         return databaseProvider
             .readableDatabase
             .rawQuery(sql, bindingArgs)
-            .use { cursor ->
-                cursor.moveToFirst() && cursor.getInt(0) == 1
+            .firstOrNull { cursor ->
+                cursor.getInt(0) == 1
             }
+            ?: false
     }
 
     /**
@@ -1365,7 +1265,7 @@ class SqliteDatabaseBackend(
         }
         // Use half of the max size because the query uses 2 placeholders per group identity
         val chunkSize = MAX_VARIABLE_NUMBER / 2
-        databaseProvider.readableDatabase.transaction {
+        databaseProvider.readableDatabase.runTransaction {
             for (groupIdentitiesChunk in groupIdentities.chunked(chunkSize)) {
                 val anyGroupExists = anyGroupExistsInternal(groupIdentitiesChunk.toSet())
                 if (anyGroupExists) {
@@ -1396,8 +1296,8 @@ class SqliteDatabaseBackend(
      * )
      * ```
      */
-    override fun isPartOfAnyGroupWithUserState(contactIdentity: IdentityString, userState: UserState): Boolean {
-        val cursor = databaseProvider.readableDatabase.query(
+    override fun isPartOfAnyGroupWithUserState(contactIdentity: IdentityString, userState: UserState): Boolean =
+        databaseProvider.readableDatabase.query(
             """
                 SELECT EXISTS (
                   SELECT 1
@@ -1416,10 +1316,10 @@ class SqliteDatabaseBackend(
             """.trimIndent(),
             arrayOf<Any>(contactIdentity, userState.value, contactIdentity, userState.value),
         )
-        return cursor.use {
-            cursor.moveToFirst() && cursor.getInt(0) == 1
-        }
-    }
+            .firstOrNull { cursor ->
+                cursor.getInt(0) == 1
+            }
+            ?: false
 
     /**
      * **Query:**
@@ -1432,8 +1332,8 @@ class SqliteDatabaseBackend(
      * )
      * ```
      */
-    override fun isPartOfAnyGroup(contactIdentity: IdentityString): Boolean {
-        val cursor = databaseProvider.readableDatabase.query(
+    override fun isPartOfAnyGroup(contactIdentity: IdentityString): Boolean =
+        databaseProvider.readableDatabase.query(
             """
                 SELECT EXISTS (
                   SELECT 1 FROM ${GroupMemberModel.TABLE} WHERE ${GroupMemberModel.COLUMN_IDENTITY} = ?
@@ -1443,10 +1343,10 @@ class SqliteDatabaseBackend(
             """.trimIndent(),
             arrayOf(contactIdentity, contactIdentity),
         )
-        return cursor.use {
-            cursor.moveToFirst() && cursor.getInt(0) == 1
-        }
-    }
+            .firstOrNull { cursor ->
+                cursor.getInt(0) == 1
+            }
+            ?: false
 
     /**
      * **Query:**
@@ -1456,69 +1356,57 @@ class SqliteDatabaseBackend(
      *   FROM m_group
      * ```
      */
-    override fun getAllGroupIdentities(): Set<GroupIdentity> {
-        val groupIdentities = mutableSetOf<GroupIdentity>()
-        val cursor = databaseProvider.readableDatabase.query(
+    override fun getAllGroupIdentities(): Set<GroupIdentity> =
+        databaseProvider.readableDatabase.query(
             "SELECT ${GroupModelOld.COLUMN_API_GROUP_ID}, ${GroupModelOld.COLUMN_CREATOR_IDENTITY} FROM ${GroupModelOld.TABLE}",
         )
-        cursor.use {
-            while (cursor.moveToNext()) {
+            .map { cursor ->
                 val groupId = cursor.getString(
-                    getColumnIndexOrThrow(cursor, GroupModelOld.COLUMN_API_GROUP_ID),
+                    cursor.getColumnIndexOrThrow(GroupModelOld.COLUMN_API_GROUP_ID),
                 )
                 val creatorIdentity = cursor.getString(
-                    getColumnIndexOrThrow(cursor, GroupModelOld.COLUMN_CREATOR_IDENTITY),
+                    cursor.getColumnIndexOrThrow(GroupModelOld.COLUMN_CREATOR_IDENTITY),
                 )
-                groupIdentities.add(GroupIdentity(creatorIdentity, GroupId(groupId).toLong()))
+                GroupIdentity(creatorIdentity, GroupId(groupId).toLong())
             }
-        }
-        return groupIdentities
-    }
+            .toSet()
 
     private fun Cursor.getGroup(): DbGroup {
-        val localDbId = getLong(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_ID))
-        val creatorIdentity =
-            getString(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_CREATOR_IDENTITY))
-        val groupId = getString(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_API_GROUP_ID))
-        val name = getStringOrNull(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_NAME))
-        val createdAt = getInstant(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_CREATED_AT))
-        val synchronizedAt =
-            getInstantOrNull(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_SYNCHRONIZED_AT))
-        val lastUpdate = getInstantOrNull(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_LAST_UPDATE))
-        val conversationVisibility = getInt(
-            getColumnIndexOrThrow(this, GroupModelOld.COLUMN_CONVERSATION_VISIBILITY),
-        ).let { conversationVisibilityValue ->
-            ConversationVisibility.deserialize(conversationVisibilityValue) ?: run {
-                logger.error(
-                    "Conversation visibility value of group is out of range: {}. Falling back to {}.",
-                    conversationVisibilityValue,
-                    ConversationVisibility.NORMAL,
-                )
-                // We use normal as fallback in case we cannot deserialize the conversation visibility
-                ConversationVisibility.NORMAL
+        val localDbId = getLong(getColumnIndexOrThrow(GroupModelOld.COLUMN_ID))
+        val creatorIdentity = getString(getColumnIndexOrThrow(GroupModelOld.COLUMN_CREATOR_IDENTITY))
+        val groupId = getString(getColumnIndexOrThrow(GroupModelOld.COLUMN_API_GROUP_ID))
+        val name = getStringOrNull(getColumnIndexOrThrow(GroupModelOld.COLUMN_NAME))
+        val createdAt = getInstant(getColumnIndexOrThrow(GroupModelOld.COLUMN_CREATED_AT))
+        val synchronizedAt = getInstantOrNull(getColumnIndexOrThrow(GroupModelOld.COLUMN_SYNCHRONIZED_AT))
+        val lastUpdate = getInstantOrNull(getColumnIndexOrThrow(GroupModelOld.COLUMN_LAST_UPDATE))
+        val conversationVisibility = getInt(getColumnIndexOrThrow(GroupModelOld.COLUMN_CONVERSATION_VISIBILITY))
+            .let { conversationVisibilityValue ->
+                ConversationVisibility.deserialize(conversationVisibilityValue) ?: run {
+                    logger.error(
+                        "Conversation visibility value of group is out of range: {}. Falling back to {}.",
+                        conversationVisibilityValue,
+                        ConversationVisibility.NORMAL,
+                    )
+                    // We use normal as fallback in case we cannot deserialize the conversation visibility
+                    ConversationVisibility.NORMAL
+                }
             }
-        }
-        val conversationCategory = getInt(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_CONVERSATION_CATEGORY))
-        val colorIndex = getInt(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_COLOR_INDEX))
-        val groupDesc = getStringOrNull(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_GROUP_DESC))
-        val groupDescChangedAt = getInstantOrNull(
-            getColumnIndexOrThrow(
-                this,
-                GroupModelOld.COLUMN_GROUP_DESC_CHANGED_TIMESTAMP,
-            ),
-        )
+        val conversationCategory = getInt(getColumnIndexOrThrow(GroupModelOld.COLUMN_CONVERSATION_CATEGORY))
+        val colorIndex = getInt(getColumnIndexOrThrow(GroupModelOld.COLUMN_COLOR_INDEX))
+        val groupDesc = getStringOrNull(getColumnIndexOrThrow(GroupModelOld.COLUMN_GROUP_DESC))
+        val groupDescChangedAt = getInstantOrNull(getColumnIndexOrThrow(GroupModelOld.COLUMN_GROUP_DESC_CHANGED_TIMESTAMP))
         val members = getGroupMembers(localDbId)
-        val userStateValue = getInt(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_USER_STATE))
+        val userStateValue = getInt(getColumnIndexOrThrow(GroupModelOld.COLUMN_USER_STATE))
         val userState = UserState.getByValue(userStateValue) ?: run {
             logger.error("Invalid group user state: {}", userStateValue)
             // We use member as fallback to not accidentally remove the user from the group
             UserState.MEMBER
         }
         val notificationTriggerPolicyOverridePolicy =
-            getIntOrNull(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_POLICY))
+            getIntOrNull(getColumnIndexOrThrow(GroupModelOld.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_POLICY))
         val notificationTriggerPolicyOverrideExpiresAt =
-            getInstantOrNull(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_EXPIRES_AT))
-        val spamReportingState = getInt(getColumnIndexOrThrow(this, GroupModelOld.COLUMN_SPAM_REPORTING_STATE))
+            getInstantOrNull(getColumnIndexOrThrow(GroupModelOld.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_EXPIRES_AT))
+        val spamReportingState = getInt(getColumnIndexOrThrow(GroupModelOld.COLUMN_SPAM_REPORTING_STATE))
 
         return DbGroup(
             creatorIdentity = creatorIdentity,
@@ -1532,7 +1420,9 @@ class SqliteDatabaseBackend(
             colorIndex = colorIndex,
             groupDescription = groupDesc,
             groupDescriptionChangedAt = groupDescChangedAt,
-            members = members,
+            members = members.let { members ->
+                Collections.unmodifiableSet(members)
+            },
             userState = userState,
             notificationTriggerPolicyOverridePolicy = notificationTriggerPolicyOverridePolicy,
             notificationTriggerPolicyOverrideExpiresAt = notificationTriggerPolicyOverrideExpiresAt,
@@ -1543,16 +1433,16 @@ class SqliteDatabaseBackend(
     private fun ContentValues.update(group: DbGroup) {
         // Note: creator identity, group id, and created at cannot be updated
         put(GroupModelOld.COLUMN_NAME, group.name)
-        put(GroupModelOld.COLUMN_LAST_UPDATE, group.lastUpdate?.toEpochMilli())
-        put(GroupModelOld.COLUMN_SYNCHRONIZED_AT, group.synchronizedAt?.toEpochMilli())
+        put(GroupModelOld.COLUMN_LAST_UPDATE, group.lastUpdate)
+        put(GroupModelOld.COLUMN_SYNCHRONIZED_AT, group.synchronizedAt)
         put(GroupModelOld.COLUMN_CONVERSATION_VISIBILITY, group.conversationVisibility.serializedValue)
         put(GroupModelOld.COLUMN_CONVERSATION_CATEGORY, group.conversationCategory)
         put(GroupModelOld.COLUMN_COLOR_INDEX, group.colorIndex)
         put(GroupModelOld.COLUMN_GROUP_DESC, group.groupDescription)
-        put(GroupModelOld.COLUMN_GROUP_DESC_CHANGED_TIMESTAMP, group.groupDescriptionChangedAt?.toEpochMilli())
+        put(GroupModelOld.COLUMN_GROUP_DESC_CHANGED_TIMESTAMP, group.groupDescriptionChangedAt)
         put(GroupModelOld.COLUMN_USER_STATE, group.userState.value)
         put(GroupModelOld.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_POLICY, group.notificationTriggerPolicyOverridePolicy)
-        put(GroupModelOld.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_EXPIRES_AT, group.notificationTriggerPolicyOverrideExpiresAt?.toEpochMilli())
+        put(GroupModelOld.COLUMN_NOTIFICATION_TRIGGER_POLICY_OVERRIDE_EXPIRES_AT, group.notificationTriggerPolicyOverrideExpiresAt)
         put(GroupModelOld.COLUMN_SPAM_REPORTING_STATE, group.spamReportingState)
     }
 
@@ -1564,43 +1454,31 @@ class SqliteDatabaseBackend(
         val selection = "$creatorIdentitySelection AND $groupIdSelection"
         val selectionArgs = arrayOf(creatorIdentitySelectionArg, groupIdSelectionArg)
 
-        databaseProvider.readableDatabase.query(
+        return databaseProvider.readableDatabase.query(
             SupportSQLiteQueryBuilder.builder(GroupModelOld.TABLE)
                 .columns(arrayOf(GroupModelOld.COLUMN_ID))
                 .selection(selection, selectionArgs)
                 .create(),
-        ).use { cursor ->
-            if (!cursor.moveToFirst()) {
-                throw DatabaseException("Could not find a group with creator ${group.creatorIdentity} and id ${group.groupId}")
+        )
+            .firstOrNull { cursor ->
+                cursor.getLong(cursor.getColumnIndexOrThrow(GroupModelOld.COLUMN_ID))
             }
-
-            return cursor.getLong(cursor.getColumnIndexOrThrow(GroupModelOld.COLUMN_ID))
-        }
+            ?: throw DatabaseException("Could not find a group with creator ${group.creatorIdentity} and id ${group.groupId}")
     }
 
-    private fun getGroupMembers(localDbId: Long): Set<String> {
+    private fun getGroupMembers(localDbId: Long): Set<String> =
         databaseProvider.readableDatabase.query(
             SupportSQLiteQueryBuilder.builder(GroupMemberModel.TABLE)
                 .columns(arrayOf(GroupMemberModel.COLUMN_IDENTITY))
                 .selection("${GroupMemberModel.COLUMN_GROUP_ID} = ?", arrayOf(localDbId))
                 .create(),
-        ).use { cursor ->
-            val members = mutableSetOf<String>()
-
-            while (cursor.moveToNext()) {
-                members.add(
-                    cursor.getString(
-                        getColumnIndexOrThrow(
-                            cursor,
-                            GroupMemberModel.COLUMN_IDENTITY,
-                        ),
-                    ),
+        )
+            .map { cursor ->
+                cursor.getString(
+                    cursor.getColumnIndexOrThrow(GroupMemberModel.COLUMN_IDENTITY),
                 )
             }
-
-            return Collections.unmodifiableSet(members)
-        }
-    }
+            .toSet()
 
     private fun updateGroupMembers(localDbId: Long, members: Set<String>) {
         // First remove all members that are not part of the group anymore

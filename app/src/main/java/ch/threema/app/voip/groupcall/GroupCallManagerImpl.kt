@@ -4,7 +4,8 @@ import android.content.Context
 import androidx.annotation.AnyThread
 import androidx.annotation.WorkerThread
 import androidx.core.content.ContextCompat
-import ch.threema.app.managers.ServiceManager
+import ch.threema.app.di.AppNotReadyException
+import ch.threema.app.di.EagerlyCreatedSessionAware
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.ContactService
 import ch.threema.app.services.GroupService
@@ -43,8 +44,9 @@ import ch.threema.domain.protocol.csp.messages.groupcall.GroupCallControlMessage
 import ch.threema.domain.protocol.csp.messages.groupcall.GroupCallStartData
 import ch.threema.domain.protocol.csp.messages.groupcall.GroupCallStartData.Companion.GCK_LENGTH
 import ch.threema.domain.protocol.csp.messages.groupcall.GroupCallStartMessage
+import ch.threema.domain.taskmanager.TaskManager
 import ch.threema.domain.types.IdentityString
-import ch.threema.storage.DatabaseService
+import ch.threema.storage.factories.GroupCallModelFactory
 import ch.threema.storage.models.data.status.GroupCallStatusDataModel
 import ch.threema.storage.models.group.GroupModelOld
 import java.lang.ref.WeakReference
@@ -84,8 +86,8 @@ private val logger = getThreemaLogger("GroupCallManagerImpl")
 @WorkerThread
 class GroupCallManagerImpl(
     private val appContext: Context,
-    private val serviceManager: ServiceManager,
-    private val databaseService: DatabaseService,
+    private val taskManager: TaskManager,
+    private val groupCallModelFactory: GroupCallModelFactory,
     private val groupService: GroupService,
     private val contactService: ContactService,
     private val contactModelRepository: ContactModelRepository,
@@ -94,21 +96,22 @@ class GroupCallManagerImpl(
     private val messageService: MessageService,
     private val notificationService: NotificationService,
     private val sfuConnection: SfuConnection,
-) : GroupCallManager {
-    private val myIdentity by lazy { identityProvider.getIdentityString() }
+) : GroupCallManager, EagerlyCreatedSessionAware {
+
+    private var _coroutineScope: CoroutineScope? = null
+    private val coroutineScope: CoroutineScope
+        get() = _coroutineScope ?: throw AppNotReadyException()
+
+    private val myIdentity by lazy { identityProvider.requireIdentityString() }
 
     private val groupCallStartQueue: MutableSharedFlow<GroupCallStartMessage> =
-        MutableSharedFlow<GroupCallStartMessage>(
+        MutableSharedFlow(
             // Reasonably high buffer capacity because messages might be dropped otherwise.
             // Normally this should only be relevant when someone was offline for some time
             // and lots of group calls have been carried out in the meantime.
             extraBufferCapacity = 256,
             onBufferOverflow = BufferOverflow.DROP_OLDEST,
-        ).apply {
-            CoroutineScope(GroupCallThreadUtil.dispatcher).launch {
-                collect { processGroupCallStart(it) }
-            }
-        }
+        )
 
     private val generalCallObservers: MutableSet<GroupCallObserver> =
         Collections.synchronizedSet(mutableSetOf())
@@ -119,24 +122,48 @@ class GroupCallManagerImpl(
 
     // TODO(ANDR-1957): Unsure if this is guarded properly for use outside of the GC thread. There
     //  is synchronization but it's not used consistently.
-    private val runningCalls: MutableMap<CallId, GroupCallDescription>
+    private val runningCalls: MutableMap<CallId, GroupCallDescription> = mutableMapOf()
     private val chosenCalls: MutableMap<LocalGroupId, GroupCallDescription> = mutableMapOf()
 
     private val peekFailedCounters: PeekFailedCounter = PeekFailedCounter()
 
-    private var serviceConnection = GroupCallServiceConnection()
+    private lateinit var serviceConnection: GroupCallServiceConnection
 
     /*
     Since the GroupCallManager is a dependency of the MessageProcessor which will be started upon
     app start, this will trigger the group call refresh steps for all considered running calls on
     app start.
      */
-    init {
-        // TODO(ANDR-3878): This should not make synchronous DB calls in the constructor
-        runningCalls = loadPersistedRunningCalls()
+    override suspend fun onSessionStarted() {
+        _coroutineScope = CoroutineScope(GroupCallThreadUtil.dispatcher)
+        coroutineScope.launch {
+            groupCallStartQueue.collect {
+                processGroupCallStart(it)
+            }
+        }
+
+        serviceConnection = GroupCallServiceConnection()
+
+        runningCalls.clear()
+        runningCalls.putAll(
+            groupCallModelFactory.all
+                .map { it.toGroupCallDescription() }
+                .associateBy { it.callId },
+        )
         runningCalls.values
             .map { it.groupId }
             .forEach { triggerGroupCallRefreshSteps(it) }
+    }
+
+    override suspend fun onSessionEnded() {
+        _coroutineScope?.cancel()
+        _coroutineScope = null
+        runningCalls.clear()
+        chosenCalls.clear()
+        peekFailedCounters.resetAll()
+        generalCallObservers.clear()
+        callObservers.clear()
+        callRefreshTimers.clear()
     }
 
     // TODO(ANDR-1959): Test
@@ -246,7 +273,7 @@ class GroupCallManagerImpl(
     private fun notifyJoinedAndLeftCall(groupCallController: GroupCallController) {
         notifyCallObservers(groupCallController.description.groupId, groupCallController.description)
         notifyGeneralCallObservers(groupCallController.description)
-        CoroutineScope(GroupCallThreadUtil.dispatcher).launch {
+        coroutineScope.launch {
             try {
                 groupCallController.callLeftSignal.await()
             } catch (_: Exception) {
@@ -362,11 +389,11 @@ class GroupCallManagerImpl(
     ) {
         logger.debug("Remove group call participants")
 
-        CoroutineScope(GroupCallThreadUtil.dispatcher).launch {
+        coroutineScope.launch {
             getGroupCallControllerForJoinedCall(groupModel.localGroupId)?.let {
                 // Get the current members or an empty set if no group call data is available
                 // anymore.
-                val members = groupModel.data?.getAllMembers(myIdentity = myIdentity!!) ?: emptySet()
+                val members = groupModel.data?.getAllMembers(myIdentity = myIdentity) ?: emptySet()
                 // Remove the given identities from the members so that those will get removed.
                 it.purgeCallParticipants(members - identities)
             }
@@ -440,7 +467,7 @@ class GroupCallManagerImpl(
         GroupCallThreadUtil.assertDispatcherThread()
 
         val callId = controller.callId
-        CoroutineScope(GroupCallThreadUtil.dispatcher).launch {
+        coroutineScope.launch {
             try {
                 controller.callDisposedSignal.await()
                 logger.info("Call has been disposed")
@@ -534,7 +561,7 @@ class GroupCallManagerImpl(
         createStartedStatusMessage(
             callDescription,
             group,
-            myIdentity!!,
+            myIdentity,
             true,
             callDescription.getStartedAtDate(),
         )
@@ -869,7 +896,7 @@ class GroupCallManagerImpl(
             .toTypedArray()
             .toSet()
 
-        serviceManager.taskManager.schedule(
+        taskManager.schedule(
             OutgoingGroupCallStartTask(
                 groupId = group.apiGroupId,
                 creatorIdentity = group.creatorIdentity,
@@ -991,7 +1018,7 @@ class GroupCallManagerImpl(
     @WorkerThread
     private fun triggerGroupCallRefreshSteps(groupId: LocalGroupId) {
         logger.debug("Trigger group call refresh steps")
-        CoroutineScope(GroupCallThreadUtil.dispatcher).launch {
+        coroutineScope.launch {
             runGroupCallRefreshSteps(groupId)?.let {
                 logger.debug("Chosen call: {}", it)
                 consolidateJoinedCall(it, groupId)
@@ -1004,14 +1031,14 @@ class GroupCallManagerImpl(
         // This is executed asynchronously in order to let the previous
         // group call refresh finish before the next attempt to re-schedule is started.
         // When rescheduling, a refresh is only scheduled if the previous refresh has finished.
-        CoroutineScope(GroupCallThreadUtil.dispatcher).launch {
+        coroutineScope.launch {
             val hasRunningCall = getRunningCalls(groupId).isNotEmpty()
             val hasScheduledRefresh = callRefreshTimers[groupId]?.isCompleted == false
             if (hasRunningCall && !hasScheduledRefresh) {
                 logger.trace("Schedule group call refresh steps for group {}", groupId)
                 synchronized(callRefreshTimers) {
                     callRefreshTimers[groupId] =
-                        CoroutineScope(GroupCallThreadUtil.dispatcher).launch {
+                        coroutineScope.launch {
                             delay(ProtocolDefines.GC_GROUP_CALL_REFRESH_STEPS_TIMEOUT)
                             runGroupCallRefreshSteps(groupId)
                         }
@@ -1252,20 +1279,12 @@ class GroupCallManagerImpl(
 
     @WorkerThread
     private fun persistRunningCall(call: GroupCallDescription) {
-        databaseService.groupCallModelFactory.createOrUpdate(call.toGroupCallModel())
+        groupCallModelFactory.createOrUpdate(call.toGroupCallModel())
     }
 
     @WorkerThread
     private fun removePersistedRunningCall(call: GroupCallDescription) {
-        databaseService.groupCallModelFactory.delete(call.toGroupCallModel())
-    }
-
-    @WorkerThread
-    private fun loadPersistedRunningCalls(): MutableMap<CallId, GroupCallDescription> {
-        return databaseService.groupCallModelFactory.all
-            .map { it.toGroupCallDescription() }
-            .associateBy { it.callId }
-            .toMutableMap()
+        groupCallModelFactory.delete(call.toGroupCallModel())
     }
 
     @WorkerThread

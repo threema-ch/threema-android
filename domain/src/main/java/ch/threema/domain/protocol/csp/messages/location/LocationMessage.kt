@@ -60,7 +60,7 @@ class LocationMessage(private val locationMessageData: LocationMessageData) : Ab
          *  When the message bytes come from sync (reflected), they do not contain the one extra byte at the beginning.
          *  So we set the offset in [fromByteArray] to zero.
          *
-         *  In addition the common message model properties ([fromIdentity], [messageId] and [date]) get set.
+         *  In addition, the common message model properties ([fromIdentity], [messageId] and [timestamp]) get set.
          *
          *  @param message the MdD2D message representing the location message
          *  @return Instance of [LocationMessage]
@@ -90,7 +90,7 @@ class LocationMessage(private val locationMessageData: LocationMessageData) : Ab
 
         /**
          * Build an instance of [LocationMessage] from the given [data] bytes. Note that
-         * the common message model properties ([fromIdentity], [messageId] and [date]) will **not** be set.
+         * the common message model properties ([fromIdentity], [messageId] and [timestamp]) will **not** be set.
          *
          * @param data   the data that represents the location message
          * @param offset the offset where the actual data starts (inclusive)

@@ -32,7 +32,6 @@ import ch.threema.app.asynctasks.ContactCreated
 import ch.threema.app.asynctasks.ContactModified
 import ch.threema.app.asynctasks.ContactResult
 import ch.threema.app.backupcenter.BackupCenterActivity
-import ch.threema.app.di.awaitAppFullyReady
 import ch.threema.app.dialogs.BottomSheetDialog
 import ch.threema.app.dialogs.BottomSheetGridDialog
 import ch.threema.app.dialogs.GenericAlertDialog
@@ -45,6 +44,7 @@ import ch.threema.app.preference.SettingsActivity.InitialScreen
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.protocolsteps.ValidContactsLookupSteps
 import ch.threema.app.restrictions.AppRestrictions
+import ch.threema.app.startup.awaitAppReady
 import ch.threema.app.usecases.CheckBackupsFeatureEnabledUseCase
 import ch.threema.app.usecases.GetBottomSheetAppShareTargetsUseCase
 import ch.threema.app.usecases.GetInviteFriendIntentUseCase
@@ -57,6 +57,7 @@ import ch.threema.base.HAS_DEV_FEATURES
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.DispatcherProvider
 import ch.threema.data.datatypes.ContactConversationId
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.datatypes.PredefinedContact
 import ch.threema.data.datatypes.PredefinedContact.Companion.THREEMA_CHANNEL_IDENTITY
 import ch.threema.data.repositories.ContactModelRepository
@@ -113,8 +114,12 @@ class SettingsSummaryFragment : ThreemaPreferenceFragment(), GenericAlertDialog.
             getPref<Preference>(prefKey).summary = summary
         }
 
+        // Stable view ids for UI tests
+        getPref<Preference>("pref_key_security").setViewId(R.id.settings_security)
+        getPref<Preference>(R.string.preferences__multi_device).setViewId(R.id.settings_linked_devices)
+
         lifecycleScope.launch {
-            awaitAppFullyReady()
+            awaitAppReady()
 
             setUpAppSettingsSection()
             setUpBackupCenter()
@@ -365,6 +370,7 @@ class SettingsSummaryFragment : ThreemaPreferenceFragment(), GenericAlertDialog.
                 contactModelRepository = contactModelRepository,
                 addContactRestrictionPolicy = AddContactRestrictionPolicy.IGNORE,
                 appRestrictions = appRestrictions,
+                reason = ContactCreateReason.USER,
                 expectedPublicKey = threemaChannelContact.publicKey,
             ) {
                 override fun onBefore() {

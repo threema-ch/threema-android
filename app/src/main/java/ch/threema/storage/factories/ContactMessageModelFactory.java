@@ -28,13 +28,14 @@ import ch.threema.storage.DatabaseCreationProvider;
 import ch.threema.storage.DatabaseExtensionsKt;
 import ch.threema.storage.DatabaseProvider;
 import ch.threema.storage.QueryBuilder;
-import ch.threema.storage.models.MessageModel;
-import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.ContactMessageModel;
+import ch.threema.storage.models.ContactModel;
+import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.MessageType;
 import kotlin.ranges.LongProgression;
 
 public class ContactMessageModelFactory extends MessageModelFactory {
+
     public ContactMessageModelFactory(DatabaseProvider databaseProvider) {
         super(databaseProvider, ContactMessageModel.TABLE);
     }
@@ -230,6 +231,33 @@ public class ContactMessageModelFactory extends MessageModelFactory {
                 identity
             }
         ));
+    }
+
+    /**
+     * The id of the oldest unread message of this conversation, or {@code null} if there is none.
+     */
+    @Nullable
+    public Integer getFirstUnreadMessageId(String identity) {
+        Cursor cursor = getReadableDatabase().rawQuery(
+            "SELECT MIN(" + ContactMessageModel.COLUMN_ID + ") FROM " + getTableName()
+                + " WHERE " + ContactMessageModel.COLUMN_IDENTITY + "=?"
+                + " AND " + ContactMessageModel.COLUMN_OUTBOX + "=0"
+                + " AND " + ContactMessageModel.COLUMN_IS_SAVED + "=1"
+                + " AND " + ContactMessageModel.COLUMN_IS_READ + "=0"
+                + " AND " + ContactMessageModel.COLUMN_IS_STATUS_MESSAGE + "=0",
+            new String[]{
+                identity
+            }
+        );
+        if (cursor != null) {
+            try (cursor) {
+                // An empty match makes MIN() return a single NULL row.
+                if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                    return cursor.getInt(0);
+                }
+            }
+        }
+        return null;
     }
 
 
@@ -456,14 +484,14 @@ public class ContactMessageModelFactory extends MessageModelFactory {
     }
 
     /**
-     * Read message models from the database into the given list.
+     * Read message models from the database into the given list, ordered from oldest to newest.
      *
      * @param messageModels the list where the message models are appended to
      * @param count         the number of message models that are read
      * @param offset        the offset where the message models are started to be read
      */
     public void loadMessageModelsIntoList(@NonNull List<ContactMessageModel> messageModels, int count, int offset) {
-        String query = "SELECT * FROM `" + getTableName() + "` LIMIT ? OFFSET ?";
+        String query = "SELECT * FROM `" + getTableName() + "` ORDER BY `" + MessageModel.COLUMN_ID + "` ASC LIMIT ? OFFSET ?";
         String[] queryArgs = new String[]{String.valueOf(count), String.valueOf(offset)};
         try (Cursor cursor = getReadableDatabase().query(query, queryArgs)) {
             while (cursor.moveToNext()) {
@@ -529,6 +557,48 @@ public class ContactMessageModelFactory extends MessageModelFactory {
             }
         }
         return null;
+    }
+
+    /**
+     * Load one older page of this conversation's messages, ordered newest first.
+     */
+    @NonNull
+    public List<ContactMessageModel> getConversationPageOlder(
+        @NonNull String identity,
+        @Nullable Integer boundId,
+        boolean inclusive,
+        int limit
+    ) {
+        return convertList(
+            queryConversationPageOlder(
+                ContactMessageModel.COLUMN_IDENTITY,
+                identity,
+                boundId,
+                inclusive,
+                limit
+            )
+        );
+    }
+
+    /**
+     * Load one newer page of this conversation's messages, ordered newest first.
+     */
+    @NonNull
+    public List<ContactMessageModel> getConversationPageNewer(
+        @NonNull String identity,
+        @NonNull Integer boundId,
+        boolean inclusive,
+        int limit
+    ) {
+        return convertList(
+            queryConversationPageNewer(
+                ContactMessageModel.COLUMN_IDENTITY,
+                identity,
+                boundId,
+                inclusive,
+                limit
+            )
+        );
     }
 
     public static class Creator implements DatabaseCreationProvider {

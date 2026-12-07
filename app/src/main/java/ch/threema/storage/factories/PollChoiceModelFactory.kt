@@ -2,6 +2,7 @@ package ch.threema.storage.factories
 
 import android.content.ContentValues
 import android.database.Cursor
+import ch.threema.android.buildContentValues
 import ch.threema.android.firstOrNull
 import ch.threema.android.map
 import ch.threema.common.DatabaseHelpers.convertToSelectionArgs
@@ -12,7 +13,6 @@ import ch.threema.data.storage.SqliteDatabaseBackend
 import ch.threema.storage.CursorHelper
 import ch.threema.storage.DatabaseCreationProvider
 import ch.threema.storage.DatabaseProvider
-import ch.threema.storage.buildContentValues
 import ch.threema.storage.models.poll.PollChoiceModel
 import ch.threema.storage.runDelete
 import ch.threema.storage.runQuery

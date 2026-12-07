@@ -1,5 +1,6 @@
 package ch.threema.app.services
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
@@ -15,7 +16,6 @@ import ch.threema.android.buildNotification
 import ch.threema.android.getPendingIntentForActivity
 import ch.threema.app.R
 import ch.threema.app.activities.CloseAppActivity
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.home.HomeActivity
 import ch.threema.app.notifications.NotificationChannels
 import ch.threema.app.notifications.NotificationIDs
@@ -25,27 +25,23 @@ import ch.threema.app.services.notification.NotificationService
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.localcrypto.MasterKeyManager
 import ch.threema.logging.logAndReportError
+import org.koin.android.ext.android.inject
 import org.koin.core.component.KoinComponent
 
 private val logger = getThreemaLogger("PassphraseService")
 
 class PassphraseService : Service() {
+    private val notificationService: NotificationService by inject()
 
     override fun onBind(intent: Intent?) = null
 
-    override fun onCreate() {
-        try {
-            showPersistentNotification()
-        } catch (e: Exception) {
-            logger.logAndReportError("Failed to start service", e)
-            stopSelf()
-        }
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        showPersistentNotification()
+        return START_STICKY
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
-
     override fun onDestroy() {
-        removePersistentNotification(this)
+        removePersistentNotification(this, notificationService)
         stopForeground(STOP_FOREGROUND_REMOVE)
         serviceIntent = null
     }
@@ -112,6 +108,7 @@ class PassphraseService : Service() {
     class Starter(
         private val appContext: Context,
         private val masterKeyManager: MasterKeyManager,
+        private val notificationService: NotificationService,
     ) {
         fun startIfNeeded() {
             if (serviceIntent == null) {
@@ -119,7 +116,16 @@ class PassphraseService : Service() {
                     return
                 }
                 val intent = Intent(appContext, PassphraseService::class.java)
-                ContextCompat.startForegroundService(appContext, intent)
+                try {
+                    ContextCompat.startForegroundService(appContext, intent)
+                } catch (e: Exception) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+                        logger.warn("Not allowed to start passphrase service")
+                    } else {
+                        logger.logAndReportError("Failed to start passphrase service", e)
+                    }
+                    return
+                }
                 serviceIntent = intent
             } else if (!masterKeyManager.isProtectedWithPassphrase()) {
                 stop()
@@ -128,21 +134,19 @@ class PassphraseService : Service() {
 
         fun stop() {
             val intent = serviceIntent ?: return
-            removePersistentNotification(appContext)
+            removePersistentNotification(appContext, notificationService)
             appContext.stopService(intent)
             serviceIntent = null
         }
     }
 
     companion object : KoinComponent {
-        private val notificationService: NotificationService? by injectNullableNonBinding()
-
         private var serviceIntent: Intent? = null
 
-        private fun removePersistentNotification(context: Context) {
+        private fun removePersistentNotification(context: Context, notificationService: NotificationService) {
             val notificationManagerCompat = NotificationManagerCompat.from(context)
             notificationManagerCompat.cancel(NotificationIDs.PASSPHRASE_SERVICE_NOTIFICATION_ID)
-            notificationService?.cancelConversationNotificationsOnLockApp()
+            notificationService.cancelConversationNotificationsOnLockApp()
         }
     }
 }

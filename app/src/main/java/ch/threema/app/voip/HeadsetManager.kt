@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import androidx.core.content.ContextCompat
 import ch.threema.android.checkGrantedPermission
 import ch.threema.base.utils.getThreemaLogger
 import java.util.concurrent.Executors
@@ -338,9 +339,13 @@ class HeadsetManager(private val context: Context, private val audioManager: Aud
     }
 
     init {
-        context.registerReceiver(
+        ContextCompat.registerReceiver(
+            context,
             wiredHeadsetBroadcastReceiver,
             IntentFilter(AudioManager.ACTION_HEADSET_PLUG),
+            // Note that for some system broadcasts like this one, the receiver does not need to be
+            // exported.
+            ContextCompat.RECEIVER_NOT_EXPORTED,
         )
 
         // Register receivers for BluetoothHeadset change notifications
@@ -349,7 +354,14 @@ class HeadsetManager(private val context: Context, private val audioManager: Aud
         bluetoothHeadsetFilter.addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
         // Register receiver for change in audio connection state of the bluetooth headset
         bluetoothHeadsetFilter.addAction(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED)
-        context.registerReceiver(bluetoothBroadcastReceiver, bluetoothHeadsetFilter)
+        ContextCompat.registerReceiver(
+            context,
+            bluetoothBroadcastReceiver,
+            bluetoothHeadsetFilter,
+            // Note that for some system broadcasts like this one, the receiver does not need to be
+            // exported.
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     /**

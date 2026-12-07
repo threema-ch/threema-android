@@ -1,6 +1,7 @@
 package ch.threema.app.libthreema.helper
 
 import ch.threema.app.libthreema.conversion.MessageModelConverter
+import ch.threema.common.takeWhileNotNull
 import ch.threema.data.models.EditHistoryEntryData
 import ch.threema.data.models.EmojiReactionData
 import ch.threema.data.models.EmojiReactionsModel
@@ -133,11 +134,11 @@ class MessageStateDatabaseReaderTest {
                 },
                 locationMessageBodyConverter = mockk(),
             ),
-            batchSizeProvider = BatchSizeProvider(),
         )
 
         // Act
-        val messageStates = messageStateDatabaseReader.readContactMessageBatch(batchIndex = 0UL)
+        val messageStates = messageStateDatabaseReader
+            .readContactMessageBatch(batchIndex = 0UL, batchSize = 1000)!!
 
         // Assert
         assertEquals(
@@ -191,11 +192,11 @@ class MessageStateDatabaseReaderTest {
                 },
                 locationMessageBodyConverter = mockk(),
             ),
-            batchSizeProvider = BatchSizeProvider(),
         )
 
         // Act
-        val messageStates = messageStateDatabaseReader.readContactMessageBatch(batchIndex = 0UL)
+        val messageStates = messageStateDatabaseReader
+            .readContactMessageBatch(batchIndex = 0UL, batchSize = 1000)!!
 
         // Assert
         val body = messageStates.single().body
@@ -222,29 +223,24 @@ class MessageStateDatabaseReaderTest {
             emojiReactionsRepository = createEmojiReactionsRepositoryMock(),
             editHistoryRepository = createEditHistoryRepositoryMock(),
             messageModelConverter = createMessageModelConverterMock(),
-            batchSizeProvider = BatchSizeProvider(
-                contactMessageBatchSize = batchSize,
-                groupMessageBatchSize = batchSize,
-                distributionListMessageBatchSize = batchSize,
-            ),
         )
 
         // Act
         val messageStates = generateSequence(0u) { it + 1u }
-            .map { messageStateDatabaseReader.readContactMessageBatch(it.toULong()) }
-            .takeWhile { messageStates -> messageStates.isNotEmpty() }
+            .map { messageStateDatabaseReader.readContactMessageBatch(it.toULong(), batchSize) }
+            .takeWhileNotNull()
             .flatten()
             .toList()
 
         val groupMessageStates = generateSequence(0u) { it + 1u }
-            .map { messageStateDatabaseReader.readGroupMessageBatch(it.toULong()) }
-            .takeWhile { messageStates -> messageStates.isNotEmpty() }
+            .map { messageStateDatabaseReader.readGroupMessageBatch(it.toULong(), batchSize) }
+            .takeWhileNotNull()
             .flatten()
             .toList()
 
         val distributionListMessageStates = generateSequence(0u) { it + 1u }
-            .map { messageStateDatabaseReader.readDistributionListMessage(it.toULong()) }
-            .takeWhile { messageStates -> messageStates.isNotEmpty() }
+            .map { messageStateDatabaseReader.readDistributionListMessageBatch(it.toULong(), batchSize) }
+            .takeWhileNotNull()
             .flatten()
             .toList()
 

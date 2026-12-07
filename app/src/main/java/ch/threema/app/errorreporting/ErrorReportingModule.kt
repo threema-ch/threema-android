@@ -7,11 +7,13 @@ import ch.threema.logging.BaseErrorRecordStore
 import org.koin.dsl.bind
 import org.koin.dsl.module
 import org.koin.plugin.module.dsl.factory
+import org.koin.plugin.module.dsl.worker
 
 val errorReportingModule = module {
     factory<ErrorReportingHelper>()
     factory<RecentErrorTypeIdStore>()
     factory<ErrorReportDetailsProvider>()
+    worker<SendErrorReportWorker>()
     factory<SendErrorReportWorker.Scheduler>()
     single<ErrorRecordStore> {
         ErrorRecordStoreImpl.create(

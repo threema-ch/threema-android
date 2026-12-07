@@ -7,7 +7,6 @@ import java.util.List;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 import ch.threema.app.messagereceiver.MessageReceiver;
-import ch.threema.base.SessionScoped;
 import ch.threema.data.datatypes.ConversationId;
 import ch.threema.domain.taskmanager.TriggerSource;
 import ch.threema.storage.models.MessageModel;
@@ -16,7 +15,6 @@ import ch.threema.storage.models.ConversationTag;
 import ch.threema.storage.models.DistributionListModel;
 import ch.threema.storage.models.group.GroupModelOld;
 
-@SessionScoped
 public interface ConversationService {
 
     interface Filter {
@@ -88,16 +86,10 @@ public interface ConversationService {
     boolean hasAnyPrivateConversations(boolean forceReloadFromDatabase);
 
     /**
-     * Marks the conversation that the message belongs to as fully read,
-     * i.e., its unread count is reset and the 'unread' tag is removed if it exists.
-     */
-    void markConversationAsRead(@NonNull MessageModel messageModel);
-
-    /**
      * Marks the conversation as fully read,
      * i.e., its unread count is reset and the 'unread' tag is removed if it exists.
      */
-    void markConversationAsRead(@NonNull MessageReceiver<?> messageReceiver);
+    void markConversationAsRead(@NonNull ConversationId conversationId);
 
     /**
      * update the conversation cache entry for the given contact model

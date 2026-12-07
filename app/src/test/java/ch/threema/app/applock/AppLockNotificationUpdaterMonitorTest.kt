@@ -2,7 +2,6 @@ package ch.threema.app.applock
 
 import ch.threema.app.services.LockAppService
 import ch.threema.app.services.notification.NotificationService
-import ch.threema.app.test.koinTestModuleRule
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -15,7 +14,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import org.junit.Rule
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppLockNotificationUpdaterMonitorTest {
@@ -24,16 +22,12 @@ class AppLockNotificationUpdaterMonitorTest {
     private lateinit var notificationServiceMock: NotificationService
     private lateinit var appLockNotificationUpdaterMonitor: AppLockNotificationUpdaterMonitor
 
-    @get:Rule
-    val koinTestRule = koinTestModuleRule {
-        factory<NotificationService> { notificationServiceMock }
-    }
-
     @BeforeTest
     fun setUp() {
         lockStateFlow = MutableStateFlow(LockAppService.LockState.UNLOCKED)
         notificationServiceMock = mockk(relaxed = true)
         appLockNotificationUpdaterMonitor = AppLockNotificationUpdaterMonitor(
+            notificationService = notificationServiceMock,
             lockAppService = mockk {
                 every { watchLockState() } returns lockStateFlow
             },

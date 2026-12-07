@@ -44,20 +44,18 @@ import androidx.core.app.ActivityCompat;
 import ch.threema.android.DeviceInfo;
 import ch.threema.android.permissions.CameraPermissionContract;
 import ch.threema.android.permissions.ContactPermissionsContract;
-import ch.threema.android.permissions.RecordAudioPermissionContract;
 import ch.threema.app.AppConstants;
 import ch.threema.app.R;
 import ch.threema.app.actions.LocationMessageSendAction;
 import ch.threema.app.actions.SendAction;
 import ch.threema.app.activities.EditSendContactActivity;
 import ch.threema.app.activities.ImagePaintActivity;
+import ch.threema.app.activities.RequestCodes;
 import ch.threema.app.activities.SendMediaActivity;
-import ch.threema.app.activities.ThreemaActivity;
 import ch.threema.app.activities.poll.PollWizardActivity;
 import ch.threema.app.camera.QRScannerActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.GenericAlertDialog;
-import ch.threema.app.dialogs.SimpleStringAlertDialog;
 import ch.threema.app.eventbus.GlobalEventBuses;
 import ch.threema.app.eventbus.events.ActionEvent;
 import ch.threema.app.fragments.composemessage.ComposeMessageFragment;
@@ -66,7 +64,6 @@ import ch.threema.app.managers.ServiceManager;
 import ch.threema.app.messagereceiver.DistributionListMessageReceiver;
 import ch.threema.app.messagereceiver.GroupMessageReceiver;
 import ch.threema.app.messagereceiver.MessageReceiver;
-import ch.threema.app.qrcodes.ContactUrlUtil;
 import ch.threema.app.ui.InsetSides;
 import ch.threema.app.ui.MediaItem;
 import ch.threema.app.ui.SingleToast;
@@ -94,6 +91,9 @@ public class MediaAttachActivity extends MediaSelectionBaseActivity implements V
     GenericAlertDialog.DialogClickListener {
 
     private static final Logger logger = getThreemaLogger("MediaAttachActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final int CONTACT_PICKER_INTENT = 33002;
     private static final int LOCATION_PICKER_INTENT = 33003;
@@ -110,7 +110,7 @@ public class MediaAttachActivity extends MediaSelectionBaseActivity implements V
     private MessageReceiver messageReceiver;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
     @NonNull
     private final GlobalEventBuses globalEventBuses = KoinJavaComponent.get(GlobalEventBuses.class);
 
@@ -179,12 +179,6 @@ public class MediaAttachActivity extends MediaSelectionBaseActivity implements V
             super.showPermissionRationale(R.string.permission_camera_qr_required);
         }
     });
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-    }
 
     /* start setup methods */
     @Override
@@ -515,10 +509,10 @@ public class MediaAttachActivity extends MediaSelectionBaseActivity implements V
                 case CONTACT_PICKER_INTENT:
                     editContact(intent.getData());
                     break;
-                case ThreemaActivity.ACTIVITY_ID_CREATE_POLL:
+                case RequestCodes.ACTIVITY_ID_CREATE_POLL:
                     finish();
                     break;
-                case ThreemaActivity.ACTIVITY_ID_SEND_MEDIA:
+                case RequestCodes.ACTIVITY_ID_SEND_MEDIA:
                     // catch last media filter and forward to compose message fragment
                     Intent resultIntent = new Intent();
                     if (intent != null && intent.hasExtra(ComposeMessageFragment.EXTRA_LAST_MEDIA_TYPE_QUERY)) {
@@ -574,7 +568,7 @@ public class MediaAttachActivity extends MediaSelectionBaseActivity implements V
                     mediaAttachViewModel.getLastQuery(),
                     mediaAttachViewModel.getLastQueryType());
             }
-            startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_SEND_MEDIA);
+            startActivityForResult(intent, RequestCodes.ACTIVITY_ID_SEND_MEDIA);
         } else {
             Toast.makeText(MediaAttachActivity.this, R.string.only_images_or_videos, Toast.LENGTH_LONG).show();
         }
@@ -619,13 +613,13 @@ public class MediaAttachActivity extends MediaSelectionBaseActivity implements V
         );
         intent.putExtra(AppConstants.INTENT_DATA_PICK_FROM_CAMERA, true);
         intent.putExtra(SendMediaActivity.EXTRA_USE_EXTERNAL_CAMERA, true);
-        startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_SEND_MEDIA);
+        startActivityForResult(intent, RequestCodes.ACTIVITY_ID_SEND_MEDIA);
     }
 
     private void createPoll() {
         Intent intent = new Intent(this, PollWizardActivity.class);
         IntentDataUtil.addMessageReceiverToIntent(intent, messageReceiver);
-        startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_CREATE_POLL);
+        startActivityForResult(intent, RequestCodes.ACTIVITY_ID_CREATE_POLL);
     }
 
     private void launchPlacePicker() {
@@ -662,7 +656,7 @@ public class MediaAttachActivity extends MediaSelectionBaseActivity implements V
             AppConstants.INTENT_DATA_TEXT,
             messageReceiver.getDisplayName(dependencies.getPreferenceService().getContactNameFormat())
         );
-        startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_SEND_MEDIA);
+        startActivityForResult(intent, RequestCodes.ACTIVITY_ID_SEND_MEDIA);
     }
 
     private void sendLocationMessage(final Location location, final String poiName) {

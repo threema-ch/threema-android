@@ -46,28 +46,28 @@ class ModelExtensionsTest {
             mockk<ContactMessageModel> {
                 every { identity } returns TestData.Identities.OTHER_1.value
             }
-                .getConversationId(),
+                .requireConversationId(),
         )
         assertEquals(
             GroupConversationId(groupDatabaseId = 123L),
             mockk<GroupMessageModel> {
                 every { groupId } returns 123
             }
-                .getConversationId(),
+                .requireConversationId(),
         )
         assertEquals(
             DistributionListConversationId(distributionListId = 456L),
             mockk<DistributionListMessageModel> {
                 every { distributionListId } returns 456L
             }
-                .getConversationId(),
+                .requireConversationId(),
         )
 
         assertFailsWith<IllegalArgumentException> {
             mockk<ContactMessageModel> {
                 every { identity } returns null
             }
-                .getConversationId()
+                .requireConversationId()
         }
     }
 

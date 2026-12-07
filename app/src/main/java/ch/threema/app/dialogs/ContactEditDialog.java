@@ -3,6 +3,7 @@ package ch.threema.app.dialogs;
 import android.app.Activity;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -13,13 +14,14 @@ import com.google.android.material.textfield.TextInputLayout;
 
 import org.slf4j.Logger;
 
-import java.io.File;
 import java.lang.ref.WeakReference;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.appcompat.app.AppCompatDialog;
+import androidx.core.os.BundleCompat;
+
 import ch.threema.app.R;
 import ch.threema.app.emojis.EmojiEditText;
 import ch.threema.app.ui.AvatarEditView;
@@ -43,12 +45,12 @@ public class ContactEditDialog extends ThreemaDialogFragment implements AvatarEd
     private static final String ARG_IDENTITY = "identity";
     private static final String ARG_GROUP_ID = "groupId";
 
-    private static final String BUNDLE_CROPPED_AVATAR_FILE = "cropped_avatar_file";
+    private static final String BUNDLE_CROPPED_AVATAR_URI = "cropped_avatar_uri";
 
     private WeakReference<ContactEditDialogClickListener> callbackRef = new WeakReference<>(null);
     private Activity activity;
     private AvatarEditView avatarEditView;
-    private File croppedAvatarFile = null;
+    private Uri croppedAvatarUri = null;
 
     public static ContactEditDialog newInstance(@NonNull ContactModelData contactModelData) {
         final int inputType = InputType.TYPE_CLASS_TEXT
@@ -108,14 +110,13 @@ public class ContactEditDialog extends ThreemaDialogFragment implements AvatarEd
      * Create a ContactEditDialog for a group
      */
     public static ContactEditDialog newInstance(@StringRes int title, @StringRes int hint1,
-                                                int groupId, int inputType, File avatarPreset,
+                                                int groupId, int inputType,
                                                 boolean useDefaultAvatar, int maxLength) {
         final Bundle args = new Bundle();
         args.putInt(ARG_TITLE, title);
         args.putInt(ARG_HINT1, hint1);
         args.putInt(ARG_GROUP_ID, groupId);
         args.putInt("inputType", inputType);
-        args.putSerializable("avatarPreset", avatarPreset);
         args.putBoolean("useDefaultAvatar", useDefaultAvatar);
         args.putInt("maxLength", maxLength);
 
@@ -132,17 +133,17 @@ public class ContactEditDialog extends ThreemaDialogFragment implements AvatarEd
     }
 
     @Override
-    public void onAvatarSet(File avatarFile) {
-        croppedAvatarFile = avatarFile;
+    public void onAvatarSet(Uri avatarUri) {
+        croppedAvatarUri = avatarUri;
     }
 
     @Override
     public void onAvatarRemoved() {
-        croppedAvatarFile = null;
+        croppedAvatarUri = null;
     }
 
     public interface ContactEditDialogClickListener {
-        void onYes(String tag, String text1, String text2, @Nullable File avatar);
+        void onYes(String tag, String text1, String text2, @Nullable Uri avatar);
 
         void onNo(String tag);
     }
@@ -188,10 +189,9 @@ public class ContactEditDialog extends ThreemaDialogFragment implements AvatarEd
         int maxLength = getArguments().getInt("maxLength", 0);
 
         final String tag = this.getTag();
-        croppedAvatarFile = (File) getArguments().getSerializable("avatarPreset");
 
         if (savedInstanceState != null) {
-            croppedAvatarFile = (File) savedInstanceState.getSerializable(BUNDLE_CROPPED_AVATAR_FILE);
+            croppedAvatarUri = BundleCompat.getParcelable(savedInstanceState, BUNDLE_CROPPED_AVATAR_URI, Uri.class);
         }
 
         final View dialogView = activity.getLayoutInflater().inflate(R.layout.dialog_contact_edit, null);
@@ -259,7 +259,7 @@ public class ContactEditDialog extends ThreemaDialogFragment implements AvatarEd
 
         builder.setPositiveButton(getString(R.string.ok), (dialog, whichButton) -> {
                 if (callbackRef.get() != null) {
-                    callbackRef.get().onYes(tag, editText1.getText().toString(), editText2.getText().toString(), croppedAvatarFile);
+                    callbackRef.get().onYes(tag, editText1.getText().toString(), editText2.getText().toString(), croppedAvatarUri);
                 }
             }
         );
@@ -285,7 +285,6 @@ public class ContactEditDialog extends ThreemaDialogFragment implements AvatarEd
     @Override
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
-
-        outState.putSerializable(BUNDLE_CROPPED_AVATAR_FILE, croppedAvatarFile);
+        outState.putParcelable(BUNDLE_CROPPED_AVATAR_URI, croppedAvatarUri);
     }
 }

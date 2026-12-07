@@ -13,6 +13,7 @@ import ch.threema.domain.models.MessageId
 import ch.threema.domain.protocol.csp.messages.GroupEditMessage
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.TriggerSource
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -23,11 +24,12 @@ class IncomingGroupEditMessageTask(
     triggerSource: TriggerSource,
     serviceManager: ServiceManager,
 ) : IncomingCspMessageSubTask<GroupEditMessage>(editMessage, triggerSource, serviceManager), KoinComponent {
+    private val outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory by inject()
     private val groupModelRepository: GroupModelRepository by inject()
     private val commonEditMessageReceiveSteps: CommonEditMessageReceiveSteps by inject()
 
     override suspend fun executeMessageStepsFromRemote(handle: ActiveTaskCodec): ReceiveStepsResult {
-        val groupModel = runCommonGroupReceiveSteps(message, handle, serviceManager)
+        val groupModel = runCommonGroupReceiveSteps(message, handle, outgoingGroupSyncRequestLogModelFactory, serviceManager)
             ?: return ReceiveStepsResult.DISCARD
 
         return applyEdit(groupModel)

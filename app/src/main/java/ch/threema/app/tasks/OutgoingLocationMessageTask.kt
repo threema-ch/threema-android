@@ -16,7 +16,7 @@ class OutgoingLocationMessageTask(
     @MessageReceiverType
     private val receiverType: Int,
     private val recipientIdentities: Set<IdentityString>,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     override val type: String = "OutgoingLocationMessageTask"
 
     override suspend fun runSendingSteps(handle: ActiveTaskCodec) {

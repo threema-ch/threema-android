@@ -1,5 +1,6 @@
 package ch.threema.common
 
+import java.nio.ByteOrder
 import java.time.Instant
 
 /**
@@ -7,3 +8,6 @@ import java.time.Instant
  */
 fun ULong.toEpochMilliInstant(): Instant =
     Instant.ofEpochMilli(toLong())
+
+fun ULong.toHexString(order: ByteOrder): String =
+    toLong().toByteArray(order).toHexString()

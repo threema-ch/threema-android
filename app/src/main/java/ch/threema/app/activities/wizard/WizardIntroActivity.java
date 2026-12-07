@@ -26,12 +26,12 @@ import androidx.activity.result.contract.ActivityResultContract;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import ch.threema.app.AppConstants;
 import ch.threema.app.BuildFlavor;
 import ch.threema.app.GlobalAppState;
 import ch.threema.app.R;
-import ch.threema.app.activities.ThreemaAppCompatActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.activities.ThreemaActivity;
+import ch.threema.app.androidcontactsync.ContactSyncService;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.webviews.PrivacyPolicyActivity;
 import ch.threema.app.threemasafe.ThreemaSafeMDMConfig;
 import ch.threema.app.ui.InsetSides;
@@ -39,30 +39,33 @@ import ch.threema.app.ui.SpacingValues;
 import ch.threema.app.ui.ViewExtensionsKt;
 import ch.threema.app.utils.AnimationUtil;
 import ch.threema.app.utils.ConfigUtils;
-import ch.threema.app.utils.SynchronizeContactsUtil;
 
 import static ch.threema.android.PermissionExtensionsKt.checkGrantedPermission;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
-public class WizardIntroActivity extends ThreemaAppCompatActivity {
+public class WizardIntroActivity extends ThreemaActivity {
     private static final Logger logger = getThreemaLogger("WizardIntroActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final int ACTIVITY_RESULT_PRIVACY_POLICY = 9442;
 
     @NonNull
     private final GlobalAppState globalAppState = KoinJavaComponent.get(GlobalAppState.class);
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final ContactSyncService contactSyncService = KoinJavaComponent.get(ContactSyncService.class);
+    @NonNull
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private final ActivityResultLauncher<Void> backupResult = registerForActivityResult(new ActivityResultContract<>() {
         @NonNull
         @Override
         public Intent createIntent(@NonNull Context context, Void v) {
-            return new Intent(WizardIntroActivity.this, WizardBackupRestoreActivity.class);
+            return WizardBackupRestoreActivity.createIntent(context);
         }
 
         @Override
@@ -84,13 +87,9 @@ public class WizardIntroActivity extends ThreemaAppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        if (!isSessionScopeReady()) {
-            finish();
+        if (isFinishing()) {
             return;
         }
-
         setContentView(R.layout.activity_wizard_intro);
 
         // Not every layout variation file of this activity has this company_logo ImageView
@@ -122,9 +121,7 @@ public class WizardIntroActivity extends ThreemaAppCompatActivity {
                 String backupString = dependencies.getAppRestrictions().getIdBackup();
                 String backupPassword = dependencies.getAppRestrictions().getIdBackupPassword();
                 if (backupString != null && backupPassword != null) {
-                    Intent intent = new Intent(this, WizardBackupRestoreActivity.class);
-                    intent.putExtra(AppConstants.INTENT_DATA_ID_BACKUP, backupString);
-                    intent.putExtra(AppConstants.INTENT_DATA_ID_BACKUP_PW, backupPassword);
+                    Intent intent = WizardBackupRestoreActivity.createIntent(this, backupString, backupPassword);
                     startActivity(intent);
                     overridePendingTransition(R.anim.abc_fade_in, R.anim.abc_fade_out);
                     finish();
@@ -164,7 +161,9 @@ public class WizardIntroActivity extends ThreemaAppCompatActivity {
         findViewById(R.id.setup_threema_compose).setOnClickListener(v -> setupThreema());
         findViewById(R.id.restore_backup_compose).setOnClickListener(v -> restoreBackup());
 
-        isContactSyncSettingConflict();
+        if (isContactSyncSettingConflict()) {
+            showMDMContactSyncDialog();
+        }
 
         WizardIntroHelper.checkLicense(this);
     }
@@ -180,10 +179,11 @@ public class WizardIntroActivity extends ThreemaAppCompatActivity {
 
     private void setupThreema() {
         if (isContactSyncSettingConflict()) {
+            showMDMContactSyncDialog();
             return;
         }
 
-        if (!dependencies.getUserService().hasIdentity()) {
+        if (!dependencies.getIdentityProvider().hasIdentity()) {
             startActivity(new Intent(this, WizardFingerPrintActivity.class));
         } else {
             startActivity(new Intent(this, WizardBaseActivity.class));
@@ -193,6 +193,7 @@ public class WizardIntroActivity extends ThreemaAppCompatActivity {
 
     private void restoreBackup() {
         if (isContactSyncSettingConflict()) {
+            showMDMContactSyncDialog();
             return;
         }
         backupResult.launch(null);
@@ -201,21 +202,14 @@ public class WizardIntroActivity extends ThreemaAppCompatActivity {
 
     /**
      * Checks whether th_contact_sync conflicts with user restriction DISALLOW_MODIFY_ACCOUNTS.
-     * If it conflicts, it shows an information dialog.
      *
      * @return false if there is no conflict, true if it is incompatible
      */
     private boolean isContactSyncSettingConflict() {
-        if (BuildFlavor.IS_WORK) {
-            if (dependencies.getAppRestrictions().isContactSyncEnabled() && SynchronizeContactsUtil.isRestrictedProfile(this)) {
-                showMDMContactsSyncDialog();
-                return true;
-            }
-        }
-        return false;
+        return BuildFlavor.IS_WORK && dependencies.getAppRestrictions().isContactSyncEnabled() && !contactSyncService.canEnableSync();
     }
 
-    private void showMDMContactsSyncDialog() {
+    private void showMDMContactSyncDialog() {
         AlertDialog alertDialog = new AlertDialog.Builder(this).create();
         alertDialog.setTitle(R.string.error);
         alertDialog.setMessage(getString(R.string.wizard_incompatible_contact_sync_params));

@@ -9,6 +9,9 @@ import ch.threema.base.utils.getThreemaLogger
 import ch.threema.domain.protocol.csp.messages.GroupNameMessage
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.TriggerSource
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("IncomingGroupNameTask")
 
@@ -19,14 +22,15 @@ class IncomingGroupNameTask(
     message: GroupNameMessage,
     triggerSource: TriggerSource,
     serviceManager: ServiceManager,
-) : IncomingCspMessageSubTask<GroupNameMessage>(message, triggerSource, serviceManager) {
+) : IncomingCspMessageSubTask<GroupNameMessage>(message, triggerSource, serviceManager), KoinComponent {
+    private val outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory by inject()
     private val multiDeviceManager by lazy { serviceManager.multiDeviceManager }
 
     override suspend fun executeMessageStepsFromRemote(handle: ActiveTaskCodec): ReceiveStepsResult {
         logger.info("Processing incoming group-name message for group with id {}", message.apiGroupId)
 
         // Run the common group receive steps
-        val groupModel = runCommonGroupReceiveSteps(message, handle, serviceManager)
+        val groupModel = runCommonGroupReceiveSteps(message, handle, outgoingGroupSyncRequestLogModelFactory, serviceManager)
         val data = groupModel?.data
         if (groupModel == null || data == null) {
             logger.warn("Discarding group name message because group could not be found")

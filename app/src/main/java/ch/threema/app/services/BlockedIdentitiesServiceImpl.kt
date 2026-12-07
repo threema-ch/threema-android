@@ -3,6 +3,7 @@ package ch.threema.app.services
 import android.content.Context
 import android.widget.Toast
 import ch.threema.app.R
+import ch.threema.app.di.SessionAware
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.eventbus.events.ContactEvent
 import ch.threema.app.multidevice.MultiDeviceManager
@@ -17,7 +18,7 @@ class BlockedIdentitiesServiceImpl(
     private val multiDeviceManager: MultiDeviceManager,
     private val taskCreator: TaskCreator,
     private val globalEventBuses: GlobalEventBuses,
-) : BlockedIdentitiesService {
+) : BlockedIdentitiesService, SessionAware {
     private var blockedIdentitiesCache: WeakReference<Set<String>> = WeakReference(null)
 
     @Synchronized
@@ -120,6 +121,10 @@ class BlockedIdentitiesServiceImpl(
 
     private fun getFromPreferences(): Set<IdentityString> =
         preferenceService.getEncryptedList(PREF_IDENTITY_BLACKLIST).toSet()
+
+    override suspend fun onSessionEnded() {
+        blockedIdentitiesCache.clear()
+    }
 
     companion object {
         private const val PREF_IDENTITY_BLACKLIST = "identity_list_blacklist"

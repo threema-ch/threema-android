@@ -1,11 +1,12 @@
 [versions]
 androidGradle = "8.13.2" # TODO(ANDR-4869) Updating to version 9.x.x requires notable code changes
 androidImageCropper = "4.7.0"
-androidx_activity = "1.12.4" # TODO(ANDR-4883) Version 1.13.0 is incompatible with Mockk version 1.14.9
+androidx_activity = "1.13.0"
 androidx_annotation = "1.10.0"
 androidx_appcompat = "1.7.1"
 androidx_biometric = "1.1.0"
 androidx_camera = "1.6.1"
+androidx_collection = "1.7.0"
 androidx_composeBom = "2026.06.00"
 androidx_concurrentFutures = "1.3.0"
 androidx_constraintlayout = "2.2.1"
@@ -19,7 +20,7 @@ androidx_lifecycleCompose = "2.10.0" # TODO(ANDR-4869): Should be updated togeth
 androidx_lifecycleExtensions = "2.2.0"
 androidx_media = "1.8.0"
 androidx_mmedia3 = "1.11.1"
-androidx_pagingRuntime = "3.5.1"
+androidx_paging = "3.5.1"
 androidx_palette = "1.0.0"
 androidx_preference = "1.2.1"
 androidx_recyclerview = "1.4.0"
@@ -64,7 +65,7 @@ libphonenumber = "9.0.33"
 lintApi = "32.2.1"
 maplibre = "13.3.1"
 material = "1.14.0"
-mockk = "1.14.9"
+mockk = "1.14.12"
 msgpackCore = "0.9.12"
 nvWebsocketClient = "2.14"
 okhttp3 = "5.4.0"
@@ -75,7 +76,7 @@ rustAndroid = "0.10.0"
 saltyrtcClient = "0.14.2"
 saltyrtcTaskWebrtc = "0.18.1"
 slf4j = "2.0.18"
-sqlcipherAndroid = "4.18.0"
+sqlcipherAndroid = "4.20.0"
 stem = "3.3.1"
 subsamplingScaleImageView = "3.10.0"
 taptargetview = "1.15.0"
@@ -97,6 +98,7 @@ androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", versi
 androidx-camera-video = { module = "androidx.camera:camera-video", version.ref = "androidx_camera" }
 androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "androidx_camera" }
 androidx-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "androidx_camera" }
+androidx-collection = { module = "androidx.collection:collection-jvm", version.ref = "androidx_collection" }
 androidx-concurrent-futures = { module = "androidx.concurrent:concurrent-futures", version.ref = "androidx_concurrentFutures" }
 androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayout", version.ref = "androidx_constraintlayout" }
 androidx-core = { module = "androidx.core:core-ktx", version.ref = "androidx_core" }
@@ -123,7 +125,8 @@ androidx-media = { module = "androidx.media:media", version.ref = "androidx_medi
 androidx-media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "androidx_mmedia3" }
 androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "androidx_mmedia3" }
 androidx-media3-ui = { module = "androidx.media3:media3-ui", version.ref = "androidx_mmedia3" }
-androidx-paging-runtime = { module = "androidx.paging:paging-runtime-ktx", version.ref = "androidx_pagingRuntime" }
+androidx-paging-runtime = { module = "androidx.paging:paging-runtime-ktx", version.ref = "androidx_paging" }
+androidx-paging-compose = { module = "androidx.paging:paging-compose", version.ref = "androidx_paging" }
 androidx-palette = { module = "androidx.palette:palette-ktx", version.ref = "androidx_palette" }
 androidx-preference = { module = "androidx.preference:preference-ktx", version.ref = "androidx_preference" }
 androidx-recyclerview = { module = "androidx.recyclerview:recyclerview", version.ref = "androidx_recyclerview" }
@@ -169,6 +172,7 @@ koin-android = { module = "io.insert-koin:koin-android" }
 koin-androidCompat = { module = "io.insert-koin:koin-android-compat" }
 koin-annotations = { module = "io.insert-koin:koin-annotations" }
 koin-compose = { module = "io.insert-koin:koin-androidx-compose" }
+koin-workmanager = { module = "io.insert-koin:koin-androidx-workmanager" }
 koin-core = { module = "io.insert-koin:koin-core" }
 koin-test = { module = "io.insert-koin:koin-test" }
 koin-test-junit4 = { module = "io.insert-koin:koin-test-junit4" }

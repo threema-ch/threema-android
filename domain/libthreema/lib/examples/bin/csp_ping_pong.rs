@@ -1,11 +1,5 @@
 //! Example for usage of the Chat Server Protocol state machine, doing a real handshake with the
 //! chat server and an exemplary payload flow loop.
-#![expect(unused_crate_dependencies, reason = "Example triggered false positive")]
-#![expect(
-    clippy::integer_division_remainder_used,
-    reason = "Some internal of tokio::select triggers this"
-)]
-
 use core::time::Duration;
 use std::io;
 

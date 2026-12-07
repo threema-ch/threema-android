@@ -58,6 +58,10 @@ class IdentityBlockedSteps(
             return BlockState.NOT_BLOCKED
         }
 
+        if (PredefinedContact.isPredefinedContact(identity)) {
+            return BlockState.NOT_BLOCKED
+        }
+
         val contactModel = contactModelRepository.getByIdentity(identity)
             ?: return BlockState.IMPLICITLY_BLOCKED
 

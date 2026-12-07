@@ -1,13 +1,12 @@
 package ch.threema.app.backupcenter.usecases
 
 import ch.threema.app.backupcenter.models.LocalDataBackupPassword
-import ch.threema.app.preference.service.PreferenceService
 import ch.threema.testhelpers.testDispatcherProvider
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.runs
-import io.mockk.verify
 import java.security.SecureRandom
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,7 +19,7 @@ class GetOrGenerateBackupPasswordUseCaseTest {
         val passwordMock = mockk<LocalDataBackupPassword>()
         val useCase = GetOrGenerateBackupPasswordUseCase(
             preferenceService = mockk {
-                every { getLocalDataBackupPassword() } returns passwordMock
+                coEvery { getLocalDataBackupPassword() } returns passwordMock
             },
             secureRandom = mockk(),
             dispatcherProvider = testDispatcherProvider(),
@@ -39,8 +38,8 @@ class GetOrGenerateBackupPasswordUseCaseTest {
     fun `new password is generated`() = runTest {
         val useCase = GetOrGenerateBackupPasswordUseCase(
             preferenceService = mockk {
-                every { getLocalDataBackupPassword() } returns null
-                every { setLocalDataBackupPassword(null) } just runs
+                coEvery { getLocalDataBackupPassword() } returns null
+                coEvery { setLocalDataBackupPassword(null) } just runs
             },
             secureRandom = createSecureRandomMock(),
             dispatcherProvider = testDispatcherProvider(),
@@ -53,29 +52,6 @@ class GetOrGenerateBackupPasswordUseCaseTest {
             ),
             wrapper,
         )
-    }
-
-    @Test
-    fun `new password is generated if forced, existing password is forgotten`() = runTest {
-        val passwordMock = mockk<LocalDataBackupPassword>()
-        val preferenceServiceMock = mockk<PreferenceService> {
-            every { getLocalDataBackupPassword() } returns passwordMock
-            every { setLocalDataBackupPassword(null) } just runs
-        }
-        val useCase = GetOrGenerateBackupPasswordUseCase(
-            preferenceService = preferenceServiceMock,
-            secureRandom = createSecureRandomMock(),
-            dispatcherProvider = testDispatcherProvider(),
-        )
-        val wrapper = useCase.call(forceNew = true)
-        assertEquals(
-            GetOrGenerateBackupPasswordUseCase.PasswordWrapper(
-                password = LocalDataBackupPassword(PASSWORD_STRING),
-                newlyGenerated = true,
-            ),
-            wrapper,
-        )
-        verify(exactly = 1) { preferenceServiceMock.setLocalDataBackupPassword(null) }
     }
 
     companion object {

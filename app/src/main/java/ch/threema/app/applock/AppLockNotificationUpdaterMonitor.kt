@@ -1,6 +1,5 @@
 package ch.threema.app.applock
 
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.monitors.Monitor
 import ch.threema.app.services.LockAppService
 import ch.threema.app.services.notification.NotificationService
@@ -10,8 +9,8 @@ import org.koin.core.component.KoinComponent
 
 class AppLockNotificationUpdaterMonitor(
     private val lockAppService: LockAppService,
+    private val notificationService: NotificationService,
 ) : Monitor("AppLockNotificationUpdaterMonitor"), KoinComponent {
-    private val notificationService: NotificationService? by injectNullableNonBinding()
 
     override suspend fun run() {
         lockAppService.watchLockState()
@@ -27,6 +26,6 @@ class AppLockNotificationUpdaterMonitor(
     }
 
     private fun onAppUnlocked() {
-        notificationService?.cancelAppLockedNewMessagesNotification()
+        notificationService.cancelAppLockedNewMessagesNotification()
     }
 }

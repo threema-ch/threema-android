@@ -9,6 +9,7 @@ import android.view.InflateException
 import android.view.View
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import androidx.annotation.CallSuper
 import androidx.annotation.StringRes
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
@@ -16,7 +17,7 @@ import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import ch.threema.android.showToast
 import ch.threema.app.R
-import ch.threema.app.activities.ThreemaToolbarActivity
+import ch.threema.app.activities.ThreemaLegacyActivity
 import ch.threema.app.dialogs.GenericAlertDialog
 import ch.threema.app.dialogs.GenericAlertDialog.DialogClickListener
 import ch.threema.app.ui.InsetSides.Companion.lbr
@@ -33,15 +34,16 @@ import org.koin.android.ext.android.inject
 
 private val logger = getThreemaLogger("SimpleWebViewActivity")
 
-abstract class SimpleWebViewActivity : ThreemaToolbarActivity(), DialogClickListener {
+abstract class SimpleWebViewActivity : ThreemaLegacyActivity(), DialogClickListener {
     private val mayOpenUriExternallyUseCase: MayOpenUriExternallyUseCase by inject()
 
     private lateinit var progressBar: LinearProgressIndicator
     private lateinit var webView: WebView
 
-    public override fun onCreate(savedInstanceState: Bundle?) {
+    @CallSuper
+    override fun initActivity(savedInstanceState: Bundle?) {
         try {
-            super.onCreate(savedInstanceState)
+            setContentView(R.layout.activity_simple_webview)
         } catch (e: InflateException) {
             // InflateException is primarily thrown here when no web view is installed on the device
             logger.error("Failed to show web view", e)
@@ -52,10 +54,6 @@ abstract class SimpleWebViewActivity : ThreemaToolbarActivity(), DialogClickList
                 showToast(R.string.an_error_occurred)
             }
             finish()
-            return
-        }
-        // TODO(ANDR-4389): Improve this entrypoint
-        if (isFinishing) {
             return
         }
 
@@ -130,8 +128,6 @@ abstract class SimpleWebViewActivity : ThreemaToolbarActivity(), DialogClickList
                 .show(supportFragmentManager, DIALOG_TAG_NO_CONNECTION)
         }
     }
-
-    override fun getLayoutResource() = R.layout.activity_simple_webview
 
     override fun onYes(tag: String?, data: Any?) {
         checkConnection()

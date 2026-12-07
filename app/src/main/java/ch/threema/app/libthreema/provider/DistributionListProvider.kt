@@ -1,12 +1,14 @@
 package ch.threema.app.libthreema.provider
 
 import ch.threema.app.libthreema.conversion.DistributionListModelConverter
+import ch.threema.app.libthreema.provider.iterators.DistributionListIterator
 import ch.threema.app.services.DistributionListService
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.base.utils.withTimeMeasurement
 import ch.threema.data.repositories.ContactModelRepository
 import ch.threema.libthreema.DistributionList
 import ch.threema.libthreema.DistributionListId
+import ch.threema.libthreema.DistributionListIterator as LibthreemaDistributionListIterator
 import ch.threema.libthreema.DistributionListProvider as LibthreemaDistributionListProvider
 import ch.threema.libthreema.ProviderException
 
@@ -25,6 +27,11 @@ class DistributionListProvider(
                 .map { it.toULong() }
                 .toSet()
         }
+
+    override fun getIterator(): LibthreemaDistributionListIterator = DistributionListIterator(
+        distributionListService = distributionListService,
+        distributionListModelConverter = distributionListModelConverter,
+    )
 
     override fun get(id: DistributionListId): DistributionList? =
         withTimeMeasurement(logger, "get") {

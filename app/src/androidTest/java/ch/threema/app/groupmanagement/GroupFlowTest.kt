@@ -3,15 +3,20 @@ package ch.threema.app.groupmanagement
 import ch.threema.KoinTestRule
 import ch.threema.app.TestMultiDeviceManager
 import ch.threema.app.apptaskexecutor.AppTaskExecutor
-import ch.threema.app.di.modules.sessionScopedModule
+import ch.threema.app.deviceTestModule
+import ch.threema.app.di.injectNonBinding
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.managers.ServiceManager
 import ch.threema.app.services.GroupFlowDispatcher
 import ch.threema.common.stateFlowOf
 import ch.threema.data.IdentityProvider
+import ch.threema.data.repositories.ContactModelRepository
+import ch.threema.data.repositories.GroupModelRepository
 import ch.threema.domain.protocol.connection.ConnectionState
 import ch.threema.domain.protocol.connection.ServerConnection
 import ch.threema.domain.taskmanager.TaskManager
+import ch.threema.storage.factories.IncomingGroupSyncRequestLogModelFactory
+import io.mockk.mockk
 import org.junit.Rule
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
@@ -44,31 +49,19 @@ enum class ReflectionExpectation(val setupConfig: SetupConfig) {
 abstract class GroupFlowTest : KoinComponent {
     protected val serviceManager by lazy { ServiceManager.require() }
 
-    protected val contactModelRepository by lazy { serviceManager.modelRepositories.contacts }
-    protected val groupModelRepository by lazy { serviceManager.modelRepositories.groups }
+    protected val contactModelRepository: ContactModelRepository by injectNonBinding()
+    protected val groupModelRepository: GroupModelRepository by injectNonBinding()
+    private val incomingGroupSyncRequestLogModelFactory: IncomingGroupSyncRequestLogModelFactory by injectNonBinding()
     private val globalEventBuses: GlobalEventBuses by inject()
-
-    protected val testMultiDeviceManagerEnabled by lazy {
-        TestMultiDeviceManager(
-            isMdDisabledOrSupportsFs = false,
-            isMultiDeviceActive = true,
-        )
-    }
-
-    protected val testMultiDeviceManagerDisabled by lazy {
-        TestMultiDeviceManager(
-            isMdDisabledOrSupportsFs = true,
-            isMultiDeviceActive = false,
-        )
-    }
 
     protected fun getGroupFlowDispatcher(
         setupConfig: SetupConfig,
         taskManager: TaskManager,
         connection: ServerConnection = ConnectionLoggedIn,
     ) = GroupFlowDispatcher(
-        contactModelRepository = serviceManager.modelRepositories.contacts,
-        groupModelRepository = serviceManager.modelRepositories.groups,
+        appContext = mockk(),
+        contactModelRepository = contactModelRepository,
+        groupModelRepository = groupModelRepository,
         contactService = serviceManager.contactService,
         groupService = serviceManager.groupService,
         groupCallManager = serviceManager.groupCallManager,
@@ -81,13 +74,19 @@ abstract class GroupFlowTest : KoinComponent {
         preferenceService = serviceManager.preferenceService,
         synchronizedSettingsService = serviceManager.synchronizedSettingsService,
         multiDeviceManager = when (setupConfig) {
-            SetupConfig.MULTI_DEVICE_ENABLED -> testMultiDeviceManagerEnabled
-            SetupConfig.MULTI_DEVICE_DISABLED -> testMultiDeviceManagerDisabled
+            SetupConfig.MULTI_DEVICE_ENABLED -> TestMultiDeviceManager(
+                isMdDisabledOrSupportsFs = false,
+                isMultiDeviceActive = true,
+            )
+            SetupConfig.MULTI_DEVICE_DISABLED -> TestMultiDeviceManager(
+                isMdDisabledOrSupportsFs = true,
+                isMultiDeviceActive = false,
+            )
         },
         groupProfilePictureUploader = serviceManager.groupProfilePictureUploader,
         apiConnector = serviceManager.apiConnector,
         fileService = serviceManager.fileService,
-        databaseService = serviceManager.databaseService,
+        incomingGroupSyncRequestLogModelFactory = incomingGroupSyncRequestLogModelFactory,
         taskManager = taskManager,
         appTaskExecutor = get<AppTaskExecutor>(),
         connection = connection,
@@ -103,7 +102,10 @@ abstract class GroupFlowTest : KoinComponent {
 
     @get:Rule
     val koinTestRule = KoinTestRule(
-        modules = listOfNotNull(sessionScopedModule, getInstrumentationTestModule()),
+        modules = listOfNotNull(
+            deviceTestModule,
+            getInstrumentationTestModule(),
+        ),
     )
 
     data object ConnectionDisconnected : ServerConnection {

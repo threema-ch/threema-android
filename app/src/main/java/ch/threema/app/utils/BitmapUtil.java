@@ -38,6 +38,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 import ch.threema.app.webclient.utils.ThumbnailUtils;
 
+import static ch.threema.android.BitmapExtensionsKt.getBitmapSampleSize;
 import static ch.threema.android.BitmapExtensionsKt.transform;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
@@ -77,37 +78,6 @@ public class BitmapUtil {
             return roundUpToPowerOfTwo((int) Math.ceil(scalingFactor));
         }
         return 1;
-    }
-
-    /**
-     * Calculate the largest inSampleSize value that is a power of 2 and keeps both
-     * height and width *larger* than the requested height and width.
-     *
-     * @param width     width of source bitmap
-     * @param height    height of source bitmap
-     * @param reqWidth  requested width
-     * @param reqHeight requested height
-     */
-    static SampleResult getSampleSize(final int width, final int height, int reqWidth, int reqHeight) {
-        SampleResult result = new SampleResult();
-        int inSampleSize = 1;
-
-        if (height > reqHeight || width > reqWidth) {
-
-            final int halfHeight = height / 2;
-            final int halfWidth = width / 2;
-
-            while ((halfHeight / inSampleSize) > reqHeight
-                && (halfWidth / inSampleSize) > reqWidth) {
-                inSampleSize *= 2;
-            }
-        }
-
-        result.newWidth = reqWidth;
-        result.newHeight = reqHeight;
-        result.inSampleSize = inSampleSize;
-
-        return result;
     }
 
     static public byte[] bitmapToPngByteArray(@NonNull Bitmap bitmap) {
@@ -253,11 +223,11 @@ public class BitmapUtil {
             }
 
             targetSize = getTargetImageSize(sourceImageWidth, sourceImageHeight, maxSize);
-            SampleResult sampleSize = BitmapUtil.getSampleSize(sourceImageWidth, sourceImageHeight, targetSize.width, targetSize.height);
+            int inSampleSize = getBitmapSampleSize(sourceImageWidth, sourceImageHeight, targetSize.width, targetSize.height);
 
-            options.inSampleSize = sampleSize.inSampleSize;
+            options.inSampleSize = inSampleSize;
             options.inDensity = sourceImageWidth;
-            options.inTargetDensity = targetSize.width * sampleSize.inSampleSize;
+            options.inTargetDensity = targetSize.width * inSampleSize;
             options.inJustDecodeBounds = false;
 
             if (data != null) {
@@ -393,13 +363,10 @@ public class BitmapUtil {
 
     @Nullable
     public static Bitmap resizeBitmap(@NonNull Bitmap sourceBitmap, int width, int height) {
-        SampleResult sampleSize = BitmapUtil.getSampleSize(sourceBitmap.getWidth(), sourceBitmap.getHeight(), width, height);
-        if (sampleSize.inSampleSize > 0) {
-            try {
-                return Bitmap.createScaledBitmap(sourceBitmap, sampleSize.newWidth, sampleSize.newHeight, true);
-            } catch (Exception x) {
-                logger.error("Exception", x);
-            }
+        try {
+            return Bitmap.createScaledBitmap(sourceBitmap, width, height, true);
+        } catch (Exception e) {
+            logger.error("Failed to resize bitmap", e);
         }
         return null;
     }

@@ -1,10 +1,5 @@
 //! Example for usage of the Device to Mediator Protocol state machine, doing a real handshake with the
 //! mediator server and an exemplary payload flow loop.
-#![expect(unused_crate_dependencies, reason = "Example triggered false positive")]
-#![expect(
-    clippy::integer_division_remainder_used,
-    reason = "Some internal of tokio::select triggers this"
-)]
 
 use core::time::Duration;
 

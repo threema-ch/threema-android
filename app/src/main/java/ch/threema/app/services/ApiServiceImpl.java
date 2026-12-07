@@ -17,7 +17,7 @@ import ch.threema.domain.protocol.api.APIConnector;
 import ch.threema.domain.protocol.blob.BlobLoader;
 import ch.threema.domain.protocol.blob.BlobScope;
 import ch.threema.domain.protocol.blob.BlobUploader;
-import ch.threema.domain.stores.TokenStoreInterface;
+import ch.threema.domain.stores.OnPremApiAuthTokenStore;
 import okhttp3.OkHttpClient;
 
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
@@ -26,7 +26,8 @@ public class ApiServiceImpl implements ApiService {
     private static final Logger logger = getThreemaLogger("ApiServiceImpl");
 
     private final APIConnector apiConnector;
-    private final TokenStoreInterface authTokenStore;
+    @Nullable
+    private final OnPremApiAuthTokenStore onPremAuthTokenStore;
     private final ServerAddressProvider serverAddressProvider;
     private final MultiDeviceManager multiDeviceManager;
     private final OkHttpClient blobDownloadOkHttpClient;
@@ -34,14 +35,14 @@ public class ApiServiceImpl implements ApiService {
 
     public ApiServiceImpl(
         APIConnector apiConnector,
-        TokenStoreInterface authTokenStore,
+        @Nullable OnPremApiAuthTokenStore onPremAuthTokenStore,
         ServerAddressProvider serverAddressProvider,
         MultiDeviceManager multiDeviceManager,
         OkHttpClient blobDownloadOkHttpClient,
         OkHttpClient blobUploadOkHttpClient
     ) {
         this.apiConnector = apiConnector;
-        this.authTokenStore = authTokenStore;
+        this.onPremAuthTokenStore = onPremAuthTokenStore;
         this.serverAddressProvider = serverAddressProvider;
         this.multiDeviceManager = multiDeviceManager;
         this.blobDownloadOkHttpClient = blobDownloadOkHttpClient;
@@ -104,11 +105,11 @@ public class ApiServiceImpl implements ApiService {
     @Override
     @Nullable
     public String getAuthToken() throws ThreemaException {
-        if (!BuildFlavor.IS_ON_PREM) {
+        if (!BuildFlavor.IS_ON_PREM || onPremAuthTokenStore == null) {
             return null;
         }
         try {
-            return apiConnector.obtainAuthToken(authTokenStore, false);
+            return apiConnector.obtainAuthToken(onPremAuthTokenStore, false);
         } catch (IOException | JSONException e) {
             throw new ThreemaException("Cannot obtain authentication token", e);
         }
@@ -116,8 +117,10 @@ public class ApiServiceImpl implements ApiService {
 
     @Override
     public void invalidateAuthToken() {
-        logger.info("Invalidating auth token");
-        this.authTokenStore.storeToken(null);
+        if (onPremAuthTokenStore != null) {
+            logger.info("Invalidating auth token");
+            this.onPremAuthTokenStore.setToken(null);
+        }
     }
 
     @Override

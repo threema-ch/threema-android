@@ -19,7 +19,7 @@ internal class ReflectedOutgoingPollVoteMessageTask(
 ) {
     private val pollService by lazy { serviceManager.pollService }
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         pollService.vote(message)
     }
 }

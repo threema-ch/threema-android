@@ -21,19 +21,16 @@ import java.io.File
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("DebugLogFileCleanupWorker")
 
 class DebugLogFileCleanupWorker(
     context: Context,
     workerParameters: WorkerParameters,
-) : CoroutineWorker(context, workerParameters), KoinComponent {
-
-    private val debugLogFileManager: DebugLogFileManager by inject()
-    private val appDirectoryProvider: AppDirectoryProvider by inject()
-    private val timeProvider: TimeProvider by inject()
+    private val debugLogFileManager: DebugLogFileManager,
+    private val appDirectoryProvider: AppDirectoryProvider,
+    private val timeProvider: TimeProvider,
+) : CoroutineWorker(context, workerParameters) {
 
     override suspend fun doWork(): Result {
         deleteOldLogFiles(debugLogFileManager.getLogFiles())

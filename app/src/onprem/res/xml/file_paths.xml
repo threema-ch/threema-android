@@ -6,4 +6,9 @@
     <external-path
         name="ext_files"
         path="ThreemaOnPrem/" />
+
+    <!-- Needed for sharing backup files stored in the default location -->
+    <external-path
+        name="external_files"
+        path="Documents/" />
 </paths>

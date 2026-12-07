@@ -1,12 +1,20 @@
 //! Bindings for the _Work Properties_.
+#![expect(
+    clippy::unnecessary_self_imports,
+    reason = "keep original semantic and not importing non-module items"
+)]
+
 use js_sys::Error;
 use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
-use tsify::Tsify;
+use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::{
-    bindings::wasm::https::{HttpsRequest, HttpsResult},
+    bindings::wasm::{
+        https::{HttpsRequest, HttpsResult},
+        utils::error::to_js_sys_error,
+    },
     common::{
         ClientInfo, ThreemaId,
         config::{WorkContext, WorkServerBaseUrl},
@@ -18,7 +26,6 @@ use crate::{
 /// Binding version of [`properties::WorkPropertiesUpdateContext`].
 #[derive(Tsify, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[tsify(from_wasm_abi)]
 pub struct WorkPropertiesUpdateContext {
     /// Client info.
     pub client_info: ClientInfo,
@@ -95,7 +102,6 @@ impl From<properties::WorkPropertiesUpdateLoop> for WorkPropertiesUpdateLoop {
     rename_all = "kebab-case",
     rename_all_fields = "camelCase"
 )]
-#[tsify(into_wasm_abi)]
 pub enum WorkPropertiesUpdatePollResult {
     #[expect(missing_docs, reason = "Binding version")]
     UpdateLoop(WorkPropertiesUpdateLoop),
@@ -126,11 +132,13 @@ impl WorkPropertiesUpdateTask {
     ///
     /// # Errors
     ///
-    /// Returns an error if `context` contains invalid parameters.
+    /// Returns an error if `context` contains invalid parameters or if the deserialization fails.
     pub fn new(
-        context: WorkPropertiesUpdateContext,
-        work_properties: properties::WorkProperties,
+        context: &Ts<WorkPropertiesUpdateContext>,
+        work_properties: &Ts<properties::WorkProperties>,
     ) -> Result<Self, Error> {
+        let context = context.to_rust().map_err(to_js_sys_error)?;
+        let work_properties = work_properties.to_rust().map_err(to_js_sys_error)?;
         Ok(Self(properties::WorkPropertiesUpdateTask::new(
             context.try_into()?,
             work_properties,
@@ -138,12 +146,30 @@ impl WorkPropertiesUpdateTask {
     }
 
     /// Binding version of [`properties::WorkPropertiesUpdateTask::poll`].
-    pub fn poll(&mut self) -> WorkPropertiesUpdatePollResult {
-        self.0.poll().into()
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the serialization fails.
+    pub fn poll(&mut self) -> Result<Ts<WorkPropertiesUpdatePollResult>, Error> {
+        WorkPropertiesUpdatePollResult::from(self.0.poll())
+            .into_ts()
+            .map_err(to_js_sys_error)
     }
 
     /// Binding version of [`properties::WorkPropertiesUpdateTask::response`].
-    pub fn response(&mut self, response: HttpsResult) -> Option<properties::WorkPropertiesUpdateError> {
-        self.0.response(response.into()).err()
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the (de)serialization fails.
+    pub fn response(
+        &mut self,
+        response: &Ts<HttpsResult>,
+    ) -> Result<Option<Ts<properties::WorkPropertiesUpdateError>>, Error> {
+        let response = response.to_rust().map_err(to_js_sys_error)?;
+        self.0
+            .response(response.into())
+            .err()
+            .map(|error| error.into_ts().map_err(to_js_sys_error))
+            .transpose()
     }
 }

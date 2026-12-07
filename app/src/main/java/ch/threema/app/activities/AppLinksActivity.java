@@ -20,27 +20,30 @@ import ch.threema.app.asynctasks.BasicAddOrUpdateContactBackgroundTask;
 import ch.threema.app.asynctasks.ContactAvailable;
 import ch.threema.app.asynctasks.ContactResult;
 import ch.threema.app.contactdetails.ContactDetailActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.utils.executor.BackgroundExecutor;
 
 import static ch.threema.android.ToastKt.showToast;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
 import ch.threema.data.datatypes.ContactConversationId;
+import ch.threema.data.datatypes.ContactCreateReason;
 import ch.threema.domain.models.AcquaintanceLevel;
 import ch.threema.domain.protocol.csp.ProtocolDefines;
 import kotlin.Lazy;
 import kotlin.Unit;
 
-import static ch.threema.app.startup.AppStartupUtilKt.finishAndRestartLaterIfNotReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.common.LazyKt.lazy;
 
-public class AppLinksActivity extends ThreemaToolbarActivity implements AppLockExempt {
+public class AppLinksActivity extends ThreemaLegacyActivity implements AppLockExempt {
     private final static Logger logger = getThreemaLogger("AppLinksActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     @NonNull
     private final Lazy<BackgroundExecutor> backgroundExecutor = lazy(BackgroundExecutor::new);
@@ -56,24 +59,13 @@ public class AppLinksActivity extends ThreemaToolbarActivity implements AppLockE
     });
 
     @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-        if (dependencies.getIdentityProvider().getIdentityString() == null) {
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
+        if (!dependencies.getIdentityProvider().hasIdentity()) {
             finish();
-            return;
-        }
-        if (finishAndRestartLaterIfNotReady(this)) {
             return;
         }
 
         checkLock();
-    }
-
-    @Override
-    public int getLayoutResource() {
-        // invisible activity
-        return 0;
     }
 
     private void checkLock() {
@@ -126,6 +118,7 @@ public class AppLinksActivity extends ThreemaToolbarActivity implements AppLockE
                 dependencies.getContactModelRepository(),
                 AddContactRestrictionPolicy.CHECK,
                 dependencies.getAppRestrictions(),
+                ContactCreateReason.USER,
                 null
             ) {
                 @Override

@@ -1,14 +1,14 @@
 package ch.threema.app.conversation
 
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.eventbus.GlobalEventFlows
 import ch.threema.app.eventbus.events.ContactEvent
 import ch.threema.app.eventbus.events.DistributionListEvent
 import ch.threema.app.eventbus.events.GroupEvent
 import ch.threema.app.eventbus.events.MessageEvent
-import ch.threema.app.monitors.Monitor
+import ch.threema.app.monitors.AppReadinessDependentMonitor
 import ch.threema.app.services.ConversationService
 import ch.threema.app.services.GroupService
+import ch.threema.app.startup.AppStartupMonitor
 import ch.threema.data.IdentityProvider
 import ch.threema.data.datatypes.GroupIdentity
 import ch.threema.data.repositories.ContactModelRepository
@@ -18,17 +18,17 @@ import ch.threema.storage.models.MessageType
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
-import org.koin.core.component.KoinComponent
 
 class ConversationRefreshMonitor(
+    appStartupMonitor: AppStartupMonitor,
     private val globalEventFlows: GlobalEventFlows,
     private val identityProvider: IdentityProvider,
-) : Monitor("MessageRefreshMonitor"), KoinComponent {
-    private val contactModelRepository: ContactModelRepository? by injectNullableNonBinding()
-    private val conversationService: ConversationService? by injectNullableNonBinding()
-    private val groupService: GroupService? by injectNullableNonBinding()
+    private val contactModelRepository: ContactModelRepository,
+    private val conversationService: ConversationService,
+    private val groupService: GroupService,
+) : AppReadinessDependentMonitor("ConversationRefreshMonitor", appStartupMonitor) {
 
-    override suspend fun run(): Unit = coroutineScope {
+    override suspend fun runWhenAppReady(): Unit = coroutineScope {
         launch {
             globalEventFlows.messages.collect { event ->
                 when (event) {
@@ -71,10 +71,10 @@ class ConversationRefreshMonitor(
             globalEventFlows.distributionLists.collect { event ->
                 when (event) {
                     is DistributionListEvent.NewDistributionList -> {
-                        conversationService?.refresh(event.distributionList)
+                        conversationService.refresh(event.distributionList)
                     }
                     is DistributionListEvent.DistributionListUpdated -> {
-                        conversationService?.refresh(event.distributionList)
+                        conversationService.refresh(event.distributionList)
                     }
                     is DistributionListEvent.DistributionListRemoved -> Unit
                 }
@@ -83,14 +83,12 @@ class ConversationRefreshMonitor(
     }
 
     private fun onNewMessage(message: MessageModel) {
-        val conversationService = conversationService ?: return
         if (!message.isStatusMessage || message.type == MessageType.GROUP_CALL_STATUS) {
             conversationService.refreshForMessage(message, true)
         }
     }
 
     private fun onMessagesUpdated(messages: List<MessageModel>) {
-        val conversationService = conversationService ?: return
         messages.forEach { message ->
             if (!message.isStatusMessage) {
                 conversationService.refreshForMessage(message, false)
@@ -99,25 +97,24 @@ class ConversationRefreshMonitor(
     }
 
     private fun onMessageRemoved(message: MessageModel) {
-        val conversationService = conversationService ?: return
         if (!message.isStatusMessage) {
             conversationService.refreshWithDeletedMessage(message)
         }
     }
 
     private fun refreshContactConversation(identity: Identity) {
-        conversationService?.updateContactConversation(identity.value)
-        contactModelRepository?.getByIdentity(identity)
+        conversationService.updateContactConversation(identity.value)
+        contactModelRepository.getByIdentity(identity)
             ?.let { contactModel ->
-                conversationService?.refresh(contactModel)
+                conversationService.refresh(contactModel)
             }
     }
 
     private fun refreshGroupConversation(groupIdentity: GroupIdentity) {
-        groupService?.removeFromCache(groupIdentity)
-        groupService?.getByGroupIdentity(groupIdentity)
+        groupService.removeFromCache(groupIdentity)
+        groupService.getByGroupIdentity(groupIdentity)
             ?.let { group ->
-                conversationService?.refresh(group)
+                conversationService.refresh(group)
             }
     }
 }

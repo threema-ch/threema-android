@@ -219,7 +219,7 @@ private fun createGroupProfilePictureMessage(
 ): OutgoingCspMessageHandle {
     val currentGroupProfilePicture = fileService
         .getGroupProfilePictureBytes(groupModel.getDatabaseId())
-        ?.let { bytes -> RawProfilePicture(bytes) }
+        ?.let(RawProfilePicture::getFromBytes)
 
     when (expectedProfilePictureChange) {
         is ExpectedProfilePictureChange.Set -> {

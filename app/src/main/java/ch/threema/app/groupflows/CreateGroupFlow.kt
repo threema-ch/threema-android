@@ -203,8 +203,9 @@ class CreateGroupFlow(
         }?.let { profilePicture ->
             runCatchingExceptNetworkException {
                 fileService.writeGroupProfilePicture(
-                    groupModel,
-                    profilePicture.bytes,
+                    groupModel.groupIdentity,
+                    groupModel.getDatabaseId(),
+                    profilePicture,
                 )
             }.onFailure { throwable ->
                 logger.error("Could not persist group profile picture", throwable)

@@ -1,6 +1,8 @@
 package ch.threema.app.emojis.search
 
 import androidx.room.*
+import ch.threema.feature.emoji.search.EmojiDiversities
+import ch.threema.feature.emoji.search.EmojiOrder
 
 @Dao
 interface EmojiDao {

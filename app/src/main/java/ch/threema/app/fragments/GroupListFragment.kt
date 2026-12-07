@@ -4,10 +4,10 @@ import androidx.lifecycle.lifecycleScope
 import ch.threema.app.R
 import ch.threema.app.activities.GroupAddActivity
 import ch.threema.app.adapters.GroupListAdapter
-import ch.threema.app.di.awaitAppFullyReady
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.GroupService
 import ch.threema.app.services.GroupService.GroupFilter
+import ch.threema.app.startup.awaitAppReady
 import ch.threema.common.DispatcherProvider
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -32,7 +32,7 @@ class GroupListFragment : RecipientListFragment() {
 
     override fun createListAdapter(checkedItemPositions: ArrayList<Int>?) {
         lifecycleScope.launch {
-            awaitAppFullyReady()
+            awaitAppReady()
 
             val groupModels = withContext(dispatcherProvider.io) {
                 groupService.getAll(

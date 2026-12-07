@@ -22,6 +22,8 @@ import java.util.stream.Stream;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
+
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.app.eventbus.GlobalEventBuses;
 import ch.threema.app.eventbus.events.ConversationEvent;
 import ch.threema.app.messagereceiver.ContactMessageReceiver;
@@ -49,7 +51,9 @@ import ch.threema.domain.models.IdentityState;
 import ch.threema.data.datatypes.ConversationId;
 import ch.threema.domain.taskmanager.TriggerSource;
 import ch.threema.storage.DatabaseProvider;
-import ch.threema.storage.DatabaseService;
+import ch.threema.storage.factories.ContactMessageModelFactory;
+import ch.threema.storage.factories.DistributionListMessageModelFactory;
+import ch.threema.storage.factories.GroupMessageModelFactory;
 import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.ConversationModel;
@@ -63,20 +67,36 @@ import ch.threema.storage.models.ContactMessageModel;
 import ch.threema.storage.models.MessageType;
 import ch.threema.storage.models.ReceiverModel;
 
-public class ConversationServiceImpl implements ConversationService {
+public class ConversationServiceImpl implements ConversationService, JavaCompatSessionAware {
     private static final Logger logger = getThreemaLogger("ConversationServiceImpl");
 
-    private final @NonNull List<ConversationModel> conversationCache;
+    @NonNull
+    private final List<ConversationModel> conversationCache;
+    @NonNull
     private final ConversationTagService conversationTagService;
-    private final @NonNull DatabaseService databaseService;
-    private final @NonNull DatabaseProvider databaseProvider;
+    @NonNull
+    private final DatabaseProvider databaseProvider;
+    @NonNull
+    private final ContactMessageModelFactory contactMessageModelFactory;
+    @NonNull
+    private final GroupMessageModelFactory groupMessageModelFactory;
+    @NonNull
+    private final DistributionListMessageModelFactory distributionListMessageModelFactory;
+    @NonNull
     private final ContactService contactService;
+    @NonNull
     private final GroupService groupService;
+    @NonNull
     private final DistributionListService distributionListService;
+    @NonNull
     private final MessageService messageService;
+    @NonNull
     private final PreferenceService preferenceService;
+    @NonNull
     private final BlockedIdentitiesService blockedIdentitiesService;
-    private final @NonNull GlobalEventBuses globalEventBuses;
+    @NonNull
+    private final GlobalEventBuses globalEventBuses;
+
     private boolean initAllLoaded = false;
 
     static class ConversationResult {
@@ -123,7 +143,9 @@ public class ConversationServiceImpl implements ConversationService {
 
     public ConversationServiceImpl(
         @NonNull CacheService cacheService,
-        @NonNull DatabaseService databaseService,
+        @NonNull ContactMessageModelFactory contactMessageModelFactory,
+        @NonNull GroupMessageModelFactory groupMessageModelFactory,
+        @NonNull DistributionListMessageModelFactory distributionListMessageModelFactory,
         @NonNull DatabaseProvider databaseProvider,
         ContactService contactService,
         GroupService groupService,
@@ -134,7 +156,9 @@ public class ConversationServiceImpl implements ConversationService {
         @NonNull PreferenceService preferenceService,
         @NonNull GlobalEventBuses globalEventBuses
     ) {
-        this.databaseService = databaseService;
+        this.contactMessageModelFactory = contactMessageModelFactory;
+        this.groupMessageModelFactory = groupMessageModelFactory;
+        this.distributionListMessageModelFactory = distributionListMessageModelFactory;
         this.databaseProvider = databaseProvider;
         this.contactService = contactService;
         this.groupService = groupService;
@@ -422,30 +446,13 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     @Override
-    public synchronized void markConversationAsRead(@NonNull MessageModel messageModel) {
-        ConversationModelParser parser = this.createParser(messageModel);
-        if (parser != null) {
-            parser.markConversationAsRead(messageModel);
-        }
-    }
-
-    @Override
-    public void markConversationAsRead(@NonNull MessageReceiver<?> messageReceiver) {
-        if (messageReceiver instanceof GroupMessageReceiver) {
-            new GroupConversationModelParser().markConversationAsRead(
-                ((GroupMessageReceiver) messageReceiver).getGroup()
-            );
-        } else if (messageReceiver instanceof DistributionListMessageReceiver) {
-            new DistributionListConversationModelParser().markConversationAsRead(
-                ((DistributionListMessageReceiver) messageReceiver).getDistributionList()
-            );
-        } else if (messageReceiver instanceof ContactMessageReceiver) {
-            ch.threema.data.models.ContactModel contactModel = ((ContactMessageReceiver) messageReceiver).getContactModel();
-            if (contactModel != null) {
-                new ContactConversationModelParser().markConversationAsRead(contactModel);
-            } else {
-                logger.error("Could not mark conversation as read because the contact model is null");
-            }
+    public void markConversationAsRead(@NonNull ConversationId conversationId) {
+        if (conversationId instanceof GroupConversationId) {
+            new GroupConversationModelParser().markConversationAsRead(conversationId);
+        } else if (conversationId instanceof DistributionListConversationId) {
+            new DistributionListConversationModelParser().markConversationAsRead(conversationId);
+        } else if (conversationId instanceof ContactConversationId) {
+            new ContactConversationModelParser().markConversationAsRead(conversationId);
         }
     }
 
@@ -773,17 +780,17 @@ public class ConversationServiceImpl implements ConversationService {
             }
         }
 
-        long count = this.databaseService.getDistributionListMessageModelFactory().count();
+        long count = distributionListMessageModelFactory.count();
         if (count > 0) {
             return true;
         }
 
-        count = this.databaseService.getContactMessageModelFactory().count();
+        count = contactMessageModelFactory.count();
         if (count > 0) {
             return true;
         }
 
-        count = this.databaseService.getGroupMessageModelFactory().count();
+        count = groupMessageModelFactory.count();
         return count > 0;
     }
 
@@ -845,7 +852,14 @@ public class ConversationServiceImpl implements ConversationService {
         /**
          * Return the conversation identifier for the specified parent object.
          */
+        @Nullable
         protected abstract I getIdentifier(R receiverModel);
+
+        /**
+         * Return the conversation identifier for the specified conversation id.
+         */
+        @Nullable
+        protected abstract I getIdentifier(@NonNull ConversationId conversationId);
 
         /**
          * Get the last update flag from the receiver model
@@ -1095,42 +1109,19 @@ public class ConversationServiceImpl implements ConversationService {
             }
         }
 
-        public final void markConversationAsRead(@NonNull R receiverModel) {
+        public final void markConversationAsRead(@NonNull ConversationId conversationId) {
             // Look up conversation in cache
-            I index = this.getIdentifier(receiverModel);
-            ConversationModel conversationModel = this.getCached(index);
+            final I identifier = getIdentifier(conversationId);
+            @Nullable ConversationModel conversationModel = getCached(identifier);
 
             // On cache miss, get the conversation from the DB
             if (conversationModel == null) {
-                conversationModel = this.getSelected(index);
+                conversationModel = getSelected(identifier);
             }
 
             // If conversation was not found, give up
             if (conversationModel == null) {
                 logger.warn("Could not mark conversation as read for receiver model, conversation not found");
-                return;
-            }
-
-            conversationModel.setUnreadCount(0);
-            var updated = conversationTagService.removeTag(conversationModel.getId(), ConversationTag.MARKED_AS_UNREAD);
-            if (updated) {
-                fireOnUpdatedConversation(conversationModel);
-            }
-        }
-
-        public final void markConversationAsRead(@NonNull M message) {
-            // Look up conversation in cache
-            I index = this.getIdentifier(message);
-            ConversationModel conversationModel = this.getCached(index);
-
-            // On cache miss, get the conversation from the DB
-            if (conversationModel == null) {
-                conversationModel = this.getSelected(index);
-            }
-
-            // If conversation was not found, give up
-            if (conversationModel == null) {
-                logger.warn("Could not mark conversation as read for message model, conversation not found");
                 return;
             }
 
@@ -1401,8 +1392,17 @@ public class ConversationServiceImpl implements ConversationService {
         }
 
         @Override
+        @Nullable
         protected String getIdentifier(ch.threema.data.models.ContactModel contactModel) {
             return contactModel != null ? contactModel.getIdentity() : null;
+        }
+
+        @Override
+        @Nullable
+        protected String getIdentifier(@NonNull ConversationId conversationId) {
+            return (conversationId instanceof ContactConversationId)
+                ? ((ContactConversationId) conversationId).identity
+                : null;
         }
 
         @Nullable
@@ -1510,8 +1510,17 @@ public class ConversationServiceImpl implements ConversationService {
         }
 
         @Override
+        @Nullable
         protected Integer getIdentifier(GroupModelOld groupModel) {
             return groupModel != null ? groupModel.getId() : null;
+        }
+
+        @Override
+        @Nullable
+        protected Integer getIdentifier(@NonNull ConversationId conversationId) {
+            return (conversationId instanceof GroupConversationId)
+                ? (int) ((GroupConversationId) conversationId).groupDatabaseId
+                : null;
         }
 
         @Nullable
@@ -1618,8 +1627,17 @@ public class ConversationServiceImpl implements ConversationService {
         }
 
         @Override
+        @Nullable
         protected Long getIdentifier(DistributionListModel distributionListModel) {
             return distributionListModel != null ? distributionListModel.getId() : null;
+        }
+
+        @Override
+        @Nullable
+        protected Long getIdentifier(@NonNull ConversationId conversationId) {
+            return (conversationId instanceof DistributionListConversationId)
+                ? ((DistributionListConversationId) conversationId).distributionListId
+                : null;
         }
 
         @Nullable
@@ -1766,5 +1784,10 @@ public class ConversationServiceImpl implements ConversationService {
                 "SET " + DistributionListModel.COLUMN_LAST_UPDATE + " = " + DistributionListModel.COLUMN_CREATED_AT + " " +
                 "WHERE " + DistributionListModel.COLUMN_LAST_UPDATE + " IS NULL;"
         );
+    }
+
+    @Override
+    public void onSessionEndedJavaCompat() {
+        reset();
     }
 }

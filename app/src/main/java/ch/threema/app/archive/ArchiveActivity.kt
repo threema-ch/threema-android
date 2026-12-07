@@ -48,7 +48,8 @@ import ch.threema.app.activities.BackPressHandler
 import ch.threema.app.activities.ComposeMessageActivity
 import ch.threema.app.activities.DistributionListAddActivity
 import ch.threema.app.activities.GroupDetailActivity
-import ch.threema.app.activities.ThreemaToolbarActivity
+import ch.threema.app.activities.RequestCodes.ACTIVITY_ID_COMPOSE_MESSAGE
+import ch.threema.app.activities.ThreemaLegacyActivity
 import ch.threema.app.compose.common.IconInfo
 import ch.threema.app.compose.common.LocalDayOfYear
 import ch.threema.app.compose.common.immutables.ImmutableBitmap
@@ -73,7 +74,9 @@ import ch.threema.app.ui.ThreemaSearchView
 import ch.threema.app.ui.applyDeviceInsetsAsPadding
 import ch.threema.app.usecases.conversations.AvatarIteration
 import ch.threema.app.utils.ConfigUtils
+import ch.threema.app.utils.logScreenVisibility
 import ch.threema.app.voip.activities.GroupCallActivity
+import ch.threema.base.utils.getThreemaLogger
 import ch.threema.common.consume
 import ch.threema.data.IdentityProvider
 import ch.threema.data.datatypes.AvailabilityStatus
@@ -90,23 +93,22 @@ import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
+private val logger = getThreemaLogger("ArchiveActivity")
+
 class ArchiveActivity :
-    ThreemaToolbarActivity(),
+    ThreemaLegacyActivity(),
     DialogClickListener,
     SearchView.OnQueryTextListener,
     BackPressHandler {
+    init {
+        logScreenVisibility(logger)
+    }
+
     private val preferenceService: PreferenceService by inject()
     private val viewModel: ArchiveViewModel by viewModel()
     private val identityProvider: IdentityProvider by inject()
 
     private var actionMode: ActionMode? = null
-
-    override fun getLayoutResource(): Int = R.layout.activity_archive
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setObservers()
-    }
 
     private fun setObservers() {
         lifecycleScope.launch {
@@ -177,10 +179,9 @@ class ArchiveActivity :
         ConfigUtils.adjustToolbar(this, toolbar)
     }
 
-    override fun initActivity(savedInstanceState: Bundle?): Boolean {
-        if (!super.initActivity(savedInstanceState)) {
-            return false
-        }
+    override fun initActivity(savedInstanceState: Bundle?) {
+        setObservers()
+        setContentView(R.layout.activity_archive)
 
         appBarLayout?.applyDeviceInsetsAsPadding(
             insetSides = InsetSides.ltr(),
@@ -275,8 +276,6 @@ class ArchiveActivity :
                 }
             }
         }
-
-        return true
     }
 
     override fun onQueryTextSubmit(query: String) = false

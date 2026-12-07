@@ -2,7 +2,6 @@ package ch.threema.app.connection
 
 import android.os.PowerManager
 import ch.threema.app.multidevice.MultiDeviceManager
-import ch.threema.app.services.ServerAddressProviderService
 import ch.threema.app.startup.AppStartupMonitor
 import ch.threema.domain.protocol.ServerAddressProvider
 import ch.threema.domain.protocol.Version
@@ -79,14 +78,12 @@ class CspD2mDualConnectionSupplierTest {
             incomingMessageProcessor = mockk<IncomingMessageProcessor>(),
             taskManager = mockk<TaskManager>(),
             deviceCookieManager = mockk<DeviceCookieManager>(),
-            serverAddressProviderService = mockk<ServerAddressProviderService> {
-                every { serverAddressProvider } returns mockk<ServerAddressProvider>()
-            },
+            serverAddressProvider = mockk<ServerAddressProvider>(),
             identityStore = mockk<IdentityStore>(),
             version = Version(),
             okHttpClient = mockk<OkHttpClient>(),
             appStartupMonitor = mockk<AppStartupMonitor>(),
-            isTestBuild = false,
+            isDevBuild = false,
         )
 
     class MdActiveHandle(var isMdActive: Boolean = false)

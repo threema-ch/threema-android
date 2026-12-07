@@ -5,12 +5,13 @@ import android.app.job.JobService;
 
 import androidx.work.Configuration;
 
+import org.koin.java.KoinJavaComponent;
 import org.slf4j.Logger;
 
 import ch.threema.app.services.PollingHelper;
-import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
+import ch.threema.localcrypto.MasterKeyManager;
 
-import static ch.threema.app.di.DIJavaCompat.getMasterKeyManager;
+import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
 public class ReConnectJobService extends JobService {
     private static final Logger logger = getThreemaLogger("ReConnectJobService");
@@ -37,7 +38,8 @@ public class ReConnectJobService extends JobService {
                 }
 
                 if (!isStopped) {
-                    boolean success = pollingHelper.poll(true) || getMasterKeyManager().isLocked();
+                    MasterKeyManager masterKeyManager = KoinJavaComponent.get(MasterKeyManager.class);
+                    boolean success = pollingHelper.poll(true) || masterKeyManager.isLocked();
 
                     if (!isStopped) {
                         try {

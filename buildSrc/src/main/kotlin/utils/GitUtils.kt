@@ -13,7 +13,7 @@ fun getGitHash(): String =
 /**
  * Return the latest available domain version from git, if git is installed.
  */
-fun getGitVersion(): String? {
+fun getDomainModuleVersionFromGitTag(): String? {
     val domainTagPrefix = "domain-v"
     val output = runGitCommand("describe", "--tags", "--match", "$domainTagPrefix*")
         ?: return null

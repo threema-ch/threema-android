@@ -22,17 +22,18 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 import androidx.core.content.ContextCompat;
+import androidx.lifecycle.Lifecycle;
 import ch.threema.android.permissions.NotificationPermissionContract;
 import ch.threema.app.AppConstants;
 import ch.threema.app.BuildConfig;
 import ch.threema.app.R;
 import ch.threema.app.activities.DisableBatteryOptimizationsActivity;
+import ch.threema.app.activities.RequestCodes;
 import ch.threema.app.activities.ThreemaActivity;
 import ch.threema.app.backuprestore.csv.RestoreService;
+import ch.threema.app.setupwizard.RestoreLocalDataBackupActivity;
 import ch.threema.app.ui.interop.ButtonPrimaryXml;
-import ch.threema.app.backuprestore.libthreema.BackupRestoreProgressActivity;
-import ch.threema.app.backuprestore.libthreema.BackupRestoreService;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.GenericAlertDialog;
 import ch.threema.app.dialogs.GenericProgressDialog;
 import ch.threema.app.dialogs.PasswordEntryDialog;
@@ -46,20 +47,22 @@ import ch.threema.app.utils.FileUtil;
 import ch.threema.app.utils.LocaleUtil;
 import ch.threema.app.utils.MimeUtil;
 import ch.threema.app.utils.RuntimeUtil;
-import kotlin.Lazy;
 import kotlin.Unit;
 
 import static ch.threema.android.ToastKt.showToast;
 import static ch.threema.android.UriExtensionsKt.isFileUri;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
+import static ch.threema.app.startup.AppStartupUtilKt.isAppReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
 public class WizardBackupRestoreActivity extends ThreemaActivity implements GenericAlertDialog.DialogClickListener,
     PasswordEntryDialog.PasswordEntryDialogClickListener {
     private static final Logger logger = getThreemaLogger("WizardBackupRestoreActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String DIALOG_TAG_DISABLE_ENERGYSAVE_CONFIRM = "de";
     private static final String DIALOG_TAG_DOWNLOADING_BACKUP = "dwnldBkp";
@@ -69,11 +72,7 @@ public class WizardBackupRestoreActivity extends ThreemaActivity implements Gene
     public static final int REQUEST_ID_DISABLE_BATTERY_OPTIMIZATIONS = 541;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
-
-    @NonNull
-    private final Lazy<BackupRestoreService.Scheduler> restoreScheduler = KoinJavaComponent
-        .inject(BackupRestoreService.Scheduler.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     private File backupFile;
     private String backupPassword;
@@ -92,9 +91,10 @@ public class WizardBackupRestoreActivity extends ThreemaActivity implements Gene
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        if (!isSessionScopeReady()) {
+        if (isFinishing()) {
+            return;
+        }
+        if (!isAppReady()) {
             finish();
             return;
         }
@@ -167,7 +167,7 @@ public class WizardBackupRestoreActivity extends ThreemaActivity implements Gene
             intent.putExtra(AppConstants.INTENT_DATA_ID_BACKUP, backupString);
             intent.putExtra(AppConstants.INTENT_DATA_ID_BACKUP_PW, backupPassword);
         }
-        startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_RESTORE_KEY);
+        startActivityForResult(intent, RequestCodes.ACTIVITY_ID_RESTORE_KEY);
         overridePendingTransition(R.anim.abc_fade_in, R.anim.abc_fade_out);
     }
 
@@ -211,19 +211,25 @@ public class WizardBackupRestoreActivity extends ThreemaActivity implements Gene
     }
 
     private void restoreBackupFile(@NonNull File file) {
-        if (file.exists()) {
-            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
-
-            NetworkInfo activeNetwork = cm.getActiveNetworkInfo();
-            if (activeNetwork == null || !activeNetwork.isConnectedOrConnecting()) {
-                showNoInternetDialog(file);
-            } else {
-                confirmRestore(file);
-            }
+        if (!file.exists()) {
+            showToast(this, R.string.invalid_backup);
+            logger.error("Invalid backup");
             return;
         }
-        showToast(this, R.string.invalid_backup);
-        logger.error("Invalid backup");
+
+        if (BuildConfig.CROSS_PLATFORM_BACKUPS_ENABLED && !isLegacyBackupFile(file)) {
+            var intent = RestoreLocalDataBackupActivity.createIntent(this, file);
+            startActivity(intent);
+            return;
+        }
+
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        NetworkInfo activeNetwork = cm.getActiveNetworkInfo();
+        if (activeNetwork == null || !activeNetwork.isConnectedOrConnecting()) {
+            showNoInternetDialog(file);
+        } else {
+            confirmRestore(file);
+        }
     }
 
     private void showDisableEnergySaveDialog() {
@@ -253,11 +259,7 @@ public class WizardBackupRestoreActivity extends ThreemaActivity implements Gene
         File file = this.backupFile;
         String password = this.backupPassword;
 
-        if (!BuildConfig.CROSS_PLATFORM_BACKUPS_ENABLED || isLegacyBackupFile(file)) {
-            startLegacyRestore(file, password);
-        } else {
-            startBackupRestore(file, password);
-        }
+        startLegacyRestore(file, password);
     }
 
     private boolean isLegacyBackupFile(@Nullable File file) {
@@ -275,26 +277,6 @@ public class WizardBackupRestoreActivity extends ThreemaActivity implements Gene
         Intent intent = RestoreService.createIntent(this, file, password);
         ContextCompat.startForegroundService(this, intent);
         setResult(Activity.RESULT_OK);
-        finish();
-    }
-
-    private void startBackupRestore(@NonNull File file, @NonNull String password) {
-        logger.info("Restoring cross platform backup");
-        try {
-            restoreScheduler.getValue().start(
-                file,
-                password
-            );
-            setResult(Activity.RESULT_OK);
-        } catch (Exception e) {
-            logger.error("Could not start restore", e);
-            setResult(Activity.RESULT_CANCELED);
-        }
-
-        Intent intent = BackupRestoreProgressActivity.createIntent(this);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        startActivity(intent);
-
         finish();
     }
 
@@ -340,6 +322,12 @@ public class WizardBackupRestoreActivity extends ThreemaActivity implements Gene
     public void onYes(@Nullable String tag, @NonNull String text, boolean isChecked, Object data) {
         this.backupFile = (File) data;
         this.backupPassword = text;
+        // The button click may be delivered after the activity has been destroyed, in which case the
+        // launcher is no longer registered and the restore cannot be continued here.
+        if (getLifecycle().getCurrentState() == Lifecycle.State.DESTROYED) {
+            logger.warn("Activity destroyed, aborting restore");
+            return;
+        }
         logger.info("Password was entered");
         permissionLauncher.launch(Unit.INSTANCE);
     }
@@ -355,7 +343,7 @@ public class WizardBackupRestoreActivity extends ThreemaActivity implements Gene
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent resultData) {
         if (resultCode != RESULT_OK) {
-            if (requestCode != REQUEST_ID_DISABLE_BATTERY_OPTIMIZATIONS && requestCode != ThreemaActivity.ACTIVITY_ID_BACKUP_PICKER) {
+            if (requestCode != REQUEST_ID_DISABLE_BATTERY_OPTIMIZATIONS && requestCode != RequestCodes.ACTIVITY_ID_BACKUP_PICKER) {
                 if (dependencies.getThreemaSafeMDMConfig().isRestoreDisabled()) {
                     finish();
                 }
@@ -372,21 +360,21 @@ public class WizardBackupRestoreActivity extends ThreemaActivity implements Gene
                     WizardBackupRestoreActivity.this,
                     null,
                     mimeTypes,
-                    ThreemaActivity.ACTIVITY_ID_BACKUP_PICKER,
+                    RequestCodes.ACTIVITY_ID_BACKUP_PICKER,
                     false,
                     0,
                     dependencies.getFileService().getDefaultLegacyBackupPath().getPath()
                 );
                 break;
 
-            case ThreemaActivity.ACTIVITY_ID_RESTORE_KEY:
+            case RequestCodes.ACTIVITY_ID_RESTORE_KEY:
                 if (resultCode == RESULT_OK) {
                     setResult(RESULT_OK);
                     startNextWizard();
                 }
                 break;
 
-            case ThreemaActivity.ACTIVITY_ID_BACKUP_PICKER:
+            case RequestCodes.ACTIVITY_ID_BACKUP_PICKER:
                 if (resultCode == RESULT_OK) {
                     setResult(RESULT_OK);
                     if (resultData != null) {
@@ -407,10 +395,21 @@ public class WizardBackupRestoreActivity extends ThreemaActivity implements Gene
     private void startNextWizard() {
         if (dependencies.getUserService().hasIdentity()) {
             logger.info("Starting wizard");
-            dependencies.getNotificationPreferenceService().setWizardRunning(true);
+            dependencies.getPreferenceService().setOnboardingWizardRunning(true);
             startActivity(new Intent(this, WizardBaseActivity.class));
             overridePendingTransition(R.anim.abc_fade_in, R.anim.abc_fade_out);
             finish();
         }
+    }
+
+    public static Intent createIntent(@NonNull Context context) {
+        return new Intent(context, WizardBackupRestoreActivity.class);
+    }
+
+    public static Intent createIntent(@NonNull Context context, @NonNull String backupString, @NonNull String backupPassword) {
+        Intent intent = new Intent(context, WizardBackupRestoreActivity.class);
+        intent.putExtra(AppConstants.INTENT_DATA_ID_BACKUP, backupString);
+        intent.putExtra(AppConstants.INTENT_DATA_ID_BACKUP_PW, backupPassword);
+        return intent;
     }
 }

@@ -3,6 +3,7 @@ package ch.threema.app.processors.reflectedd2dsync
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.eventbus.events.GroupEvent
 import ch.threema.app.multidevice.MultiDeviceManager
+import ch.threema.app.profilepicture.RawProfilePicture
 import ch.threema.app.services.FileService
 import ch.threema.app.services.GroupService
 import ch.threema.app.services.UserService
@@ -280,7 +281,8 @@ class ReflectedGroupSyncTask(
                     logger.warn("Received group profile picture that is not a jpeg")
                 }
 
-                fileService.writeGroupProfilePicture(groupModel, blobLoadingResult.blobBytes)
+                val groupProfilePicture = RawProfilePicture.getFromBytes(blobLoadingResult.blobBytes)
+                fileService.writeGroupProfilePicture(groupModel.groupIdentity, groupModel.getDatabaseId(), groupProfilePicture)
                 globalEventBuses.groups.emit(GroupEvent.GroupProfilePictureUpdated(groupModel.groupIdentity))
             }
 

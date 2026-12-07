@@ -1,8 +1,21 @@
 //! Contact structs.
+#![expect(
+    clippy::unnecessary_self_imports,
+    reason = "keep original semantic and not importing non-module items"
+)]
+
 use std::collections::{HashMap, HashSet};
 
 use libthreema_macros::Name;
 
+#[cfg(test)]
+use crate::{
+    common::{ConversationId, MessageId, MessageOverrides},
+    model::message::{
+        IncomingMessageDirection, MessageDirection, MessageStarMarker, MessageState, MessageStateBody,
+        MessageText, TextMessageState,
+    },
+};
 use crate::{
     common::{FeatureMask, ThreemaId, config::Config, keys::PublicKey},
     model::{
@@ -14,7 +27,7 @@ use crate::{
         self,
         d2d_sync::contact::{self as protobuf_contact},
     },
-    provider::ProviderError,
+    provider::{BatchIterator, ProviderError},
     utils::{
         time::utc_now_ms,
         update::{Apply as _, ApplySome as _, Delta, TryApply},
@@ -173,6 +186,62 @@ pub struct Contact {
 
     /// Conversation visibility of the contact.
     pub conversation_visibility: protobuf::d2d_sync::ConversationVisibility,
+}
+#[cfg(test)]
+impl Contact {
+    pub(crate) fn test_default() -> Self {
+        Self {
+            identity: ThreemaId::predefined(*b"TESTTEST"),
+            public_key: PublicKey::from([1_u8; PublicKey::LENGTH]),
+            created_at: 0,
+            last_update_at: None,
+            first_name: String::new(),
+            last_name: String::new(),
+            nickname: String::new(),
+            verification_level: protobuf_contact::VerificationLevel::Unverified,
+            work_verification_level: protobuf_contact::WorkVerificationLevel::None,
+            identity_type: protobuf_contact::IdentityType::Regular,
+            acquaintance_level: protobuf_contact::AcquaintanceLevel::Direct,
+            activity_state: protobuf_contact::ActivityState::Active,
+            feature_mask: FeatureMask(FeatureMask::NONE),
+            sync_state: protobuf_contact::SyncState::Initial,
+            work_last_full_sync_at: None,
+            work_availability_status: None,
+            read_receipt_policy_override: None,
+            typing_indicator_policy_override: None,
+            notification_trigger_policy_override: None,
+            conversation_category: protobuf::d2d_sync::ConversationCategory::Default,
+            conversation_visibility: protobuf::d2d_sync::ConversationVisibility::Normal,
+        }
+    }
+
+    pub(crate) fn test_default_from_id(id: ThreemaId) -> Self {
+        let mut contact = Self::test_default();
+        contact.identity = id;
+        contact
+    }
+
+    pub(crate) fn create_test_message(&self) -> MessageState {
+        MessageState {
+            conversation_id: ConversationId::Contact(self.identity),
+            creator_identity: self.identity,
+            message_id: MessageId::random(),
+            created_at: 0,
+            direction: MessageDirection::Incoming(IncomingMessageDirection {
+                received_at: 0,
+                overrides: MessageOverrides::default(),
+            }),
+            read_at: None,
+            star_marker: MessageStarMarker::None,
+            reactions: vec![],
+            body: MessageStateBody::Text(TextMessageState {
+                original: MessageText {
+                    text: "Foo".to_owned(),
+                },
+                revisions: vec![],
+            }),
+        }
+    }
 }
 
 /// All protocol relevant data associated to create a contact with the following exclusions:
@@ -718,6 +787,16 @@ pub struct ContactWithProfilePictures {
     /// The _user-defined_ profile picture (if any).
     pub user_defined_profile_picture: Option<ProfilePicture>,
 }
+#[cfg(test)]
+impl ContactWithProfilePictures {
+    pub(crate) fn test_default() -> Self {
+        Self {
+            contact: Contact::test_default(),
+            contact_defined_profile_picture: Some(ProfilePicture::test_default()),
+            user_defined_profile_picture: Some(ProfilePicture::test_default()),
+        }
+    }
+}
 
 /// Contact storage interface.
 pub trait ContactProvider {
@@ -838,10 +917,26 @@ pub trait ContactProvider {
     /// Return all Threema IDs of all contacts¹.
     ///
     /// ¹: This must return contacts with any acquaintance level, including _deleted_.
+    ///
     /// # Errors
     ///
     /// This function is considered infallible and should not return an error.
     fn get_identities(&self) -> Result<HashSet<ThreemaId>, ProviderError>;
+
+    /// Return [`BatchIterator`] over all [`ContactWithProfilePictures`]¹.
+    ///
+    /// See [`BatchIterator`] for the requirements the iterator must fulfill. Since contact sizes are
+    /// dominated by the profile picture with 512x512 pixels and a contact can have at most two of them, a
+    /// batch size of four is recommended.
+    ///
+    /// ¹: This must return contacts with any acquaintance level, including _deleted_.
+    ///
+    /// # Errors
+    ///
+    /// This function is considered infallible and should not return an error.
+    fn get_iterator(
+        &self,
+    ) -> Result<Box<dyn BatchIterator<ContactWithProfilePictures> + Send + Sync>, ProviderError>;
 
     /// 1. If `identity` is the user's Threema ID, return [`ProviderError::ContractViolation`].
     /// 2. Return the contact with its profile pictures stored for `identity`, if any.¹

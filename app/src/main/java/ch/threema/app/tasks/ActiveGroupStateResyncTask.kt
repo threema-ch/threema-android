@@ -21,7 +21,7 @@ import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.TRANSACTION_TTL_MAX
 import ch.threema.domain.taskmanager.createTransaction
 import ch.threema.protobuf.d2d.TransactionScope
-import ch.threema.storage.DatabaseService
+import ch.threema.storage.factories.IncomingGroupSyncRequestLogModelFactory
 
 private val logger = getThreemaLogger("ActiveGroupStateResyncTask")
 
@@ -34,7 +34,7 @@ class ActiveGroupStateResyncTask(
     private val groupProfilePictureUploader: GroupProfilePictureUploader,
     private val fileService: FileService,
     private val groupCallManager: GroupCallManager,
-    private val databaseService: DatabaseService,
+    private val incomingGroupSyncRequestLogModelFactory: IncomingGroupSyncRequestLogModelFactory,
     private val outgoingCspMessageServices: OutgoingCspMessageServices,
     private val identityBlockedSteps: IdentityBlockedSteps,
 ) : ActiveTask<Boolean> {
@@ -90,7 +90,7 @@ class ActiveGroupStateResyncTask(
             groupProfilePictureUploader = groupProfilePictureUploader,
             fileService = fileService,
             groupCallManager = groupCallManager,
-            databaseService = databaseService,
+            incomingGroupSyncRequestLogModelFactory = incomingGroupSyncRequestLogModelFactory,
             outgoingCspMessageServices = outgoingCspMessageServices,
             identityBlockedSteps = identityBlockedSteps,
             handle = handle,

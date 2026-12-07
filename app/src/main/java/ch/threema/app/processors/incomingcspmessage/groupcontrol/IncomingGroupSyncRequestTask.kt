@@ -12,6 +12,7 @@ import ch.threema.app.utils.OutgoingCspMessageServices.Companion.getOutgoingCspM
 import ch.threema.app.utils.runBundledMessagesSendSteps
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.data.models.GroupModel
+import ch.threema.data.repositories.GroupModelRepository
 import ch.threema.domain.models.BasicContact
 import ch.threema.domain.models.MessageId
 import ch.threema.domain.protocol.csp.messages.GroupSetupMessage
@@ -21,7 +22,10 @@ import ch.threema.domain.taskmanager.TRANSACTION_TTL_MAX
 import ch.threema.domain.taskmanager.TransactionScope
 import ch.threema.domain.taskmanager.TriggerSource
 import ch.threema.domain.taskmanager.createTransaction
+import ch.threema.storage.factories.IncomingGroupSyncRequestLogModelFactory
 import java.time.Instant
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("IncomingGroupSyncRequestTask")
 
@@ -29,8 +33,9 @@ class IncomingGroupSyncRequestTask(
     message: GroupSyncRequestMessage,
     triggerSource: TriggerSource,
     serviceManager: ServiceManager,
-) : IncomingCspMessageSubTask<GroupSyncRequestMessage>(message, triggerSource, serviceManager) {
-    private val groupModelRepository by lazy { serviceManager.modelRepositories.groups }
+) : IncomingCspMessageSubTask<GroupSyncRequestMessage>(message, triggerSource, serviceManager), KoinComponent {
+    private val groupModelRepository: GroupModelRepository by inject()
+    private val incomingGroupSyncRequestLogModelFactory: IncomingGroupSyncRequestLogModelFactory by inject()
 
     override suspend fun executeMessageStepsFromRemote(handle: ActiveTaskCodec): ReceiveStepsResult {
         logger.info("Processing incoming group-sync-request message for group with id {}", message.apiGroupId)
@@ -57,6 +62,7 @@ class IncomingGroupSyncRequestTask(
             group,
             senderContact,
             handle,
+            incomingGroupSyncRequestLogModelFactory,
             serviceManager,
         )
     }
@@ -71,11 +77,9 @@ suspend fun handleIncomingGroupSyncRequest(
     group: GroupModel,
     sender: BasicContact,
     handle: ActiveTaskCodec,
+    incomingGroupSyncRequestLogModelFactory: IncomingGroupSyncRequestLogModelFactory,
     serviceManager: ServiceManager,
 ): ReceiveStepsResult {
-    val incomingGroupSyncRequestLogModelFactory =
-        serviceManager.databaseService.incomingGroupSyncRequestLogModelFactory
-
     // Check whether the user is the creator. If not, abort these steps.
     if (serviceManager.userService.identity != group.groupIdentity.creatorIdentity) {
         logger.info("Group sync request received for group where the user is not the creator")
@@ -108,14 +112,26 @@ suspend fun handleIncomingGroupSyncRequest(
                     group.data != null
                 },
             ).execute {
-                answerGroupSyncRequest(group, sender, serviceManager, handle)
+                answerGroupSyncRequest(
+                    group,
+                    sender,
+                    incomingGroupSyncRequestLogModelFactory,
+                    serviceManager,
+                    handle,
+                )
             }
         } catch (e: TransactionScope.TransactionException) {
             logger.warn("Group sync race: Could not start transaction", e)
             return ReceiveStepsResult.DISCARD
         }
     } else {
-        answerGroupSyncRequest(group, sender, serviceManager, handle)
+        answerGroupSyncRequest(
+            group,
+            sender,
+            incomingGroupSyncRequestLogModelFactory,
+            serviceManager,
+            handle,
+        )
     }
 
     return ReceiveStepsResult.SUCCESS
@@ -124,6 +140,7 @@ suspend fun handleIncomingGroupSyncRequest(
 private suspend fun answerGroupSyncRequest(
     group: GroupModel,
     sender: BasicContact,
+    incomingGroupSyncRequestLogModelFactory: IncomingGroupSyncRequestLogModelFactory,
     serviceManager: ServiceManager,
     handle: ActiveTaskCodec,
 ) {
@@ -162,7 +179,7 @@ private suspend fun answerGroupSyncRequest(
             serviceManager.groupProfilePictureUploader,
             serviceManager.fileService,
             serviceManager.groupCallManager,
-            serviceManager.databaseService,
+            incomingGroupSyncRequestLogModelFactory,
             serviceManager.getOutgoingCspMessageServices(),
             serviceManager.identityBlockedSteps,
             handle,

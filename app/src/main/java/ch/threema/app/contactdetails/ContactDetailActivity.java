@@ -2,12 +2,11 @@ package ch.threema.app.contactdetails;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
-import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.Menu;
@@ -27,7 +26,6 @@ import org.koin.android.compat.ViewModelCompat;
 import org.koin.java.KoinJavaComponent;
 import org.slf4j.Logger;
 
-import java.io.File;
 import java.lang.ref.WeakReference;
 import java.time.Instant;
 import java.util.List;
@@ -44,6 +42,7 @@ import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.view.menu.MenuBuilder;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
@@ -58,15 +57,15 @@ import ch.threema.app.BuildFlavor;
 import ch.threema.app.R;
 import ch.threema.app.activities.ComposeMessageActivity;
 import ch.threema.app.activities.GroupDetailActivity;
+import ch.threema.app.activities.RequestCodes;
 import ch.threema.app.apptaskexecutor.AppTaskExecutor;
 import ch.threema.app.camera.QRScannerActivity;
-import ch.threema.app.di.DependencyContainer;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.eventbus.GlobalEventFlows;
 import ch.threema.app.eventbus.events.ContactEvent;
 import ch.threema.app.eventbus.events.GroupEvent;
 import ch.threema.app.mediagallery.MediaGalleryActivity;
-import ch.threema.app.activities.ThreemaActivity;
-import ch.threema.app.activities.ThreemaToolbarActivity;
+import ch.threema.app.activities.ThreemaLegacyActivity;
 import ch.threema.app.activities.VerificationLevelActivity;
 import ch.threema.app.asynctasks.AddContactRestrictionPolicy;
 import ch.threema.app.asynctasks.AddOrUpdateContactBackgroundTask;
@@ -112,6 +111,7 @@ import ch.threema.data.datatypes.ContactConversationId;
 import ch.threema.data.datatypes.ContactNameFormat;
 import ch.threema.data.datatypes.ConversationCategory;
 import ch.threema.data.models.ContactModelData;
+import ch.threema.data.datatypes.ContactCreateReason;
 import ch.threema.domain.models.AcquaintanceLevel;
 import ch.threema.domain.models.VerificationLevel;
 import ch.threema.storage.models.ContactModel;
@@ -119,16 +119,18 @@ import kotlin.Lazy;
 import ch.threema.storage.models.group.GroupModelOld;
 import kotlin.Unit;
 
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
 import static ch.threema.common.LazyKt.lazy;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static org.koin.core.parameter.ParametersHolderKt.parametersOf;
 
-public class ContactDetailActivity extends ThreemaToolbarActivity
+public class ContactDetailActivity extends ThreemaLegacyActivity
     implements LifecycleOwner,
     GenericAlertDialog.DialogClickListener,
     ContactEditDialog.ContactEditDialogClickListener {
     private static final Logger logger = getThreemaLogger("ContactDetailActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final String DIALOG_TAG_EDIT = "cedit";
     private static final String DIALOG_TAG_DELETE_CONTACT = "deleteContact";
@@ -142,7 +144,7 @@ public class ContactDetailActivity extends ThreemaToolbarActivity
     private static final int REQUEST_CODE_CONTACT_EDITOR = 39255;
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
 
     @NonNull
     private final GlobalEventFlows globalEventFlows = KoinJavaComponent.get(GlobalEventFlows.class);
@@ -257,17 +259,12 @@ public class ContactDetailActivity extends ThreemaToolbarActivity
     };
 
     @Override
-    public int getLayoutResource() {
-        return R.layout.activity_contact_detail;
-    }
-
-    @Override
     protected void handleDeviceInsets() {
         final @NonNull LinearLayout collapsingBottomContainer = findViewById(R.id.collapsing_bottom_container);
         final @NonNull FloatingActionButton floatingActionButton = findViewById(R.id.floating);
         final @NonNull RecyclerView contactGroupList = findViewById(R.id.contact_group_list);
 
-        // As the CollapsingToolbarLayout will consume the window insets internally, we have to apply the window insets to every our child views
+        // As the CollapsingToolbarLayout will consume the window insets internally, we have to apply the window insets to all our child views
         // with one inset listener from the root layout
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main_content), (view, windowInsets) -> {
             final Insets insets = windowInsets.getInsets(
@@ -312,15 +309,7 @@ public class ContactDetailActivity extends ThreemaToolbarActivity
     }
 
     @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        if (!isSessionScopeReady()) {
-            finish();
-            return;
-        }
-
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
         this.identity = this.getIntent().getStringExtra(AppConstants.INTENT_DATA_CONTACT);
         if (this.identity == null || this.identity.isEmpty()) {
             logger.error("no identity");
@@ -331,6 +320,8 @@ public class ContactDetailActivity extends ThreemaToolbarActivity
             this.finish();
             return;
         }
+
+        setContentView(R.layout.activity_contact_detail);
 
         this.resumePauseHandler = ResumePauseHandler.getByActivity(this, this);
 
@@ -472,6 +463,7 @@ public class ContactDetailActivity extends ThreemaToolbarActivity
 
         if (getToolbar().getNavigationIcon() != null) {
             getToolbar().getNavigationIcon().setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+            WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(false);
         }
     }
 
@@ -605,7 +597,7 @@ public class ContactDetailActivity extends ThreemaToolbarActivity
                 Intent intent = new Intent(ContactDetailActivity.this, GroupDetailActivity.class);
                 intent.putExtra(AppConstants.INTENT_DATA_GROUP_DATABASE_ID, (long) groupModel.getId());
 
-                startActivityForResult(intent, ThreemaActivity.ACTIVITY_ID_GROUP_DETAIL);
+                startActivityForResult(intent, RequestCodes.ACTIVITY_ID_GROUP_DETAIL);
             }
 
             @Override
@@ -681,7 +673,7 @@ public class ContactDetailActivity extends ThreemaToolbarActivity
                     dependencies.getWallpaperService(),
                     dependencies.getFileService(),
                     dependencies.getExcludedSyncIdentitiesService(),
-                    dependencies.getDhSessionStore(),
+                    dependencies.getDhSessionStoreProvider().getDhSessionStore(),
                     dependencies.getNotificationService(),
                     dependencies.getContactModelFactory()
                 ),
@@ -922,7 +914,7 @@ public class ContactDetailActivity extends ThreemaToolbarActivity
         }
 
         switch (requestCode) {
-            case ACTIVITY_ID_GROUP_DETAIL:
+            case RequestCodes.ACTIVITY_ID_GROUP_DETAIL:
                 // contacts may have been edited
                 this.groupList = dependencies.getGroupService().getGroupsContainingIdentity(this.identity);
                 this.refreshAdapter();
@@ -996,6 +988,7 @@ public class ContactDetailActivity extends ThreemaToolbarActivity
             dependencies.getContactModelRepository(),
             AddContactRestrictionPolicy.CHECK,
             dependencies.getAppRestrictions(),
+            ContactCreateReason.USER,
             contactUrlResult.getPublicKey()
         ) {
             @Nullable
@@ -1073,7 +1066,7 @@ public class ContactDetailActivity extends ThreemaToolbarActivity
      * Called when the edit dialog is confirmed.
      */
     @Override
-    public void onYes(String tag, @NonNull String firstName, @NonNull String lastName, @Nullable File ignored) {
+    public void onYes(String tag, @NonNull String firstName, @NonNull String lastName, @Nullable Uri ignored) {
         final ContactDetailViewModel viewModel = Objects.requireNonNull(this.viewModel);
         viewModel.updateContactName(firstName, lastName);
     }

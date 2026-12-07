@@ -255,7 +255,7 @@ message PastOutgoingMessage {
   optional uint64 read_at = 3;
 
   // Optional reactions to the message
-  repeated data_backup.MessageReaction reactions = 4;
+  repeated data_backup.MessageState.MessageReaction reactions = 4;
 }
 
 // A past incoming message marked as as _Include in snapshot_.
@@ -271,5 +271,5 @@ message PastIncomingMessage {
   optional uint64 read_at = 3;
 
   // Optional reactions to the message
-  repeated data_backup.MessageReaction reactions = 4;
+  repeated data_backup.MessageState.MessageReaction reactions = 4;
 }

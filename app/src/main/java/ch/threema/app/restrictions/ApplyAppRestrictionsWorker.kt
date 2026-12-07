@@ -20,7 +20,6 @@ import ch.threema.android.setBackoffCriteria
 import ch.threema.android.setConstraints
 import ch.threema.app.GlobalAppState
 import ch.threema.app.R
-import ch.threema.app.di.awaitAppFullyReadyWithTimeout
 import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.preference.service.GroupCallPolicySetting
 import ch.threema.app.preference.service.O2oCallPolicySetting
@@ -34,6 +33,7 @@ import ch.threema.app.restrictions.ApplyAppRestrictionsWorker.RestrictionToPrefe
 import ch.threema.app.services.ContactService.ProfilePictureSharePolicy
 import ch.threema.app.services.LifetimeService
 import ch.threema.app.services.UserService
+import ch.threema.app.startup.awaitAppReadyWithTimeout
 import ch.threema.app.tasks.TaskCreator
 import ch.threema.app.utils.AppRestarter
 import ch.threema.app.utils.ConfigUtils
@@ -50,8 +50,6 @@ import kotlin.collections.any
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("ApplyAppRestrictionsWorker")
 
@@ -67,25 +65,23 @@ private val logger = getThreemaLogger("ApplyAppRestrictionsWorker")
 class ApplyAppRestrictionsWorker(
     private val context: Context,
     workerParameters: WorkerParameters,
-) : CoroutineWorker(context, workerParameters), KoinComponent {
-
-    private val masterKeyManager: MasterKeyManager by inject()
-    private val userService: UserService by inject()
-    private val multiDeviceManager: MultiDeviceManager by inject()
-    private val taskCreator: TaskCreator by inject()
-    private val lifetimeService: LifetimeService by inject()
-    private val synchronizedSettingsService: SynchronizedSettingsService by inject()
-    private val appRestrictions: AppRestrictions by inject()
-    private val appRestrictionProvider: AppRestrictionProvider by inject()
-    private val autoDeleteWorkerScheduler: AutoDeleteWorker.Scheduler by inject()
-    private val appRestarter: AppRestarter by inject()
-    private val globalAppState: GlobalAppState by inject()
-
+    private val masterKeyManager: MasterKeyManager,
+    private val userService: UserService,
+    private val multiDeviceManager: MultiDeviceManager,
+    private val taskCreator: TaskCreator,
+    private val lifetimeService: LifetimeService,
+    private val synchronizedSettingsService: SynchronizedSettingsService,
+    private val appRestrictions: AppRestrictions,
+    private val appRestrictionProvider: AppRestrictionProvider,
+    private val autoDeleteWorkerScheduler: AutoDeleteWorker.Scheduler,
+    private val appRestarter: AppRestarter,
+    private val globalAppState: GlobalAppState,
+) : CoroutineWorker(context, workerParameters) {
     override suspend fun doWork(): Result {
         if (globalAppState.specialMode != null) {
             return Result.retry()
         }
-        awaitAppFullyReadyWithTimeout(timeout = 20.seconds)
+        awaitAppReadyWithTimeout(timeout = 20.seconds)
             ?: return Result.retry()
 
         logger.info("Applying app restrictions")

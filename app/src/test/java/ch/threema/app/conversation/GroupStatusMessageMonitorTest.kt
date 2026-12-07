@@ -4,7 +4,7 @@ import ch.threema.app.eventbus.events.GroupEvent
 import ch.threema.app.messagereceiver.GroupMessageReceiver
 import ch.threema.app.services.GroupService
 import ch.threema.app.services.MessageService
-import ch.threema.app.test.koinTestModuleRule
+import ch.threema.app.test.mockAppReady
 import ch.threema.data.datatypes.GroupIdentity
 import ch.threema.data.datatypes.GroupState
 import ch.threema.storage.models.data.status.GroupStatusDataModel.GroupStatusType
@@ -15,33 +15,24 @@ import io.mockk.verify
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
-import org.junit.Rule
 import testdata.TestData.Identities.OTHER_1
 import testdata.TestData.Identities.OTHER_2
 import testdata.TestData.Identities.OTHER_3
 import testdata.TestData.Identities.OTHER_4
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class GroupStatusMessageMonitorTest {
 
     private lateinit var receiverMock: GroupMessageReceiver
     private lateinit var messageServiceMock: MessageService
     private lateinit var groupServiceMock: GroupService
 
-    @get:Rule
-    val koinTestRule = koinTestModuleRule {
-        receiverMock = mockk()
-        factory<MessageService> { messageServiceMock }
-        factory<GroupService> { groupServiceMock }
-    }
-
     @BeforeTest
     fun setUp() {
+        receiverMock = mockk()
         messageServiceMock = mockk(relaxed = true)
         groupServiceMock = mockk {
             every { createReceiver(groupIdentity) } returns receiverMock
@@ -53,6 +44,9 @@ class GroupStatusMessageMonitorTest {
         val testDispatcher = unconfinedTestDispatcherProvider()
         val groupEvents = MutableSharedFlow<GroupEvent>()
         val groupStatusMessageMonitor = GroupStatusMessageMonitor(
+            appStartupMonitor = mockAppReady(),
+            groupService = groupServiceMock,
+            messageService = messageServiceMock,
             globalEventFlows = mockk {
                 every { groups } returns groupEvents
             },

@@ -4,12 +4,14 @@ import ch.threema.app.BuildConfig
 import ch.threema.logging.backend.DebugLogFileManager
 import org.koin.dsl.module
 import org.koin.plugin.module.dsl.factory
+import org.koin.plugin.module.dsl.worker
 
 val loggingFeatureModule = module {
     factory<AppVersionLogger>()
     factory<DebugLogHelper>()
     factory<ExitReasonLogger>()
     factory<DebugLogFileManager>()
+    worker<DebugLogFileCleanupWorker>()
 
     factory {
         AppVersionHistoryManager(

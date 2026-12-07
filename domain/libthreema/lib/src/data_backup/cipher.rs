@@ -68,6 +68,7 @@ impl LayoutDecryptor {
 }
 
 /// Page number, incremented for each page within a category.
+#[cfg_attr(test, derive(Debug, PartialEq))]
 pub(super) struct PageNumber(SequenceNumberU32);
 impl PageNumber {
     pub(super) fn new() -> Self {

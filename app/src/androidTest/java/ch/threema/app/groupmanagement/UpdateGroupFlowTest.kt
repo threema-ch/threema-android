@@ -1,6 +1,7 @@
 package ch.threema.app.groupmanagement
 
 import ch.threema.app.DangerousTest
+import ch.threema.app.TestMultiDevicePropertyProvider
 import ch.threema.app.groupflows.GroupChanges
 import ch.threema.app.groupflows.GroupChanges.ProfilePictureChange.NoChange
 import ch.threema.app.groupflows.GroupFlowResult
@@ -10,6 +11,7 @@ import ch.threema.app.tasks.ReflectLocalGroupUpdate
 import ch.threema.app.testutils.TestHelpers
 import ch.threema.app.testutils.clearDatabaseAndCaches
 import ch.threema.data.datatypes.AvailabilityStatus
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.datatypes.ConversationCategory
 import ch.threema.data.datatypes.ConversationSpamReportingState
 import ch.threema.data.datatypes.ConversationVisibility
@@ -27,10 +29,13 @@ import ch.threema.domain.models.TypingIndicatorPolicy
 import ch.threema.domain.models.UserState
 import ch.threema.domain.models.VerificationLevel
 import ch.threema.domain.models.WorkVerificationLevel
+import ch.threema.domain.protocol.connection.d2m.socket.D2mSocketCloseListener
 import ch.threema.domain.taskmanager.Task
 import ch.threema.domain.taskmanager.TaskCodec
 import ch.threema.domain.taskmanager.TaskManager
 import ch.threema.test.TestData.PUBLIC_KEY
+import io.mockk.every
+import io.mockk.mockk
 import java.time.Instant
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -73,7 +78,7 @@ class UpdateGroupFlowTest : GroupFlowTest() {
         conversationCategory = ConversationCategory.DEFAULT,
         profilePictureBlobId = null,
         androidContactLookupInfo = null,
-        localAvatarExpires = null,
+        localProfilePictureExpires = null,
         isRestored = false,
         jobTitle = null,
         department = null,
@@ -107,7 +112,7 @@ class UpdateGroupFlowTest : GroupFlowTest() {
         conversationCategory = ConversationCategory.DEFAULT,
         profilePictureBlobId = null,
         androidContactLookupInfo = null,
-        localAvatarExpires = null,
+        localProfilePictureExpires = null,
         isRestored = false,
         jobTitle = null,
         department = null,
@@ -149,23 +154,31 @@ class UpdateGroupFlowTest : GroupFlowTest() {
         spamReportingState = ConversationSpamReportingState.DEFAULT,
     )
 
-    private lateinit var taskManager: ControlledTaskManager
-    private lateinit var multiDeviceManager: MultiDeviceManager
+    private lateinit var controlledTaskManager: ControlledTaskManager
+    private lateinit var multiDeviceManagerMock: MultiDeviceManager
 
     override fun getInstrumentationTestModule(): Module = module {
-        factory<TaskManager> { taskManager }
-        factory<MultiDeviceManager> { multiDeviceManager }
+        factory<TaskManager> { controlledTaskManager }
+        factory<MultiDeviceManager> { multiDeviceManagerMock }
     }
 
     @BeforeTest
     fun setup() {
-        clearDatabaseAndCaches(serviceManager)
+        multiDeviceManagerMock = mockk {
+            every { isMultiDeviceActive } returns false
+            every { isMdDisabledOrSupportsFs } returns true
+            every { propertiesProvider } returns TestMultiDevicePropertyProvider
+            every { socketCloseListener } returns D2mSocketCloseListener { }
+        }
+        controlledTaskManager = ControlledTaskManager()
+
+        clearDatabaseAndCaches()
 
         assert(myContact.identity == TestHelpers.ensureIdentity(serviceManager))
 
         contactModelRepository.apply {
-            persistNewContact(initialContactData)
-            persistNewContact(initialGroupMemberData)
+            persistNewContact(initialContactData, ContactCreateReason.USER)
+            persistNewContact(initialGroupMemberData, ContactCreateReason.USER)
         }
         groupModelRepository.apply {
             persistNewGroup(myInitialGroupModelData)
@@ -385,12 +398,12 @@ class UpdateGroupFlowTest : GroupFlowTest() {
     fun shouldNotUpdateGroupWhenMdActiveButConnectionIsLost() = runTest {
         // arrange
         val groupModel = groupModelRepository.getByGroupIdentity(myInitialGroupModelData.groupIdentity)
-        taskManager = ControlledTaskManager(emptyList())
-        multiDeviceManager = testMultiDeviceManagerEnabled
+        every { multiDeviceManagerMock.isMdDisabledOrSupportsFs } returns false
+        every { multiDeviceManagerMock.isMultiDeviceActive } returns true
 
         val groupFlowDispatcher = getGroupFlowDispatcher(
             setupConfig = SetupConfig.MULTI_DEVICE_ENABLED,
-            taskManager = taskManager,
+            taskManager = controlledTaskManager,
             connection = ConnectionDisconnected,
         )
         val groupChangesNewName = GroupChanges(
@@ -450,17 +463,19 @@ class UpdateGroupFlowTest : GroupFlowTest() {
         val groupModelData = groupModel.data
 
         // Prepare task manager and group flow dispatcher
-        taskManager = ControlledTaskManager(
+        controlledTaskManager.setScheduledTaskAssertions(
             getExpectedTaskAssertions(groupModelData, reflectionExpectation, successExpected),
         )
-        multiDeviceManager = if (reflectionExpectation.setupConfig == SetupConfig.MULTI_DEVICE_ENABLED) {
-            testMultiDeviceManagerEnabled
+        if (reflectionExpectation.setupConfig == SetupConfig.MULTI_DEVICE_ENABLED) {
+            every { multiDeviceManagerMock.isMdDisabledOrSupportsFs } returns false
+            every { multiDeviceManagerMock.isMultiDeviceActive } returns true
         } else {
-            testMultiDeviceManagerDisabled
+            every { multiDeviceManagerMock.isMdDisabledOrSupportsFs } returns true
+            every { multiDeviceManagerMock.isMultiDeviceActive } returns false
         }
         val groupFlowDispatcher = getGroupFlowDispatcher(
             reflectionExpectation.setupConfig,
-            taskManager,
+            controlledTaskManager,
         )
 
         // Run update group flow
@@ -468,7 +483,7 @@ class UpdateGroupFlowTest : GroupFlowTest() {
             .runUpdateGroupFlow(groupChanges, groupModel)
             .await()
 
-        taskManager.pendingTaskAssertions.size.let { size ->
+        controlledTaskManager.pendingTaskAssertions.size.let { size ->
             if (size > 0) {
                 fail("There are $size pending task assertions left")
             }

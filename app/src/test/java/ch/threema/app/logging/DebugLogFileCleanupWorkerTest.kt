@@ -2,7 +2,8 @@ package ch.threema.app.logging
 
 import ch.threema.app.BuildConfig
 import ch.threema.app.files.AppDirectoryProvider
-import ch.threema.common.TimeProvider
+import ch.threema.app.test.koinTestModuleRule
+import ch.threema.app.test.mockAppReady
 import ch.threema.common.minus
 import ch.threema.logging.backend.DebugLogFileManager
 import ch.threema.testhelpers.TestTimeProvider
@@ -11,20 +12,18 @@ import io.mockk.mockk
 import io.mockk.verify
 import java.io.File
 import java.time.Instant
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.test.runTest
-import org.koin.core.context.startKoin
+import org.junit.Rule
 import org.koin.test.AutoCloseKoinTest
-import org.koin.test.mock.declare
 
 class DebugLogFileCleanupWorkerTest : AutoCloseKoinTest() {
 
-    @BeforeTest
-    fun setUp() {
-        startKoin { }
+    @get:Rule
+    val koinTestRule = koinTestModuleRule {
+        factory { mockAppReady() }
     }
 
     @Test
@@ -67,10 +66,13 @@ class DebugLogFileCleanupWorkerTest : AutoCloseKoinTest() {
             }
         }
         val testTimeProvider = TestTimeProvider(now)
-        declare { debugLogFileManagerMock }
-        declare<TimeProvider> { testTimeProvider }
-        declare<AppDirectoryProvider> { appDirectoryProviderMock }
-        val worker = DebugLogFileCleanupWorker(mockk(), mockk())
+        val worker = DebugLogFileCleanupWorker(
+            context = mockk(),
+            workerParameters = mockk(),
+            debugLogFileManager = debugLogFileManagerMock,
+            appDirectoryProvider = appDirectoryProviderMock,
+            timeProvider = testTimeProvider,
+        )
 
         worker.doWork()
 

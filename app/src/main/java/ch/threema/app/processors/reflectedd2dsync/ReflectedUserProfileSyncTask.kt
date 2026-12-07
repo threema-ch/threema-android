@@ -182,7 +182,7 @@ class ReflectedUserProfileSyncTask(
         when (blobLoadingResult) {
             is ReflectedBlobDownloader.BlobLoadingResult.Success -> {
                 val profilePictureUploadData = ProfilePictureUploadData().apply {
-                    this.profilePicture = RawProfilePicture(blobLoadingResult.blobBytes)
+                    this.profilePicture = RawProfilePicture.getFromBytes(blobLoadingResult.blobBytes)
                     this.blobId = profilePicture.updated.blob.id.toByteArray()
                     this.encryptionKey = profilePicture.updated.blob.key.toByteArray()
                     this.size = blobLoadingResult.blobSize

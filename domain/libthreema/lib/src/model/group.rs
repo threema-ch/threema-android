@@ -3,11 +3,19 @@ use std::collections::HashSet;
 
 use libthreema_macros::Name;
 
+#[cfg(test)]
+use crate::{
+    common::{ConversationId, MessageId, MessageOverrides},
+    model::message::{
+        IncomingMessageDirection, MessageDirection, MessageStarMarker, MessageState, MessageStateBody,
+        MessageText, TextMessageState,
+    },
+};
 use crate::{
     common::{GroupIdentity, ThreemaId},
     model::profile::ProfilePicture,
     protobuf,
-    provider::ProviderError,
+    provider::{BatchIterator, ProviderError},
     utils::update::{Apply as _, ApplySome as _, Delta, TryApply},
 };
 
@@ -81,6 +89,47 @@ pub struct Group {
 
     /// Conversation visibility of the group.
     pub conversation_visibility: protobuf::d2d_sync::ConversationVisibility,
+}
+#[cfg(test)]
+impl Group {
+    pub(crate) fn test_default() -> Self {
+        Self {
+            identity: GroupIdentity {
+                group_id: 0,
+                creator_identity: ThreemaId::predefined(*b"TESTTEST"),
+            },
+            name: String::new(),
+            created_at: 0,
+            last_update_at: None,
+            user_state: protobuf::d2d_sync::group::UserState::Member,
+            members: HashSet::new(),
+            notification_trigger_policy_override: None,
+            conversation_category: protobuf::d2d_sync::ConversationCategory::Default,
+            conversation_visibility: protobuf::d2d_sync::ConversationVisibility::Normal,
+        }
+    }
+
+    pub(crate) fn create_test_message(&self) -> MessageState {
+        MessageState {
+            conversation_id: ConversationId::Group(self.identity),
+            creator_identity: self.identity.creator_identity,
+            message_id: MessageId::random(),
+            created_at: 0,
+            direction: MessageDirection::Incoming(IncomingMessageDirection {
+                received_at: 0,
+                overrides: MessageOverrides::default(),
+            }),
+            read_at: None,
+            star_marker: MessageStarMarker::None,
+            reactions: vec![],
+            body: MessageStateBody::Text(TextMessageState {
+                original: MessageText {
+                    text: "Foo".to_owned(),
+                },
+                revisions: vec![],
+            }),
+        }
+    }
 }
 
 /// All protocol relevant data associated to update a group with the following exclusions:
@@ -263,6 +312,20 @@ pub trait GroupProvider {
     ///
     /// This function is considered infallible and should not return an error.
     fn get_identities(&self) -> Result<HashSet<GroupIdentity>, ProviderError>;
+
+    /// Return [`BatchIterator`] over all [`GroupWithProfilePicture`]¹.
+    ///
+    /// See [`BatchIterator`] for the requirements the iterator must fulfill. Since group sizes are dominated
+    /// by the profile picture with 512x512 pixels, a batch size of eight is recommended.
+    ///
+    /// ¹: This must include groups marked as _left_.
+    ///
+    /// # Errors
+    ///
+    /// This function is considered infallible and should not return an error.
+    fn get_iterator(
+        &self,
+    ) -> Result<Box<dyn BatchIterator<GroupWithProfilePicture> + Send + Sync>, ProviderError>;
 
     /// Return the group¹ stored for `identity` (with its associated profile pictures), if any.
     ///

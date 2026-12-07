@@ -14,7 +14,7 @@ import ch.threema.storage.models.ContactMessageModel
 import ch.threema.storage.models.DistributionListMessageModel
 import ch.threema.storage.models.GroupMessageModel
 import ch.threema.storage.models.MessageModel
-import ch.threema.storage.models.getConversationId
+import ch.threema.storage.models.requireConversationId
 import java.time.Instant
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -109,7 +109,7 @@ class ReflectedIncomingMessageUpdateTask(
                 is ContactMessageModel,
                 is GroupMessageModel,
                 ->
-                    messageModel.getConversationId()
+                    messageModel.requireConversationId()
                 is DistributionListMessageModel -> {
                     // Distribution list messages are not supported here
                     null

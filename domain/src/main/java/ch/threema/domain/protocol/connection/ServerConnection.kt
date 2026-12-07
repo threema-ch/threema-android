@@ -1,7 +1,6 @@
 package ch.threema.domain.protocol.connection
 
 import androidx.annotation.WorkerThread
-import ch.threema.base.SessionScoped
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -12,7 +11,6 @@ import kotlinx.coroutines.flow.StateFlow
  * define how actual messages are exchanged with the server. This can be handled differently depending
  * on the implementation.
  */
-@SessionScoped
 interface ServerConnection {
     val isRunning: Boolean
 

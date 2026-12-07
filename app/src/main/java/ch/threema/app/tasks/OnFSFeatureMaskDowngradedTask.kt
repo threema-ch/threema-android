@@ -9,8 +9,8 @@ import ch.threema.data.models.ContactModelData
 import ch.threema.data.repositories.ContactModelRepository
 import ch.threema.domain.fs.DHSession
 import ch.threema.domain.protocol.ThreemaFeature
-import ch.threema.domain.stores.DHSessionStore
 import ch.threema.domain.stores.DHSessionStoreException
+import ch.threema.domain.stores.DHSessionStoreProvider
 import ch.threema.domain.taskmanager.ActiveTask
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.Task
@@ -44,7 +44,7 @@ class OnFSFeatureMaskDowngradedTask(
     private val contactService: ContactService by inject()
     private val contactModelRepository: ContactModelRepository by inject()
     private val messageService: MessageService by inject()
-    private val dhSessionStore: DHSessionStore by inject()
+    private val dhSessionStoreProvider: DHSessionStoreProvider by inject()
     private val identityProvider: IdentityProvider by inject()
 
     override val type = "FSFeatureMaskDowngraded"
@@ -68,7 +68,7 @@ class OnFSFeatureMaskDowngradedTask(
         // Get the best forward security session with that contact.
         var fsSession: DHSession? = null
         try {
-            fsSession = dhSessionStore.getBestDHSession(
+            fsSession = dhSessionStoreProvider.dhSessionStore.getBestDHSession(
                 /* myIdentity = */
                 identityProvider.getIdentityString(),
                 /* peerIdentity = */

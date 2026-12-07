@@ -5,6 +5,7 @@ import ch.threema.app.eventbus.events.MessageEvent
 import ch.threema.app.monitors.Monitor
 import ch.threema.app.services.LockAppService
 import ch.threema.base.utils.getThreemaLogger
+import ch.threema.common.exponentialBackOff
 import ch.threema.common.runWithRetry
 import ch.threema.common.waitAtMost
 import ch.threema.localcrypto.MasterKeyProvider
@@ -91,7 +92,11 @@ class WidgetUpdaterMonitor(
                     logger.error("Failed to update widgets (attempt {})", attempt, e)
                 },
                 getRetryDelay = { attempt ->
-                    (4L shl attempt).seconds
+                    exponentialBackOff(
+                        base = 8.seconds,
+                        factor = 2.0,
+                        exponent = attempt - 1,
+                    )
                 },
             )
         }

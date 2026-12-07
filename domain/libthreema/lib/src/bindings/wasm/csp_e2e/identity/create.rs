@@ -5,13 +5,14 @@ use ::serde::Deserialize;
 use js_sys::Error;
 use serde::Serialize;
 use serde_bytes::ByteBuf;
-use tsify::Tsify;
+use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::{
     bindings::wasm::{
         common::config::ConfigEnvironment,
         https::{HttpsRequest, HttpsResult},
+        utils::error::to_js_sys_error,
     },
     common::{
         ClientInfo,
@@ -23,7 +24,6 @@ use crate::{
 /// Binding version of [`identity::create::CreateIdentityContext`].
 #[derive(Tsify, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[tsify(from_wasm_abi)]
 pub struct CreateIdentityContext {
     #[expect(missing_docs, reason = "Binding version")]
     pub client_info: ClientInfo,
@@ -54,7 +54,6 @@ impl TryFrom<CreateIdentityContext> for identity::create::CreateIdentityContext 
 /// Binding version [`identity::create::CreateIdentityResult`].
 #[derive(Tsify, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[tsify(into_wasm_abi)]
 pub struct CreateIdentityResult {
     #[expect(missing_docs, reason = "Binding version")]
     pub user_identity: String,
@@ -83,7 +82,6 @@ impl From<identity::create::CreateIdentityResult> for CreateIdentityResult {
     rename_all = "kebab-case",
     rename_all_fields = "camelCase"
 )]
-#[tsify(into_wasm_abi)]
 pub enum CreateIdentityLoop {
     #[expect(missing_docs, reason = "Binding version")]
     Instruction(HttpsRequest),
@@ -110,7 +108,6 @@ impl From<identity::create::CreateIdentityLoop> for CreateIdentityLoop {
     rename_all = "kebab-case",
     rename_all_fields = "camelCase"
 )]
-#[tsify(into_wasm_abi)]
 pub enum CreateIdentityPollResult {
     #[expect(missing_docs, reason = "Binding version")]
     CreateLoop(CreateIdentityLoop),
@@ -137,20 +134,36 @@ impl CreateIdentityTask {
     ///
     /// # Errors
     ///
-    /// Returns an error if `context` contains invalid parameters.
-    pub fn new(context: CreateIdentityContext) -> Result<Self, Error> {
+    /// Returns an error if `context` contains invalid parameters or if the deserialization fails.
+    pub fn new(context: &Ts<CreateIdentityContext>) -> Result<Self, Error> {
+        let context = context.to_rust().map_err(to_js_sys_error)?;
         Ok(Self(identity::create::CreateIdentityTask::new(
             context.try_into()?,
         )))
     }
 
     /// Binding version of [`identity::create::CreateIdentityTask::poll`].
-    pub fn poll(&mut self) -> CreateIdentityPollResult {
-        self.0.poll().into()
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the serialization fails.
+    pub fn poll(&mut self) -> Result<Ts<CreateIdentityPollResult>, Error> {
+        CreateIdentityPollResult::from(self.0.poll())
+            .into_ts()
+            .map_err(to_js_sys_error)
     }
 
     /// Binding version of [`identity::create::CreateIdentityTask::response`].
-    pub fn response(&mut self, response: HttpsResult) -> Option<CspE2eProtocolError> {
-        self.0.response(response.into()).err()
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the (de)serialization fails.
+    pub fn response(&mut self, response: &Ts<HttpsResult>) -> Result<Option<Ts<CspE2eProtocolError>>, Error> {
+        let response = response.to_rust().map_err(to_js_sys_error)?;
+        self.0
+            .response(response.into())
+            .err()
+            .map(|error| error.into_ts().map_err(to_js_sys_error))
+            .transpose()
     }
 }

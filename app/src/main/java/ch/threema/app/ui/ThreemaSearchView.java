@@ -3,6 +3,7 @@ package ch.threema.app.ui;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import androidx.annotation.Keep;
 import androidx.preference.PreferenceManager;
 import androidx.appcompat.widget.SearchView;
 
@@ -10,6 +11,7 @@ import android.util.AttributeSet;
 
 import ch.threema.app.preference.service.KeyboardDataCollectionPolicySetting;
 
+@Keep
 public class ThreemaSearchView extends SearchView {
 
     public ThreemaSearchView(Context context) {

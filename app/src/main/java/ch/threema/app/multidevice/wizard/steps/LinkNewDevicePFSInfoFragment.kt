@@ -29,6 +29,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -120,7 +121,9 @@ private fun LinkNewDevicePFSInfoContent(
             Spacer(Modifier.height(GridUnit.x6))
 
             ButtonPrimary(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("linked-devices-intro-continue"),
                 onClick = onClickLinkDevice,
                 text = stringResource(R.string.device_linking_pfs_warning_button_continue),
                 maxLines = 2,

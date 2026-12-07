@@ -1,8 +1,8 @@
 package ch.threema.app.multidevice.wizard
 
 import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
-import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
@@ -23,7 +23,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import ch.threema.android.buildActivityIntent
 import ch.threema.app.R
 import ch.threema.app.activities.ThreemaActivity
-import ch.threema.app.managers.ServiceManager
+import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.multidevice.wizard.steps.LinkNewDeviceFragment
 import ch.threema.app.multidevice.wizard.steps.LinkNewDevicePFSInfoFragment
 import ch.threema.app.multidevice.wizard.steps.LinkNewDeviceResultFragment
@@ -37,6 +37,7 @@ import com.google.android.material.bottomsheet.BottomSheetDragHandleView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 private val logger = getThreemaLogger("LinkNewDeviceWizardActivity")
@@ -48,11 +49,15 @@ class LinkNewDeviceWizardActivity : ThreemaActivity() {
 
     private var currentFragment: Fragment? = null
     private val viewModel: LinkNewDeviceWizardViewModel by viewModel()
+    private val multiDeviceManager: MultiDeviceManager by inject()
 
     private var reallyCancelDialog: WeakReference<AlertDialog>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
         setContentView(R.layout.activity_link_new_device_bottom_sheet)
 
         onBackPressedDispatcher.addCallback(
@@ -96,21 +101,16 @@ class LinkNewDeviceWizardActivity : ThreemaActivity() {
             val bottomSheetBehavior = BottomSheetBehavior.from(bottomSheetLayout)
 
             determinePeekHeight { targetPeekHeightPx ->
-
                 ObjectAnimator.ofInt(bottomSheetBehavior, "peekHeight", targetPeekHeightPx)
                     .apply {
                         duration = 200
                         addListener(
-                            object : Animator.AnimatorListener {
-                                override fun onAnimationStart(animation: Animator) {}
+                            object : AnimatorListenerAdapter() {
                                 override fun onAnimationEnd(animation: Animator) {
                                     if (savedInstanceState == null) {
                                         switchFragment(null, null)
                                     }
                                 }
-
-                                override fun onAnimationCancel(animation: Animator) {}
-                                override fun onAnimationRepeat(animation: Animator) {}
                             },
                         )
                         start()
@@ -131,8 +131,7 @@ class LinkNewDeviceWizardActivity : ThreemaActivity() {
                             BottomSheetBehavior.STATE_SETTLING -> {
                                 dragHandle.visibility = View.VISIBLE
                             }
-
-                            else -> {}
+                            else -> Unit
                         }
                     }
 
@@ -149,14 +148,14 @@ class LinkNewDeviceWizardActivity : ThreemaActivity() {
         if (bottomSheetLayout != null) {
             val bottomSheetBehavior = BottomSheetBehavior.from(bottomSheetLayout)
             determinePeekHeight { targetPeekHeightPx ->
-                bottomSheetBehavior.setPeekHeight(targetPeekHeightPx)
+                bottomSheetBehavior.peekHeight = targetPeekHeightPx
             }
         }
         super.onConfigurationChanged(newConfig)
     }
 
     private fun determineInitialFragment(): Class<out LinkNewDeviceFragment> =
-        if (ServiceManager.get()?.multiDeviceManager?.isMultiDeviceActive == true) {
+        if (multiDeviceManager.isMultiDeviceActive) {
             LinkNewDeviceScanQrFragment::class.java
         } else {
             LinkNewDevicePFSInfoFragment::class.java
@@ -208,17 +207,17 @@ class LinkNewDeviceWizardActivity : ThreemaActivity() {
         when (viewModel.linkingResult.value) {
             is LinkingResult.Success -> {
                 logger.info("Finishing after successful linking")
-                setResult(Activity.RESULT_OK)
+                setResult(RESULT_OK)
             }
 
             is LinkingResult.Failure -> {
                 logger.warn("Finishing after linking error")
-                setResult(Activity.RESULT_CANCELED)
+                setResult(RESULT_CANCELED)
             }
 
             null -> {
                 logger.info("Finishing after user cancelled")
-                setResult(Activity.RESULT_CANCELED)
+                setResult(RESULT_CANCELED)
             }
         }
         finish()

@@ -31,6 +31,7 @@ import java.net.UnknownHostException;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -55,6 +56,9 @@ import ch.threema.app.R;
 import ch.threema.app.activities.CloseAppActivity;
 import ch.threema.app.backuprestore.LegacyMessageBodyTransformer;
 import ch.threema.app.notifications.NotificationRequestCodes;
+import ch.threema.app.profilepicture.CheckedProfilePicture;
+import ch.threema.app.profilepicture.ProfilePicture;
+import ch.threema.app.profilepicture.RawProfilePicture;
 import ch.threema.app.utils.AppRestarter;
 import ch.threema.data.IdentityProvider;
 import ch.threema.app.usecases.OverrideOneTimeHintsUseCase;
@@ -63,12 +67,10 @@ import ch.threema.app.backuprestore.MessageIdCache;
 import ch.threema.app.backuprestore.ZipFileWrapper;
 import ch.threema.app.emojis.EmojiUtil;
 import ch.threema.app.exceptions.RestoreCanceledException;
-import ch.threema.app.managers.ServiceManager;
 import ch.threema.app.notifications.NotificationChannels;
 import ch.threema.app.services.ContactService;
 import ch.threema.app.services.ConversationService;
 import ch.threema.app.services.FileService;
-import ch.threema.app.services.NotificationPreferenceService;
 import ch.threema.app.preference.service.PreferenceService;
 import ch.threema.app.services.UserService;
 import ch.threema.app.utils.BackupUtils;
@@ -100,10 +102,10 @@ import ch.threema.data.datatypes.PredefinedContact;
 import ch.threema.data.models.ContactModelData;
 import ch.threema.data.models.GroupModel;
 import ch.threema.data.models.GroupModelData;
+import ch.threema.data.datatypes.ContactCreateReason;
 import ch.threema.data.repositories.ContactModelRepository;
 import ch.threema.data.repositories.EmojiReactionsRepository;
 import ch.threema.data.repositories.GroupModelRepository;
-import ch.threema.data.repositories.ModelRepositories;
 import ch.threema.data.storage.DbEmojiReaction;
 import ch.threema.domain.models.AcquaintanceLevel;
 import ch.threema.domain.models.ContactSyncState;
@@ -118,10 +120,21 @@ import ch.threema.domain.models.VerificationLevel;
 import ch.threema.domain.models.WorkVerificationLevel;
 import ch.threema.domain.protocol.csp.ProtocolDefines;
 import ch.threema.localcrypto.MasterKeyManager;
-import ch.threema.storage.DatabaseService;
+import ch.threema.storage.factories.ContactModelFactory;
+import ch.threema.storage.factories.DistributionListMemberModelFactory;
+import ch.threema.storage.factories.DistributionListMessageModelFactory;
+import ch.threema.storage.factories.DistributionListModelFactory;
+import ch.threema.storage.factories.GroupMemberModelFactory;
 import ch.threema.storage.factories.GroupMessageModelFactory;
 import ch.threema.storage.factories.GroupModelFactory;
 import ch.threema.storage.factories.ContactMessageModelFactory;
+import ch.threema.storage.factories.GroupPollModelFactory;
+import ch.threema.storage.factories.IdentityPollModelFactory;
+import ch.threema.storage.factories.IncomingGroupSyncRequestLogModelFactory;
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory;
+import ch.threema.storage.factories.PollChoiceModelFactory;
+import ch.threema.storage.factories.PollModelFactory;
+import ch.threema.storage.factories.PollVoteModelFactory;
 import ch.threema.storage.models.MessageModel;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.DistributionListMemberModel;
@@ -165,21 +178,35 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
 
     @Nullable
     private Thread restoreThread;
-    private ServiceManager serviceManager;
-    private ContactService contactService;
-    private ConversationService conversationService;
-    private FileService fileService;
-    private UserService userService;
-    private DatabaseService databaseService;
-    private ModelRepositories modelRepositories;
-    private PreferenceService preferenceService;
-    private NotificationPreferenceService notificationPreferenceService;
+
     private PowerManager.WakeLock wakeLock;
     private NotificationManagerCompat notificationManagerCompat;
     private ActivityManager activityManager;
-    private NonceFactory nonceFactory;
+
+    private final @NonNull ContactService contactService = KoinJavaComponent.get(ContactService.class);
+    private final @NonNull ConversationService conversationService = KoinJavaComponent.get(ConversationService.class);
+    private final @NonNull FileService fileService = KoinJavaComponent.get(FileService.class);
+    private final @NonNull UserService userService = KoinJavaComponent.get(UserService.class);
+    private final @NonNull PreferenceService preferenceService = KoinJavaComponent.get(PreferenceService.class);
+    private final @NonNull NonceFactory nonceFactory = KoinJavaComponent.get(NonceFactory.class);
     private final @NonNull ContactModelRepository contactModelRepository = KoinJavaComponent.get(ContactModelRepository.class);
     private final @NonNull GroupModelRepository groupModelRepository = KoinJavaComponent.get(GroupModelRepository.class);
+    private final @NonNull ContactModelFactory contactModelFactory = KoinJavaComponent.get(ContactModelFactory.class);
+    private final @NonNull ContactMessageModelFactory contactMessageModelFactory = KoinJavaComponent.get(ContactMessageModelFactory.class);
+    private final @NonNull GroupModelFactory groupModelFactory = KoinJavaComponent.get(GroupModelFactory.class);
+    private final @NonNull GroupMessageModelFactory groupMessageModelFactory = KoinJavaComponent.get(GroupMessageModelFactory.class);
+    private final @NonNull GroupMemberModelFactory groupMemberModelFactory = KoinJavaComponent.get(GroupMemberModelFactory.class);
+    private final @NonNull DistributionListModelFactory distributionListModelFactory = KoinJavaComponent.get(DistributionListModelFactory.class);
+    private final @NonNull DistributionListMessageModelFactory distributionListMessageModelFactory = KoinJavaComponent.get(DistributionListMessageModelFactory.class);
+    private final @NonNull DistributionListMemberModelFactory distributionListMemberModelFactory = KoinJavaComponent.get(DistributionListMemberModelFactory.class);
+    private final @NonNull EmojiReactionsRepository emojiReactionsRepository = KoinJavaComponent.get(EmojiReactionsRepository.class);
+    private final @NonNull PollModelFactory pollModelFactory = KoinJavaComponent.get(PollModelFactory.class);
+    private final @NonNull GroupPollModelFactory groupPollModelFactory = KoinJavaComponent.get(GroupPollModelFactory.class);
+    private final @NonNull IdentityPollModelFactory identityPollModelFactory = KoinJavaComponent.get(IdentityPollModelFactory.class);
+    private final @NonNull PollVoteModelFactory pollVoteModelFactory = KoinJavaComponent.get(PollVoteModelFactory.class);
+    private final @NonNull PollChoiceModelFactory pollChoiceModelFactory = KoinJavaComponent.get(PollChoiceModelFactory.class);
+    private final @NonNull IncomingGroupSyncRequestLogModelFactory incomingGroupSyncRequestLogModelFactory = KoinJavaComponent.get(IncomingGroupSyncRequestLogModelFactory.class);
+    private final @NonNull OutgoingGroupSyncRequestLogModelFactory outgoingGroupSyncRequestLogModelFactory = KoinJavaComponent.get(OutgoingGroupSyncRequestLogModelFactory.class);
     private final @NonNull GlobalAppState globalAppState = KoinJavaComponent.get(GlobalAppState.class);
     private final @NonNull MasterKeyManager masterKeyManager = KoinJavaComponent.get(MasterKeyManager.class);
 
@@ -303,27 +330,6 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
 
         notificationManagerCompat = NotificationManagerCompat.from(this);
         activityManager = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
-
-        serviceManager = ServiceManager.get();
-        if (serviceManager == null) {
-            stopSelf();
-            return;
-        }
-
-        try {
-            fileService = serviceManager.getFileService();
-            databaseService = serviceManager.getDatabaseService();
-            modelRepositories = serviceManager.getModelRepositories();
-            contactService = serviceManager.getContactService();
-            conversationService = serviceManager.getConversationService();
-            userService = serviceManager.getUserService();
-            preferenceService = serviceManager.getPreferenceService();
-            notificationPreferenceService = KoinJavaComponent.get(NotificationPreferenceService.class);
-            nonceFactory = serviceManager.getNonceFactory();
-        } catch (Exception e) {
-            logger.error("Could not instantiate all required services", e);
-            stopSelf();
-        }
     }
 
     @Override
@@ -432,21 +438,21 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
 
                     // clear tables!!
                     logger.info("Clearing current tables");
-                    databaseService.getContactMessageModelFactory().deleteAll();
-                    databaseService.getContactModelFactory().deleteAll();
-                    databaseService.getGroupMessageModelFactory().deleteAll();
-                    databaseService.getGroupMemberModelFactory().deleteAll();
-                    databaseService.getGroupModelFactory().deleteAll();
-                    databaseService.getDistributionListMessageModelFactory().deleteAll();
-                    databaseService.getDistributionListMemberModelFactory().deleteAll();
-                    databaseService.getDistributionListModelFactory().deleteAll();
-                    databaseService.getPollModelFactory().deleteAll();
-                    databaseService.getPollVoteModelFactory().deleteAll();
-                    databaseService.getPollChoiceModelFactory().deleteAll();
-                    databaseService.getOutgoingGroupSyncRequestLogModelFactory().deleteAll();
-                    databaseService.getIncomingGroupSyncRequestLogModelFactory().deleteAll();
+                    contactMessageModelFactory.deleteAll();
+                    contactModelFactory.deleteAll();
+                    groupMessageModelFactory.deleteAll();
+                    groupMemberModelFactory.deleteAll();
+                    groupModelFactory.deleteAll();
+                    distributionListMessageModelFactory.deleteAll();
+                    distributionListMemberModelFactory.deleteAll();
+                    distributionListModelFactory.deleteAll();
+                    pollModelFactory.deleteAll();
+                    pollVoteModelFactory.deleteAll();
+                    pollChoiceModelFactory.deleteAll();
+                    outgoingGroupSyncRequestLogModelFactory.deleteAll();
+                    incomingGroupSyncRequestLogModelFactory.deleteAll();
 
-                    modelRepositories.getEmojiReaction().deleteAllReactions();
+                    emojiReactionsRepository.deleteAllReactions();
                     // TODO(ANDR-3207): delete all edit history entries
 
                     logger.info("Deleting current media files");
@@ -853,7 +859,6 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
     }
 
     private MessageIdCache<MessageIdCache.ContactMessageKey> createContactMessageIdCache() {
-        ContactMessageModelFactory contactMessageModelFactory = databaseService.getContactMessageModelFactory();
         return new MessageIdCache<>(key ->
             contactMessageModelFactory
                 .getByApiMessageIdAndIdentity(key.getMessageId(), key.getContactIdentity())
@@ -862,9 +867,6 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
     }
 
     private MessageIdCache<MessageIdCache.GroupMessageKey> createGroupMessageIdCache() {
-        GroupModelFactory groupModelFactory = databaseService.getGroupModelFactory();
-        GroupMessageModelFactory groupMessageModelFactory = databaseService.getGroupMessageModelFactory();
-
         return new MessageIdCache<>(key -> {
             @Nullable GroupModelOld groupModel = groupModelFactory
                 .getByApiGroupIdAndCreator(key.getApiGroupId(), key.getGroupCreatorIdentity());
@@ -893,9 +895,8 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
     private void restoreContactReactions(@NonNull FileHeader contactReactionsFileHeader) throws Exception {
         logger.info("Restore contact reactions");
         final MessageIdCache<MessageIdCache.ContactMessageKey> messageIdCache = createContactMessageIdCache();
-        EmojiReactionsRepository reactionsRepository = modelRepositories.getEmojiReaction();
         final @NonNull Instant reactionReadAt = Instant.now();
-        reactionsRepository.restoreContactReactions(insertHandle -> {
+        emojiReactionsRepository.restoreContactReactions(insertHandle -> {
             final Counter restoredReactionsCounter = new Counter(REACTIONS_PER_STEP);
             iterateRows(contactReactionsFileHeader, row -> {
                 try {
@@ -939,9 +940,8 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
     private void restoreGroupReactions(@NonNull FileHeader groupReactionsFileHeader) throws Exception {
         logger.info("Restore group reactions");
         final MessageIdCache<MessageIdCache.GroupMessageKey> messageIdCache = createGroupMessageIdCache();
-        EmojiReactionsRepository reactionsRepository = modelRepositories.getEmojiReaction();
         final @NonNull Instant reactionReadAt = Instant.now();
-        reactionsRepository.restoreGroupReactions(insertHandle -> {
+        emojiReactionsRepository.restoreGroupReactions(insertHandle -> {
             final Counter restoredReactionsCounter = new Counter(REACTIONS_PER_STEP);
             iterateRows(groupReactionsFileHeader, row -> {
                 try {
@@ -1063,7 +1063,12 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
                     GroupModel m = groupModelRepository.getByGroupDatabaseId(groupId);
                     if (m != null) {
                         try (InputStream inputStream = getZipFileInputStream(fileHeader)) {
-                            this.fileService.writeGroupProfilePicture(m, inputStream);
+                            ProfilePicture profilePicture = m.isCreator()
+                                ? CheckedProfilePicture.getOrConvertFromInputStream(inputStream)
+                                : RawProfilePicture.getFromInputStream(inputStream);
+                            if (profilePicture != null) {
+                                this.fileService.writeGroupProfilePicture(m.getGroupIdentity(), m.getDatabaseId(), profilePicture);
+                            }
                         } catch (Exception e) {
                             //ignore, just the avatar :)
                             success = false;
@@ -1086,21 +1091,21 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
             fileHeaders,
             Tags.MESSAGE_MEDIA_FILE_PREFIX,
             Tags.MESSAGE_MEDIA_THUMBNAIL_FILE_PREFIX,
-            uid -> databaseService.getContactMessageModelFactory().getByUid(uid)
+            uid -> contactMessageModelFactory.getByUid(uid)
         );
 
         count += this.restoreMessageMediaFiles(
             fileHeaders,
             Tags.GROUP_MESSAGE_MEDIA_FILE_PREFIX,
             Tags.GROUP_MESSAGE_MEDIA_THUMBNAIL_FILE_PREFIX,
-            uid -> databaseService.getGroupMessageModelFactory().getByUid(uid)
+            uid -> groupMessageModelFactory.getByUid(uid)
         );
 
         count += this.restoreMessageMediaFiles(
             fileHeaders,
             Tags.DISTRIBUTION_LIST_MESSAGE_MEDIA_FILE_PREFIX,
             Tags.DISTRIBUTION_LIST_MESSAGE_MEDIA_THUMBNAIL_FILE_PREFIX,
-            uid -> databaseService.getDistributionListMessageModelFactory().getByUid(uid)
+            uid -> distributionListMessageModelFactory.getByUid(uid)
         );
 
         return count;
@@ -1223,7 +1228,7 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
                 ContactModelData contactModelData = createContactModelData(row, restoreSettings);
                 if (applyRestore && !contactModelData.identity.equals(myIdentity)) {
                     // Note that persisting it (without reflection) is ok here as we can only restore a data backup if multi device is not active.
-                    contactModelRepository.persistNewContact(contactModelData);
+                    contactModelRepository.persistNewContact(contactModelData, ContactCreateReason.BACKUP_RESTORE);
                 }
             } catch (Exception x) {
                 logger.error("Could not restore contact", x);
@@ -1256,7 +1261,10 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
 
         // Set contact avatar
         try (InputStream inputStream = getZipFileInputStream(fileHeader)) {
-            fileService.writeUserDefinedProfilePicture(identity, inputStream);
+            CheckedProfilePicture checkedProfilePicture = CheckedProfilePicture.getOrConvertFromInputStream(inputStream);
+            if (checkedProfilePicture != null) {
+                fileService.writeUserDefinedProfilePicture(identity, checkedProfilePicture);
+            }
             return true;
         } catch (Exception e) {
             logger.error("Exception while writing contact avatar", e);
@@ -1283,7 +1291,10 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
 
         // Set contact profile picture
         try (InputStream inputStream = getZipFileInputStream(fileHeader)) {
-            fileService.writeContactDefinedProfilePicture(contactModel.getIdentity(), inputStream);
+            var profilePicture = RawProfilePicture.getFromInputStream(inputStream);
+            if (profilePicture != null) {
+                fileService.writeContactDefinedProfilePicture(contactModel.getIdentity(), profilePicture);
+            }
             return true;
         } catch (Exception e) {
             logger.error("Exception while writing contact profile picture", e);
@@ -1322,7 +1333,7 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
                 DistributionListModel distributionListModel = createDistributionListModel(row);
 
                 if (applyRestore) {
-                    databaseService.getDistributionListModelFactory().create(distributionListModel);
+                    distributionListModelFactory.create(distributionListModel);
                     distributionListIdMap.put(BackupUtils.buildDistributionListUid(distributionListModel), distributionListModel.getId());
                 }
 
@@ -1331,7 +1342,7 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
                     for (DistributionListMemberModel distributionListMemberModel : distributionListMemberModels) {
                         String memberIdentity = distributionListMemberModel.getIdentity();
                         if (contactService.getByIdentity(memberIdentity) != null) {
-                            databaseService.getDistributionListMemberModelFactory().create(distributionListMemberModel);
+                            distributionListMemberModelFactory.create(distributionListMemberModel);
                         } else {
                             // The contact does not exist. This can happen when the data backup is
                             // corrupt or the contact hasn't been added due to an invalid public
@@ -1355,7 +1366,7 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
             try {
                 PollModel pollModel = createPollModel(row);
                 if (applyRestore) {
-                    databaseService.getPollModelFactory().create(pollModel);
+                    pollModelFactory.create(pollModel);
                 }
                 pollIdMap.put(BackupUtils.buildPollUid(pollModel), pollModel.getId());
                 pollOldIdMap.put(row.getInteger(Tags.TAG_POLL_ID), pollModel.getId());
@@ -1368,11 +1379,11 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
                         logger.error("link failed");
                     }
                     if (pollLinkModel instanceof GroupPollModel) {
-                        databaseService.getGroupPollModelFactory().create(
+                        groupPollModelFactory.create(
                             (GroupPollModel) pollLinkModel
                         );
                     } else if (pollLinkModel instanceof IdentityPollModel) {
-                        databaseService.getIdentityPollModelFactory().create(
+                        identityPollModelFactory.create(
                             (IdentityPollModel) pollLinkModel
                         );
                     } else {
@@ -1389,7 +1400,7 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
             try {
                 PollChoiceModel pollChoiceModel = createPollChoiceModel(row);
                 if (pollChoiceModel != null && applyRestore) {
-                    databaseService.getPollChoiceModelFactory().create(pollChoiceModel);
+                    pollChoiceModelFactory.create(pollChoiceModel);
                     pollChoiceIdMap.put(BackupUtils.buildPollChoiceUid(pollChoiceModel), pollChoiceModel.getId());
                 }
             } catch (Exception e) {
@@ -1402,7 +1413,7 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
             try {
                 PollVoteModel pollVoteModel = createPollVoteModel(row);
                 if (pollVoteModel != null && applyRestore) {
-                    databaseService.getPollVoteModelFactory().create(pollVoteModel);
+                    pollVoteModelFactory.create(pollVoteModel);
                 }
             } catch (Exception x) {
                 logger.error("Failed to restore poll vote file", x);
@@ -1533,7 +1544,7 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
             otherMembers,
             userState,
             null,
-            ConversationSpamReportingState.DEFAULT
+            ConversationSpamReportingState.NOT_SPAM
         );
     }
 
@@ -1665,14 +1676,16 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
             return null;
         }
 
-        PollVoteModel pollVoteModel = new PollVoteModel();
-        pollVoteModel.setPollId(pollId);
-        pollVoteModel.setPollChoiceId(pollChoiceId);
-        pollVoteModel.setVotingIdentity(row.getString(Tags.TAG_POLL_VOTE_IDENTITY));
-        pollVoteModel.setChoice(row.getInteger(Tags.TAG_POLL_VOTE_CHOICE));
-        pollVoteModel.setCreatedAt(row.getInstant(Tags.TAG_POLL_VOTE_CREATED_AT));
-        pollVoteModel.setModifiedAt(row.getInstant(Tags.TAG_POLL_VOTE_MODIFIED_AT));
-        return pollVoteModel;
+        Instant createdAt = row.getInstant(Tags.TAG_POLL_VOTE_CREATED_AT);
+        Instant modifiedAt = row.getInstant(Tags.TAG_POLL_VOTE_MODIFIED_AT);
+        return new PollVoteModel(
+            pollId,
+            pollChoiceId,
+            row.getString(Tags.TAG_POLL_VOTE_IDENTITY),
+            row.getInteger(Tags.TAG_POLL_VOTE_CHOICE) > 0,
+            createdAt != null ? createdAt : Instant.now(),
+            modifiedAt != null ? modifiedAt : Instant.now()
+        );
     }
 
     private long restoreContactMessageFile(FileHeader fileHeader) throws IOException, ThreemaException, RestoreCanceledException {
@@ -1699,7 +1712,7 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
                     messageModel.setIdentity(identity);
 
                     // faster, do not make a createOrUpdate to safe queries
-                    databaseService.getContactMessageModelFactory().create(messageModel);
+                    contactMessageModelFactory.create(messageModel);
                     tryMapContactAckDecToReaction(row, messageModel);
 
                     updateProgress(STEP_SIZE_MESSAGES);
@@ -1758,7 +1771,7 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
                 messageModel.getId(),
                 backupMessageStateName
             );
-            modelRepositories.getEmojiReaction().restoreContactReactions(insertScope ->
+            emojiReactionsRepository.restoreContactReactions(insertScope ->
                 insertScope.insert(reaction)
             );
         }
@@ -1787,7 +1800,7 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
                     Long groupId = groupUidMap.get(groupUid);
                     if (groupId != null) {
                         groupMessageModel.setGroupId(groupId.intValue());
-                        databaseService.getGroupMessageModelFactory().create(groupMessageModel);
+                        groupMessageModelFactory.create(groupMessageModel);
                         tryMapGroupAckDecToReactions(row, groupMessageModel);
                     }
                     updateProgress(STEP_SIZE_MESSAGES);
@@ -1838,7 +1851,7 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
             .filter(Objects::nonNull)
             .collect(Collectors.toList());
         if (!reactions.isEmpty()) {
-            modelRepositories.getEmojiReaction()
+            emojiReactionsRepository
                 .restoreGroupReactions(insertScope -> reactions.forEach(insertScope::insert));
         }
     }
@@ -1920,9 +1933,7 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
                     final Long distributionListId = distributionListIdMap.get(distributionListBackupUid);
                     if (distributionListId != null) {
                         distributionListMessageModel.setDistributionListId(distributionListId);
-                        databaseService.getDistributionListMessageModelFactory().createOrUpdate(
-                            distributionListMessageModel
-                        );
+                        distributionListMessageModelFactory.createOrUpdate(distributionListMessageModel);
                     }
                 }
             } catch (RestoreCanceledException e) {
@@ -2040,10 +2051,18 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
             lastUpdate = row.getInstant(Tags.TAG_CONTACT_LAST_UPDATE);
         }
 
+        // The original createdAt is unknown, as it is not part of the backup, so we have to derive a value instead.
+        // The value itself is never shown to the user, so it doesn't need to be perfectly accurate anyway.
+        // We set it to 30 days ago such that restored contacts are never treated as "recently created".
+        Instant createdAt = Instant.now().minus(30, ChronoUnit.DAYS);
+        if (lastUpdate != null && lastUpdate.isBefore(createdAt)) {
+            createdAt = lastUpdate;
+        }
+
         return ContactModelData.javaCreate(
             identity,
             publicKey,
-            Instant.now(),
+            createdAt,
             lastUpdate,
             firstName,
             lastName,
@@ -2377,7 +2396,7 @@ public class RestoreService extends Service implements ComponentCallbacks2 {
                 }
             }
 
-            notificationPreferenceService.setWizardRunning(true);
+            preferenceService.setOnboardingWizardRunning(true);
 
             showRestoreSuccessNotification();
 

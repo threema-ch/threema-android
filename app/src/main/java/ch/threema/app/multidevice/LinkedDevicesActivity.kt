@@ -15,7 +15,6 @@ import android.widget.TextView
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.launch
-import androidx.activity.result.registerForActivityResult
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -29,7 +28,7 @@ import ch.threema.android.getColorFromAttribute
 import ch.threema.android.permissions.CameraPermissionContract
 import ch.threema.app.BuildFlavor
 import ch.threema.app.R
-import ch.threema.app.activities.ThreemaToolbarActivity
+import ch.threema.app.activities.ThreemaLegacyActivity
 import ch.threema.app.applock.CheckAppLockContract
 import ch.threema.app.multidevice.wizard.LinkNewDeviceWizardActivity
 import ch.threema.app.ui.DebouncedOnClickListener
@@ -52,7 +51,7 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
 
 private val logger = getThreemaLogger("LinkedDevicesActivity")
 
-class LinkedDevicesActivity : ThreemaToolbarActivity() {
+class LinkedDevicesActivity : ThreemaLegacyActivity() {
     init {
         logScreenVisibility(logger)
     }
@@ -93,16 +92,14 @@ class LinkedDevicesActivity : ThreemaToolbarActivity() {
         }
     }
 
-    override fun getLayoutResource(): Int = R.layout.activity_linked_devices
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
+    override fun initActivity(savedInstanceState: Bundle?) {
         if (!ConfigUtils.isMultiDeviceEnabled() && !multiDeviceManager.isMultiDeviceActive) {
             logger.warn("Leave activity: MD is restricted by mdm and not active")
             finish()
             return
         }
+
+        setContentView(R.layout.activity_linked_devices)
 
         supportActionBar?.apply {
             setDisplayHomeAsUpEnabled(true)

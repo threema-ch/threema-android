@@ -6,13 +6,13 @@ import android.content.Intent
 import ch.threema.android.buildBroadcastReceiverIntent
 import ch.threema.android.goAsync
 import ch.threema.app.GlobalAppState
-import ch.threema.app.di.awaitSessionScopeReady
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.eventbus.events.ActionEvent
 import ch.threema.app.services.MessageService
+import ch.threema.app.startup.awaitAppReadyWithTimeout
 import ch.threema.app.utils.IntentDataUtil
 import ch.threema.storage.models.MessageModel
+import kotlin.time.Duration.Companion.seconds
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -23,15 +23,16 @@ import org.koin.core.component.inject
 class CancelResendMessagesBroadcastReceiver : BroadcastReceiver(), KoinComponent {
     private val globalEventBuses: GlobalEventBuses by inject()
     private val globalAppState: GlobalAppState by inject()
-    private val messageService: MessageService? by injectNullableNonBinding()
+    private val messageService: MessageService by inject()
 
     override fun onReceive(context: Context, intent: Intent) = goAsync {
         if (globalAppState.specialMode != null) {
             return@goAsync
         }
-        awaitSessionScopeReady()
+        // We can't wait for long, as the broadcast receiver needs to complete within a few seconds
+        awaitAppReadyWithTimeout(timeout = 5.seconds)
+            ?: return@goAsync
 
-        val messageService = messageService ?: return@goAsync
         // It is sufficient to trigger the listener. If the home activity (that manages resending
         // the messages) is not available, this event can be dismissed anyway.
         IntentDataUtil.getMessageModels(intent, messageService).forEach { messageModel ->

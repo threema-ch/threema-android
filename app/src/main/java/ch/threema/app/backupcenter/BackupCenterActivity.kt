@@ -42,7 +42,7 @@ import ch.threema.android.buildActivityIntent
 import ch.threema.android.showToast
 import ch.threema.app.BuildConfig
 import ch.threema.app.R
-import ch.threema.app.activities.ThreemaComposeActivity
+import ch.threema.app.activities.ThreemaActivity
 import ch.threema.app.compose.common.ScreenContentContainer
 import ch.threema.app.compose.common.appbars.AppBar
 import ch.threema.app.compose.common.appbars.NavigationIcon
@@ -75,7 +75,7 @@ import org.koin.androidx.compose.koinViewModel
 
 private val logger = getThreemaLogger("BackupCenterActivity")
 
-class BackupCenterActivity : ThreemaComposeActivity() {
+class BackupCenterActivity : ThreemaActivity() {
     init {
         logScreenVisibility(logger)
     }
@@ -84,6 +84,9 @@ class BackupCenterActivity : ThreemaComposeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
 
         @Suppress("SimplifyBooleanWithConstants", "KotlinConstantConditions")
         if (!BuildConfig.CROSS_PLATFORM_BACKUPS_ENABLED || appRestrictions.isBackupsDisabled()) {
@@ -424,7 +427,7 @@ private fun LastBackupTime(
 @PreviewThreemaAll
 @Composable
 @PreviewWrapper(wrapper = ThreemaPreviewWrapper::class)
-private fun BackupCenterScreenContent_Screen() {
+private fun BackupCenterScreenContent_Preview() {
     BackupCenterScreenContent(
         state = BackupCenterViewState(
             infoBannerVisible = true,

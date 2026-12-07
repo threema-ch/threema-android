@@ -27,4 +27,10 @@ class PeekFailedCounter {
         }
         return 0
     }
+
+    fun resetAll() {
+        synchronized(failedCounter) {
+            failedCounter.clear()
+        }
+    }
 }

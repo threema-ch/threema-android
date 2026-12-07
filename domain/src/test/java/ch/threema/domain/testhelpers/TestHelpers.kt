@@ -94,23 +94,28 @@ object TestHelpers {
 
     @JvmStatic
     val noopNonceFactory: NonceFactory
-        get() = NonceFactory(object : NonceStore {
-            override fun exists(scope: NonceScope, nonce: Nonce) = false
-            override fun exists(scope: NonceScope, hashedNonce: HashedNonce) = false
-            override fun store(scope: NonceScope, nonce: Nonce) = true
-            override fun getCount(scope: NonceScope) = 0L
-            override fun getAllHashedNonces(scope: NonceScope): List<HashedNonce> = emptyList()
-            override fun addHashedNoncesChunk(
-                scope: NonceScope,
-                chunkSize: Int,
-                offset: Int,
-                hashedNonces: MutableList<HashedNonce>,
-            ) {
-                // noop
-            }
-            override fun insertHashedNonces(scope: NonceScope, nonces: List<HashedNonce>) = true
-            override fun deleteAll() = Unit
-        })
+        get() = NonceFactory(
+            nonceStore = object : NonceStore {
+                override fun exists(scope: NonceScope, nonce: Nonce) = false
+                override fun exists(scope: NonceScope, hashedNonce: HashedNonce) = false
+                override fun store(scope: NonceScope, nonce: Nonce) = true
+                override fun getCount(scope: NonceScope) = 0L
+                override fun getAllHashedNonces(scope: NonceScope): List<HashedNonce> = emptyList()
+                override fun addHashedNoncesChunk(
+                    scope: NonceScope,
+                    chunkSize: Int,
+                    offset: Int,
+                    hashedNonces: MutableList<HashedNonce>,
+                ) {
+                    // noop
+                }
+                override fun insertHashedNonces(scope: NonceScope, nonces: List<HashedNonce>) = true
+                override fun deleteAll() = Unit
+            },
+            nonceBytesProvider = { length ->
+                ByteArray(length) { it.toByte() }
+            },
+        )
 
     /**
      * Adds a default sender and receiver to a message

@@ -20,6 +20,7 @@ import ch.threema.logging.logAndReportError
 private val logger = getThreemaLogger("ThreemaRawContactManager")
 
 class ThreemaRawContactManager(
+    private val androidContactUtil: AndroidContactUtil,
     private val blockedIdentitiesService: BlockedIdentitiesService,
     private val threemaRawContactReader: ThreemaRawContactReader,
     private val threemaRawContactWriter: ThreemaRawContactWriter,
@@ -80,7 +81,7 @@ class ThreemaRawContactManager(
             val supportsVoiceCalls = ContactUtil.canReceiveVoipMessages(identity.value, this.blockedIdentitiesService) && ConfigUtils.isCallsEnabled()
             val rawContactId = androidContact.findMatchedRawContact(matchedIdentity.matchSource).rawContactId
 
-            AndroidContactUtil.getInstance().createThreemaRawContact(
+            androidContactUtil.createThreemaRawContact(
                 contentProviderOperations,
                 rawContactId.id.toLong(),
                 identity.value,
@@ -88,7 +89,7 @@ class ThreemaRawContactManager(
             )
         }
 
-        if (!contentProviderOperations.isEmpty()) {
+        if (contentProviderOperations.isNotEmpty()) {
             try {
                 ConfigUtils.applyToContentResolverInBatches(
                     ContactsContract.AUTHORITY,

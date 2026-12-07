@@ -433,8 +433,12 @@ class GroupCallService : Service(), KoinComponent {
         audioManager?.stop()
         audioManager = null
         binder = null
-        cancelJoinCallPendingIntent()
-        cancelLeaveCallPendingIntent()
+        // The pending intents reference call parameters that may not have been initialized if the service was stopped before onStartCommand()
+        // completed successfully (e.g. when it was started with a leave-call intent that carries no SFU URL).
+        if (this::callId.isInitialized && this::groupId.isInitialized) {
+            cancelJoinCallPendingIntent()
+            cancelLeaveCallPendingIntent()
+        }
     }
 
     // wrapper for group id to make it an object and `lateinit` can be used

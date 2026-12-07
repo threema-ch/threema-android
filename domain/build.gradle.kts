@@ -1,5 +1,5 @@
 import com.android.build.gradle.internal.tasks.factory.dependsOn
-import utils.getGitVersion
+import utils.getDomainModuleVersionFromGitTag
 
 plugins {
     alias(libs.plugins.java.library)
@@ -101,14 +101,14 @@ publishing {
     publications {
         register<MavenPublication>("library") {
             from(components["java"])
-            version = getGitVersion()
+            version = getDomainModuleVersionFromGitTag()
         }
     }
     repositories {
         maven {
             url = run {
                 val apiV4Url = System.getenv("CI_API_V4_URL")
-                val projectId = System.getenv("CI_PROJECT_ID")
+                val projectId = System.getenv("CI_REGISTRY_THREEMA_PROJECT_ID")
                 uri("$apiV4Url/projects/$projectId/packages/maven")
             }
             name = "Gitlab"

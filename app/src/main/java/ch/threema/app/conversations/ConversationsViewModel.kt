@@ -23,11 +23,10 @@ import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.ConversationService
 import ch.threema.app.services.DistributionListService
 import ch.threema.app.services.GroupFlowDispatcher
-import ch.threema.app.services.MessageService
-import ch.threema.app.services.notification.NotificationService
 import ch.threema.app.usecases.avatar.GetAndPrepareAvatarUseCase
 import ch.threema.app.usecases.contacts.WatchContactNameFormatSettingUseCase
 import ch.threema.app.usecases.conversation.ExportConversationToFileUseCase
+import ch.threema.app.usecases.conversation.MarkConversationAsReadUseCase
 import ch.threema.app.usecases.conversation.SetConversationCategoryUseCase
 import ch.threema.app.usecases.conversations.CountArchivedConversationsUseCase
 import ch.threema.app.usecases.conversations.EmptyOrDeleteConversationsUseCase
@@ -93,8 +92,6 @@ class ConversationsViewModel(
     private val dispatcherProvider: DispatcherProvider,
     private val conversationService: ConversationService,
     private val preferenceService: PreferenceService,
-    private val messageService: MessageService,
-    private val notificationService: NotificationService,
     private val distributionListService: DistributionListService,
     private val groupModelRepository: GroupModelRepository,
     private val groupFlowDispatcher: GroupFlowDispatcher,
@@ -108,6 +105,7 @@ class ConversationsViewModel(
     private val emptyOrDeleteConversationsUseCase: EmptyOrDeleteConversationsUseCase,
     private val countArchivedConversationsUseCase: CountArchivedConversationsUseCase,
     private val setConversationCategoryUseCase: SetConversationCategoryUseCase,
+    private val markConversationAsReadUseCase: MarkConversationAsReadUseCase,
     @InjectedParam isMultiPaneEnabled: Boolean,
     @InjectedParam initiallyOpenedConversation: ConversationId?,
 ) : BaseViewModel<ConversationsViewState, ConversationsViewEvent>() {
@@ -590,16 +588,7 @@ class ConversationsViewModel(
     }
 
     fun onClickMarkConversationAsRead(conversationId: ConversationId) = runAction {
-        val conversationModel = conversationService.getCached(conversationId)
-        if (conversationModel == null) {
-            logger.error("Could not mark conversation as read because the model is missing")
-            emitEvent(ConversationsViewEvent.InternalError)
-            return@runAction
-        }
-        conversationService.untag(conversationModel, ConversationTag.MARKED_AS_UNREAD)
-        withContext(dispatcherProvider.io) {
-            messageService.markConversationAsRead(conversationModel.messageReceiver, notificationService)
-        }
+        markConversationAsReadUseCase.call(conversationId)
     }
 
     fun onClickMarkConversationAsUnread(conversationId: ConversationId) = runAction {
@@ -667,16 +656,16 @@ class ConversationsViewModel(
 
     private fun fireReceiverUpdate(receiver: MessageReceiver<*>) {
         when (receiver) {
+            is ContactMessageReceiver -> {
+                globalEventBuses.contacts.emit(ContactEvent.ContactUpdated(Identity(receiver.contact.identity)))
+            }
+
             is GroupMessageReceiver -> {
                 val groupIdentity = GroupIdentity(
                     creatorIdentity = receiver.group.creatorIdentity,
                     groupId = receiver.group.apiGroupId.toLong(),
                 )
                 globalEventBuses.groups.emit(GroupEvent.GroupUpdated(groupIdentity))
-            }
-
-            is ContactMessageReceiver -> {
-                globalEventBuses.contacts.emit(ContactEvent.ContactUpdated(Identity(receiver.contact.identity)))
             }
 
             is DistributionListMessageReceiver -> {
@@ -700,17 +689,6 @@ class ConversationsViewModel(
                     }
             }
         }
-    }
-
-    fun onMissingPermissionToShareConversation(conversationId: ConversationId) = runAction {
-        updateViewState {
-            copy(
-                pendingAction = ConversationsViewPendingAction.ShareConversation(conversationId),
-            )
-        }
-        emitEvent(
-            event = ConversationsViewEvent.StoragePermissionRequiredToShareConversation,
-        )
     }
 
     fun onShareConversation() = runAction {

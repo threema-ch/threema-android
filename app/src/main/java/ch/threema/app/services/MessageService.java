@@ -26,7 +26,6 @@ import ch.threema.app.services.notification.NotificationService;
 import ch.threema.app.ui.MediaItem;
 import ch.threema.app.voip.groupcall.GroupCallDescription;
 import ch.threema.base.ProgressListener;
-import ch.threema.base.SessionScoped;
 import ch.threema.base.ThreemaException;
 import ch.threema.data.datatypes.MessageIdentifier;
 import ch.threema.domain.models.GroupId;
@@ -57,7 +56,6 @@ import ch.threema.storage.models.data.status.VoipStatusDataModel;
 /**
  * Handling methods for messages
  */
-@SessionScoped
 public interface MessageService {
     int FILTER_CHATS = 1;
     int FILTER_GROUPS = 1 << 1;
@@ -197,8 +195,8 @@ public interface MessageService {
      * Save the edited text of a message. Note that this should only be called if the message hasn't been sent yet.
      * Note that this functionality is questionable as it might introduce race conditions where the old message is being sent to receivers.
      *
-     * @param message  Message model containing the previous text of the message
-     * @param text     the new text for this message
+     * @param message Message model containing the previous text of the message
+     * @param text    the new text for this message
      */
     void saveLocallyEditedMessageText(@NonNull MessageModel message, String text);
 
@@ -491,7 +489,11 @@ public interface MessageService {
 
     void save(@Nullable MessageModel messageModel);
 
-    void markConversationAsRead(MessageReceiver messageReceiver, NotificationService notificationService);
+    void markConversationAsRead(
+        MessageReceiver messageReceiver,
+        @NonNull ConversationService conversationService,
+        @NonNull NotificationService notificationService
+    );
 
     /**
      * count all message records (normal, group and distribution lists)
@@ -518,5 +520,6 @@ public interface MessageService {
      * @param messageModel MessageModel to create a receiver for
      * @throws ThreemaException in case no MessageReceiver could be created or the MessageModel is none of the three possible message types
      */
+    @NonNull
     MessageReceiver getMessageReceiver(MessageModel messageModel) throws ThreemaException;
 }

@@ -14,8 +14,10 @@ import java.util.ArrayList;
 
 import androidx.core.content.res.ResourcesCompat;
 import ch.threema.app.R;
+import ch.threema.feature.emoji.EmojiInfo;
+import ch.threema.feature.emoji.EmojiSpritemap;
 
-import static ch.threema.app.emojis.EmojiSpritemap.emojiCategories;
+import static ch.threema.feature.emoji.EmojiSpritemap.emojiCategories;
 
 public class EmojiGridAdapter extends BaseAdapter {
     private final int pageNumber;
@@ -61,7 +63,6 @@ public class EmojiGridAdapter extends BaseAdapter {
                 this.emojis.add(entry);
             }
         } else {
-            emojiService.syncRecentEmojis();
             getRecents();
         }
     }

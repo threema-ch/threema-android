@@ -21,7 +21,8 @@ class WorkExplainActivity : SimpleWebViewActivity() {
 
     private val webViewUrlProvider: WebViewUrlProvider by inject()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+    override fun initActivity(savedInstanceState: Bundle?) {
+        super.initActivity(savedInstanceState)
         if (isAppInstalled(this, WORK_PACKAGE_NAME)) {
             val launchIntent = packageManager.getLaunchIntentForPackage(WORK_PACKAGE_NAME)
             if (launchIntent != null) {
@@ -31,7 +32,6 @@ class WorkExplainActivity : SimpleWebViewActivity() {
             finish()
             disableExitTransition()
         }
-        super.onCreate(savedInstanceState)
     }
 
     override fun getWebViewTitle() = R.string.threema_work

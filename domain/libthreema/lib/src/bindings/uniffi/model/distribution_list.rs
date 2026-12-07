@@ -1,12 +1,14 @@
 //! Binding version of [`distribution_list`].
 use std::{collections::HashSet, sync::Arc};
 
+use libthreema_macros::uniffi_define_iterator;
+
 use crate::{
     bindings::uniffi::{ConversionError, common::ThreemaId},
     common::{self, DistributionListId},
     model::distribution_list,
     protobuf,
-    provider::ProviderError,
+    provider::{self, ProviderError},
 };
 
 /// Binding version of [`distribution_list::DistributionList`].
@@ -58,6 +60,12 @@ impl From<distribution_list::DistributionList> for DistributionList {
     }
 }
 
+uniffi_define_iterator!(
+    distribution_list::DistributionList,
+    DistributionList,
+    DistributionListIterator
+);
+
 /// Binding version of [`distribution_list::DistributionListProvider`].
 #[expect(missing_docs, clippy::missing_errors_doc, reason = "Binding version")]
 #[uniffi::export(with_foreign)]
@@ -65,6 +73,7 @@ pub trait DistributionListProvider: Send + Sync {
     fn add(&self, distribution_lists: Vec<DistributionList>) -> Result<(), ProviderError>;
     fn get(&self, id: DistributionListId) -> Result<Option<DistributionList>, ProviderError>;
     fn get_ids(&self) -> Result<HashSet<DistributionListId>, ProviderError>;
+    fn get_iterator(&self) -> Result<Arc<dyn DistributionListIterator>, ProviderError>;
 }
 impl<T: DistributionListProvider + ?Sized> distribution_list::DistributionListProvider for Arc<T> {
     fn add(
@@ -91,5 +100,14 @@ impl<T: DistributionListProvider + ?Sized> distribution_list::DistributionListPr
 
     fn get_ids(&self) -> Result<HashSet<DistributionListId>, ProviderError> {
         DistributionListProvider::get_ids(self.as_ref())
+    }
+
+    fn get_iterator(
+        &self,
+    ) -> Result<
+        Box<dyn provider::BatchIterator<distribution_list::DistributionList> + Send + Sync>,
+        ProviderError,
+    > {
+        Ok(Box::new(DistributionListProvider::get_iterator(self.as_ref())?))
     }
 }

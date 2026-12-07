@@ -89,6 +89,7 @@ todo = { level = "warn", priority = 1 }
 try_err = { level = "warn", priority = 1 }
 undocumented_unsafe_blocks = { level = "warn", priority = 1 }
 unimplemented = { level = "warn", priority = 1 }
+unnecessary_rest_pattern = { level = "warn", priority = 1 }
 unnecessary_safety_comment = { level = "warn", priority = 1 }
 unnecessary_safety_doc = { level = "warn", priority = 1 }
 unnecessary_self_imports = { level = "warn", priority = 1 }

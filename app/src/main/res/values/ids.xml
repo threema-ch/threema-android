@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item type="id" name="action_overflow_button" />
+
+    <!-- Test identifiers for preference rows. Automation tests depend on them. -->
+    <item type="id" name="settings_security" />
+    <item type="id" name="settings_linked_devices" />
+    <item type="id" name="security_lock_mechanism" />
+    <item type="id" name="security_set_pin" />
+    <item type="id" name="security_app_lock" />
 </resources>

@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
 import ch.threema.app.R;
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.app.glide.AvatarOptions;
 import ch.threema.app.utils.AvatarConverterUtil;
 import ch.threema.app.utils.RuntimeUtil;
@@ -41,7 +42,7 @@ import java.util.function.Supplier;
 /**
  * The AvatarCacheService manages the cached loading of avatars. If an avatar is modified or deleted, it must be reset in this class.
  */
-final public class AvatarCacheServiceImpl implements AvatarCacheService {
+final public class AvatarCacheServiceImpl implements AvatarCacheService, JavaCompatSessionAware {
 
     private static final Logger logger = getThreemaLogger("AvatarCacheServiceImpl");
 
@@ -397,5 +398,10 @@ final public class AvatarCacheServiceImpl implements AvatarCacheService {
         public void run() {
             bitmap = function.get();
         }
+    }
+
+    @Override
+    public void onSessionEndedJavaCompat() {
+        clear();
     }
 }

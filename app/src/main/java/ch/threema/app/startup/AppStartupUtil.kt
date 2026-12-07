@@ -1,17 +1,43 @@
 package ch.threema.app.startup
 
 import android.app.Activity
-import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
 import ch.threema.base.utils.getThreemaLogger
-import ch.threema.localcrypto.MasterKeyManager
-import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlin.time.Duration
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.android.ext.android.get
+import org.koin.mp.KoinPlatformTools
 
 private val logger = getThreemaLogger("AppStartupUtil")
+
+/**
+ * Checks whether the app is fully ready for normal operation, which includes that all pending database updates, system updates etc. have completed
+ * successfully.
+ *
+ * This is meant as a convenience function to use in places where the app's readiness needs to be checked once. If you need to check for readiness
+ * repeatedly inside a component, it is better to declare [AppStartupMonitor] as a dependency and call [AppStartupMonitor.isReady] on it directly
+ * to avoid the repeated overhead of requesting an instance from Koin.
+ */
+fun isAppReady(): Boolean =
+    KoinPlatformTools.defaultContext().get().get<AppStartupMonitor>().isReady()
+
+/**
+ * Waits until the app is fully ready for normal operation
+ *
+ * @see isAppReady
+ */
+suspend fun awaitAppReady() {
+    KoinPlatformTools.defaultContext().get().get<AppStartupMonitor>().awaitAll()
+}
+
+/**
+ * See [awaitAppReady] for details.
+ *
+ * Waits at most [timeout]. Returns null if the timeout is exceeded for convenient early returns using the ?: operator.
+ */
+suspend inline fun awaitAppReadyWithTimeout(timeout: Duration): Unit? =
+    withTimeoutOrNull(timeout) {
+        awaitAppReady()
+    }
 
 /**
  * Checks whether the app still needs to get ready (e.g. by wrapping up database migrations) before the
@@ -21,6 +47,12 @@ private val logger = getThreemaLogger("AppStartupUtil")
  * If true is returned, the calling activity must immediately stop its own initialization and must not access any services.
  * In this case the current activity will be finished and instead the [AppStartupActivity] will be shown.
  * Once the app is ready, the calling activity will be recreated.
+ *
+ * This should be used sparingly, as it can be disruptive to the user flow, leading to bad UX and potentially even lost UI state.
+ *
+ * Activities that make use of a [ch.threema.app.framework.BaseViewModel] should not
+ * need this, as the VM handles the waiting for the app to be ready already. Activities that implement
+ * [ch.threema.app.activities.ThreemaLegacyActivity] should also not need this, as the activity already performs a readiness check.
  */
 fun Activity.finishAndRestartLaterIfNotReady(): Boolean {
     if (isFinishing) {
@@ -34,41 +66,4 @@ fun Activity.finishAndRestartLaterIfNotReady(): Boolean {
     startActivity(AppStartupActivity.createIntent(this, intent))
     finish()
     return true
-}
-
-/**
- * TODO(ANDR-4389): This is a workaround that should be used sparingly.
- * Can be called from an activity's onCreate method to wait for the app to become ready.
- * This can be used instead of [finishAndRestartLaterIfNotReady] in places where restarting the activity will lead to loss of functionality,
- * such as when sharing files, where read access would be lost upon finishing the original activity.
- * Activities that make use of this should implement the [AppStartupAware] interface.
- */
-fun AppCompatActivity.waitUntilReady(onReady: () -> Unit) {
-    val startupMonitor = get<AppStartupMonitor>()
-    if (startupMonitor.isReady()) {
-        onReady()
-        return
-    }
-    lifecycleScope.launch {
-        val masterKeyManager = get<MasterKeyManager>()
-        if (!masterKeyManager.isProtected()) {
-            try {
-                // Wait for the app to become ready, but if it takes too long, we give up and fall through
-                // such that AppStartupActivity takes over, which provides a better UX.
-                logger.info("App not yet ready, waiting before proceeding")
-                withTimeout(timeout = 5.seconds) {
-                    startupMonitor.awaitAll()
-                }
-                logger.info("App is now ready")
-                onReady()
-                return@launch
-            } catch (_: TimeoutCancellationException) {
-                logger.warn("App took more than 5 seconds to become ready")
-            }
-        }
-
-        // If the master key is protected (with a passphrase or remote secret), or if the app takes too long to become
-        // ready (e.g. due to long-running database updates), we switch over to AppStartupActivity to display the appropriate UI
-        finishAndRestartLaterIfNotReady()
-    }
 }

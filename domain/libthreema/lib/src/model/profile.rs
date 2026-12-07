@@ -27,3 +27,13 @@ pub struct ProfilePicture {
     #[educe(Debug(method(debug_slice_length)))]
     pub data: Vec<u8>,
 }
+#[cfg(test)]
+impl ProfilePicture {
+    pub(super) fn test_default() -> Self {
+        Self {
+            media_type: ProfilePictureMediaType::Jpeg,
+            // Sample data with JPEG SOI/EOI marker.
+            data: vec![0xff, 0xd8, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0xff, 0xd9],
+        }
+    }
+}

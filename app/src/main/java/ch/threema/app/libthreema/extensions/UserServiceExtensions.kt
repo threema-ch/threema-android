@@ -18,14 +18,10 @@ fun UserService.getLinkedPhoneNumber(): LibthreemaIdentityLinkPhoneNumber? = lin
     }
 }
 
-fun UserService.getLinkedEmailAddress(): LibthreemaIdentityLinkEmailAddress? = linkedEmail?.let { linkedEmail ->
-    return if (linkedEmail == EMAIL_LINKED_PLACEHOLDER) {
-        LibthreemaIdentityLinkEmailAddress.Unknown
-    } else {
-        LibthreemaIdentityLinkEmailAddress.EmailAddress(
-            linkedEmail,
-        )
-    }
+fun UserService.getLinkedEmailAddress(): LibthreemaIdentityLinkEmailAddress? = when {
+    linkedEmail == EMAIL_LINKED_PLACEHOLDER -> LibthreemaIdentityLinkEmailAddress.Unknown
+    linkedEmail.isEmpty() -> null
+    else -> LibthreemaIdentityLinkEmailAddress.EmailAddress(v1 = linkedEmail)
 }
 
 fun UserService.setLibthreemaIdentityLinkPhoneNumber(
@@ -59,6 +55,3 @@ fun UserService.getLibthreemaUserProfilePicture(): LibthreemaProfilePicture? =
             data = profilePictureBytes,
         )
     }
-
-fun UserService.setLibthreemaUserProfilePicture(profilePicture: LibthreemaProfilePicture?) =
-    persistUserProfilePicture(profilePicture?.data)

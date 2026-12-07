@@ -20,7 +20,7 @@ class OutgoingGroupSyncTask(
     private val groupId: GroupId,
     private val creatorIdentity: IdentityString,
     private val receiverIdentities: Set<IdentityString>,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     override val type: String = "OutgoingGroupSyncTask"
 
     override suspend fun runSendingSteps(handle: ActiveTaskCodec) {

@@ -20,7 +20,7 @@ internal class ReflectedOutgoingGroupReactionTask(
     private val messageService = serviceManager.messageService
     private val userService = serviceManager.userService
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         check(outgoingMessage.conversation.hasGroup()) {
             "The message does not have a group identity set"
         }

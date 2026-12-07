@@ -39,6 +39,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -193,6 +194,9 @@ class GroupCallActivity : ThreemaActivity(), GenericAlertDialog.DialogClickListe
     override fun onCreate(savedInstanceState: Bundle?) {
         logger.debug("Create group call activity")
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
         if (finishAndRestartLaterIfNotReady()) {
             return
         }
@@ -300,7 +304,7 @@ class GroupCallActivity : ThreemaActivity(), GenericAlertDialog.DialogClickListe
         setUpDialogCallbacks()
 
         if (lockAppService.isLocked) {
-            checkAppLockLauncher.launch(Unit)
+            checkAppLockLauncher.launch()
         } else {
             handleIntent(intent)
         }
@@ -410,7 +414,11 @@ class GroupCallActivity : ThreemaActivity(), GenericAlertDialog.DialogClickListe
                 /* message = */
                 R.string.voip_another_pstn_call,
             ).setOnDismissRunnable {
-                finish()
+                // The dialog is also dismissed when the activity is destroyed, in which case there is
+                // nothing left to finish.
+                if (lifecycle.currentState != Lifecycle.State.DESTROYED) {
+                    finish()
+                }
             }.show(supportFragmentManager)
         } else {
             viewModel.joinCall(intention)

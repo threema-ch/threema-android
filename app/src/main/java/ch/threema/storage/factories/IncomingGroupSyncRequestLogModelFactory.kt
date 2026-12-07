@@ -2,10 +2,10 @@ package ch.threema.storage.factories
 
 import android.database.Cursor
 import android.database.SQLException
+import ch.threema.android.buildContentValues
 import ch.threema.domain.types.IdentityString
 import ch.threema.storage.DatabaseCreationProvider
 import ch.threema.storage.DatabaseProvider
-import ch.threema.storage.buildContentValues
 import ch.threema.storage.models.IncomingGroupSyncRequestLogModel
 import ch.threema.storage.models.group.GroupModelOld
 import ch.threema.storage.runQuery

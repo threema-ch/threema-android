@@ -4,7 +4,6 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -12,6 +11,8 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.annotation.WorkerThread
 import ch.threema.android.DeviceInfo
+import ch.threema.android.buildContentValues
+import ch.threema.android.decodeToBitmap
 import ch.threema.android.transform
 import ch.threema.app.BuildConfig
 import ch.threema.app.cache.ThumbnailCache
@@ -20,6 +21,7 @@ import ch.threema.app.files.GroupProfilePictureFileHandleProvider
 import ch.threema.app.files.MessageFileHandleProvider
 import ch.threema.app.files.ProfilePictureFileHandleProvider
 import ch.threema.app.preference.service.PreferenceService
+import ch.threema.app.profilepicture.ProfilePicture
 import ch.threema.app.services.avatarcache.AvatarCacheService
 import ch.threema.app.utils.AndroidContactUtil
 import ch.threema.app.utils.BitmapUtil
@@ -35,7 +37,6 @@ import ch.threema.common.TimeProvider
 import ch.threema.common.clearDirectoryNonRecursively
 import ch.threema.common.clearDirectoryRecursively
 import ch.threema.common.copyTo
-import ch.threema.common.files.FileHandle
 import ch.threema.common.getUniqueFile
 import ch.threema.common.takeUnlessEmpty
 import ch.threema.data.datatypes.GroupIdentity
@@ -43,7 +44,6 @@ import ch.threema.data.models.ContactModel
 import ch.threema.domain.types.GroupDatabaseId
 import ch.threema.domain.types.IdentityString
 import ch.threema.domain.types.MessageUid
-import ch.threema.storage.buildContentValues
 import ch.threema.storage.models.MessageModel
 import ch.threema.storage.models.MessageType
 import ch.threema.storage.models.getFileName
@@ -59,6 +59,7 @@ private val logger = getThreemaLogger("FileServiceImpl")
 
 class FileServiceImpl(
     private val appContext: Context,
+    private val androidContactUtil: AndroidContactUtil,
     private val appDirectoryProvider: AppDirectoryProvider,
     private val preferenceService: PreferenceService,
     notificationPreferenceService: NotificationPreferenceService,
@@ -386,36 +387,21 @@ class FileServiceImpl(
     override fun writeGroupProfilePicture(
         groupIdentity: GroupIdentity,
         groupDatabaseId: GroupDatabaseId,
-        data: InputStream,
+        groupProfilePicture: ProfilePicture,
     ) {
         val fileHandle = groupProfilePictureFileHandleProvider.get(groupDatabaseId)
-        data.copyTo(fileHandle)
+        groupProfilePicture.bytes.copyTo(fileHandle)
         avatarCacheService.reset(groupIdentity)
     }
 
     @Throws(IOException::class)
-    override fun getGroupProfilePictureStream(groupDatabaseId: GroupDatabaseId): InputStream? =
+    override fun getGroupProfilePicture(groupDatabaseId: GroupDatabaseId): InputStream? =
         groupProfilePictureFileHandleProvider.get(groupDatabaseId).read()
 
     @Throws(IOException::class)
     override fun getGroupProfilePictureBytes(groupDatabaseId: GroupDatabaseId): ByteArray? =
-        getGroupProfilePictureStream(groupDatabaseId)?.use { inputStream ->
+        getGroupProfilePicture(groupDatabaseId)?.use { inputStream ->
             inputStream.readBytes()
-        }
-
-    override fun getGroupProfilePictureBitmap(groupDatabaseId: GroupDatabaseId): Bitmap? =
-        groupProfilePictureFileHandleProvider.get(groupDatabaseId)
-            .decodeToBitmap()
-
-    @WorkerThread
-    private fun FileHandle.decodeToBitmap(): Bitmap? =
-        try {
-            read()?.use { inputStream ->
-                BitmapFactory.decodeStream(inputStream)
-            }
-        } catch (e: Exception) {
-            logger.error("Failed to decode bitmap", e)
-            null
         }
 
     @WorkerThread
@@ -433,48 +419,31 @@ class FileServiceImpl(
         groupProfilePictureFileHandleProvider.get(groupDatabaseId).exists()
 
     @WorkerThread
-    override fun writeUserDefinedProfilePicture(identity: IdentityString, file: File): Boolean {
-        val fileHandle = profilePictureFileHandleProvider.getUserDefinedProfilePicture(identity)
-        try {
-            file.copyTo(fileHandle)
-        } catch (e: Exception) {
-            logger.error("Failed to write user defined profile picture", e)
-            return false
-        }
-        avatarCacheService.reset(identity)
-        return true
-    }
-
-    @WorkerThread
     @Throws(IOException::class)
-    override fun writeUserDefinedProfilePicture(identity: IdentityString, inputStream: InputStream) {
+    override fun writeUserDefinedProfilePicture(identity: IdentityString, profilePicture: ProfilePicture) {
         val fileHandle = profilePictureFileHandleProvider.getUserDefinedProfilePicture(identity)
-        inputStream.copyTo(fileHandle)
+        profilePicture.bytes.copyTo(fileHandle)
         avatarCacheService.reset(identity)
     }
 
     @WorkerThread
     @Throws(IOException::class)
-    override fun writeContactDefinedProfilePicture(identity: IdentityString, imageData: InputStream) {
+    override fun writeContactDefinedProfilePicture(identity: IdentityString, profilePicture: ProfilePicture) {
         val fileHandle = profilePictureFileHandleProvider.getContactDefinedProfilePicture(identity)
-        imageData.copyTo(fileHandle)
+        profilePicture.bytes.copyTo(fileHandle)
         avatarCacheService.reset(identity)
     }
 
     @WorkerThread
     @Throws(IOException::class)
-    override fun writeAndroidDefinedProfilePicture(identity: IdentityString, imageData: ByteArray) {
+    override fun writeAndroidDefinedProfilePicture(identity: IdentityString, profilePicture: ProfilePicture) {
         val fileHandle = profilePictureFileHandleProvider.getAndroidDefinedProfilePicture(identity)
-        ByteArrayInputStream(imageData).copyTo(fileHandle)
+        profilePicture.bytes.copyTo(fileHandle)
         avatarCacheService.reset(identity)
     }
 
-    override fun getUserDefinedProfilePicture(identity: IdentityString): Bitmap? =
-        profilePictureFileHandleProvider.getUserDefinedProfilePicture(identity)
-            .decodeToBitmap()
-
     @WorkerThread
-    override fun getAndroidDefinedProfilePicture(contactModel: ContactModel): Bitmap? {
+    override fun getAndroidDefinedProfilePicture(contactModel: ContactModel): InputStream? {
         val contactModelData = contactModel.data
         if (contactModelData == null) {
             logger.error("Contact model data is null")
@@ -482,31 +451,26 @@ class FileServiceImpl(
         }
 
         val now = timeProvider.get()
-        val expiration = contactModelData.localAvatarExpires ?: Instant.EPOCH
+        val expiration = contactModelData.localProfilePictureExpires ?: Instant.EPOCH
         if (expiration < now) {
             try {
-                AndroidContactUtil.getInstance()
-                    .updateAvatarByAndroidContact(contactModel, appContext)
+                androidContactUtil.updateAvatarByAndroidContact(contactModel, appContext)
             } catch (e: SecurityException) {
                 logger.error("Could not update profile picture of Android contact", e)
             }
         }
 
         return profilePictureFileHandleProvider.getAndroidDefinedProfilePicture(contactModel.identity)
-            .decodeToBitmap()
+            .read()
     }
 
     @Throws(IOException::class)
-    override fun getUserDefinedProfilePictureStream(identity: IdentityString): InputStream? =
+    override fun getUserDefinedProfilePicture(identity: IdentityString): InputStream? =
         profilePictureFileHandleProvider.getUserDefinedProfilePicture(identity).read()
 
     @Throws(IOException::class)
-    override fun getContactDefinedProfilePictureStream(identity: IdentityString): InputStream? =
+    override fun getContactDefinedProfilePicture(identity: IdentityString): InputStream? =
         profilePictureFileHandleProvider.getContactDefinedProfilePicture(identity).read()
-
-    @WorkerThread
-    override fun getContactDefinedProfilePicture(identity: IdentityString): Bitmap? =
-        profilePictureFileHandleProvider.getContactDefinedProfilePicture(identity).decodeToBitmap()
 
     @WorkerThread
     override fun removeUserDefinedProfilePicture(identity: IdentityString): Boolean {
@@ -582,7 +546,8 @@ class FileServiceImpl(
             ?: return null
 
         val originalBitmap = messageFileHandleProvider.getThumbnail(messageUid)
-            .decodeToBitmap()
+            .read()
+            ?.decodeToBitmap()
             ?: return null
 
         try {

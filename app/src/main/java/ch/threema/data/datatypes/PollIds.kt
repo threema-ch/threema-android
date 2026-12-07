@@ -7,8 +7,9 @@ package ch.threema.data.datatypes
 typealias LocalPollId = Int
 
 /**
- * ID that identifies a specific poll within a conversation, at the protocol level.
- * Stored as a hex-encoded unsigned long
+ * ID that identifies a specific poll within a conversation, at the protocol level, hex-encoded.
+ *
+ * Note that if this is converted to a Long or Ulong, then little-endian byte-order needs to be used.
  */
 typealias ApiPollId = String
 

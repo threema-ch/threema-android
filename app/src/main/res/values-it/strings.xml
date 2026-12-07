@@ -539,6 +539,12 @@
     <string name="prefs_title_remove_wallpapers">Rimuovi tutte le immagini di sfondo</string>
     <string name="really_remove_wallpapers">Vuoi davvero rimuovere tutte le immagini di sfondo?</string>
     <string name="wallpapers_removed">Immagini di sfondo rimosse</string>
+    <string name="prefs_sum_remove_duplicate_contact_names">Risolve il problema dei nomi assegnati per errore a più contatti</string>
+    <string name="prefs_title_remove_duplicate_contact_names">Pulizia dei contatti</string>
+    <!-- Confirmation dialog text shown before removing duplicate contact names. %1$s is a placeholder for the contact name that will be removed, %2$d is a placeholder for the number of contacts that share that name. -->
+    <string name="remove_duplicate_contact_names_warning">Il nome \"%1$s\" verrà rimosso da %2$d contatti. I contatti resteranno salvati e verranno visualizzati con il nickname o l\'ID Threema. Questa operazione può risolvere i problemi dovuti a dati di contatto danneggiati. Vuoi continuare?</string>
+    <string name="duplicate_contact_names_removed">Rimossi i nomi duplicati dei contatti</string>
+    <string name="no_duplicate_contact_names_found">Non sono stati trovati contatti con lo stesso nome</string>
     <string name="invalid_backup">I dati del backup Android non sono validi. Impossibile procedere al ripristino.</string>
     <string name="invalid_zip_restore_failed">Ripristino non riuscito. File di backup non valido: %1$s</string>
     <string name="revocation_explain">La password qui inserita ti permetterà di revocare il tuo ID all\'indirizzo https://myid.threema.ch/revoke in caso di smarrimento o furto della password stessa</string>
@@ -649,6 +655,8 @@
     <string name="confirm_your_pin">Conferma il tuo PIN</string>
     <string name="too_many_incorrect_attempts">Troppi tentativi errati. Riprova fra %s secondi.</string>
     <string name="no_lockscreen_set">Nessun blocco schermo di sistema impostato.</string>
+    <!-- Error message shown in toast when the user tries to access a screen that requires biometric authentication, but no biometrics are available -->
+    <string name="error_biometrics_unavailable">Blocco schermo biometrico non disponibile.</string>
     <string name="on">attivo</string>
     <string name="off">inattivo</string>
     <string name="new_wizard_select_country">Codice paese</string>
@@ -1403,7 +1411,7 @@
     <string name="spam_report_dialog_block_checkbox">Blocca anche il contatto e cancella la chat</string>
     <string name="spam_report_dialog_title">Segnala %s</string>
     <string name="spam_successfully_reported">L\'ID è stata segnalata come mittente spam.</string>
-    <string name="spam_error_reporting">Durante la segnalazione spam si è verificato un errore: %s</string>
+    <string name="spam_error_reporting">Durante la segnalazione spam si è verificato un errore</string>
     <string name="spam_report_short">Segnala</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="wizard_incompatible_contact_sync_params">Sono stati definiti dei parametri MDM incompatibili. Il parametro MDM ${app_name_short} th_contact_sync non può essere attivato se la restrizione DISALLOW_MODIFY_ACCOUNTS è anche attiva. Contatta il tuo amministratore del sistema.</string>
@@ -1432,7 +1440,6 @@
     <string name="prefs_summary_hibernation_api_32">Per evitare che ${app_name} smetta di funzionare in caso di inattività prolungata, disattiva \"Cancella autorizzazioni e libera memoria\" nelle impostazioni.</string>
     <!-- ${app_name} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="prefs_summary_hibernation_api">Per evitare che ${app_name} smetta di funzionare in caso di inattività prolungata, disattiva \"Interrompi attività app in caso di non utilizzo\" nelle impostazioni.</string>
-    <string name="unable_to_fetch_configuration">Impossibile caricare la configurazione dal server. Riprova.</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="rogue_device_warning"><![CDATA[Il server ha riconosciuto una connessione proveniente da un altro dispositivo dotato dello stesso ${app_name_short} ID. Hai usato di recente il tuo ${app_name_short} ID su un altro dispositivo? <br><br> Se la riposta è sì, puoi ignorare questo messaggio. <br><br> Altrimenti la tua chiave privata potrebbe essere compromessa. Ti preghiamo di seguire le raccomandazioni su <a href="https://threema.com/faq/another_connection"></a>per la protezione del tuo dispositivo e dei tuoi dati prima di creare un nuovo ID.]]></string>
     <string name="fetch2_failure">La sincronizzazione con il server di configurazione è fallita.</string>
@@ -1575,6 +1582,10 @@
     <string name="problemsolver_title_android_version_deprecated">Questa versione di Android non sarà più supportata a breve</string>
     <!-- Details of warning message that informs the user that the version of Android they are using will soon no longer be supported. ${app_name} is a placeholder that should be kept as-is and not translated. -->
     <string name="problemsolver_explain_android_version_deprecated">Stai utilizzando un dispositivo Android che non riceve più aggiornamenti software. Per motivi di sicurezza, questa versione di Android non sarà più supportata da ${app_name} a breve.</string>
+    <!-- Title of warning message that informs the user that their app is no longer supported. -->
+    <string name="problemsolver_title_android_version_retired">Questa app non riceve più aggiornamenti</string>
+    <!-- Details of warning message that informs the user that their app is no longer supported. ${company_name}, ${app_name} and ${app_name_short} are placeholders that need to be kept as-is and not translated. -->
+    <string name="problemsolver_explain_android_version_retired">Per motivi di sicurezza, ${company_name} non supporta più la versione di Android che stai usando. Di conseguenza, non riceverai più aggiornamenti per l\'app ${app_name}. Per continuare a usare tutte le funzionalità di ${app_name_short}, aggiorna Android a una versione recente.</string>
     <string name="problemsolver_to_settings">Alle impostazioni</string>
     <!-- Label on button to dismiss/hide a warning -->
     <string name="problemsolver_dismiss">Ignora</string>

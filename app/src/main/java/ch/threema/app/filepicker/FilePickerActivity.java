@@ -34,7 +34,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import ch.threema.app.R;
-import ch.threema.app.activities.ThreemaToolbarActivity;
+import ch.threema.app.activities.ThreemaLegacyActivity;
 import ch.threema.app.ui.InsetSides;
 import ch.threema.app.ui.SpacingValues;
 import ch.threema.app.ui.ViewExtensionsKt;
@@ -45,8 +45,11 @@ import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
-public class FilePickerActivity extends ThreemaToolbarActivity implements ListView.OnItemClickListener {
+public class FilePickerActivity extends ThreemaLegacyActivity implements ListView.OnItemClickListener {
     private static final Logger logger = getThreemaLogger("FilePickerActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     private static final int PERMISSION_STORAGE = 1;
 
@@ -64,17 +67,6 @@ public class FilePickerActivity extends ThreemaToolbarActivity implements ListVi
     private int currentRoot = 0;
 
     @Override
-    public int getLayoutResource() {
-        return R.layout.activity_filepicker;
-    }
-
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-    }
-
-    @Override
     protected void handleDeviceInsets() {
         super.handleDeviceInsets();
         ViewExtensionsKt.applyDeviceInsetsAsPadding(
@@ -89,10 +81,8 @@ public class FilePickerActivity extends ThreemaToolbarActivity implements ListVi
     }
 
     @Override
-    protected boolean initActivity(Bundle savedInstanceState) {
-        if (!super.initActivity(savedInstanceState)) {
-            return false;
-        }
+    protected void initActivity(Bundle savedInstanceState) {
+        setContentView(R.layout.activity_filepicker);
 
         if (getConnectionIndicator() != null) {
             getConnectionIndicator().setVisibility(View.INVISIBLE);
@@ -122,7 +112,7 @@ public class FilePickerActivity extends ThreemaToolbarActivity implements ListVi
         if (listView == null) {
             Toast.makeText(this, "Unable to inflate layout", Toast.LENGTH_LONG).show();
             finish();
-            return false;
+            return;
         }
 
         listView.setOnItemClickListener(this);
@@ -132,7 +122,7 @@ public class FilePickerActivity extends ThreemaToolbarActivity implements ListVi
         if (getRootPaths() == 0) {
             Toast.makeText(this, "No storage found", Toast.LENGTH_LONG).show();
             finish();
-            return false;
+            return;
         }
 
         drawerLayout = findViewById(R.id.drawer_layout);
@@ -180,8 +170,6 @@ public class FilePickerActivity extends ThreemaToolbarActivity implements ListVi
         if (ConfigUtils.requestStoragePermissions(this, null, PERMISSION_STORAGE)) {
             scanFiles(currentFolder);
         }
-
-        return true;
     }
 
     private int getRootPaths() {

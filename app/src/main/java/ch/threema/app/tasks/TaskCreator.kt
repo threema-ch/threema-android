@@ -2,13 +2,14 @@ package ch.threema.app.tasks
 
 import ch.threema.app.managers.ServiceManager
 import ch.threema.app.services.ContactService.ProfilePictureSharePolicy
-import ch.threema.base.SessionScoped
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.data.datatypes.ConversationCategory
+import ch.threema.data.repositories.GroupModelRepository
 import ch.threema.domain.models.Contact
 import ch.threema.domain.protocol.rendezvous.RendezvousConnection
 import ch.threema.domain.taskmanager.Task
 import ch.threema.domain.taskmanager.TaskCodec
+import ch.threema.domain.taskmanager.TaskManager
 import ch.threema.domain.types.IdentityString
 import ch.threema.protobuf.csp.e2e.fs.Terminate.Cause
 import ch.threema.protobuf.d2d.sync.Settings
@@ -17,8 +18,10 @@ import kotlinx.coroutines.Deferred
 
 private val logger = getThreemaLogger("TaskCreator")
 
-@SessionScoped
-open class TaskCreator(private val serviceManager: ServiceManager) {
+class TaskCreator(
+    private val taskManager: TaskManager,
+    private val groupModelRepository: GroupModelRepository,
+) {
     fun scheduleProfilePictureSendTaskAsync(toIdentity: IdentityString): Deferred<Unit> =
         scheduleTaskAsync {
             SendProfilePictureTask(toIdentity)
@@ -46,7 +49,6 @@ open class TaskCreator(private val serviceManager: ServiceManager) {
         DeviceLinkingPartOneTask(
             deviceLinkingController = deviceLinkingController,
             deviceJoinOfferUri = deviceJoinOfferUri,
-            serviceManager = serviceManager,
             taskCancelledSignal = taskCancelledSignal,
         )
     }
@@ -64,7 +66,7 @@ open class TaskCreator(private val serviceManager: ServiceManager) {
     }
 
     fun scheduleGetLinkedDevicesTask(): Deferred<GetLinkedDevicesTask.LinkedDevicesResult> = scheduleTaskAsync {
-        GetLinkedDevicesTask(serviceManager)
+        GetLinkedDevicesTask()
     }
 
     fun scheduleDeactivateMultiDeviceIfAloneTask(): Deferred<Unit> = scheduleTaskAsync {
@@ -101,7 +103,7 @@ open class TaskCreator(private val serviceManager: ServiceManager) {
     }
 
     fun scheduleReflectGroupConversationCategory(groupDatabaseId: Long, conversationCategory: ConversationCategory): Deferred<Unit> {
-        val groupModel = serviceManager.modelRepositories.groups.getByGroupDatabaseId(groupDatabaseId)
+        val groupModel = groupModelRepository.getByGroupDatabaseId(groupDatabaseId)
         if (groupModel == null) {
             logger.error("Group model with id {} could not be found. Cannot reflect conversation category.", groupDatabaseId)
             return CompletableDeferred<Unit>().also {
@@ -142,7 +144,6 @@ open class TaskCreator(private val serviceManager: ServiceManager) {
         )
     }
 
-    private fun <R> scheduleTaskAsync(createTask: () -> Task<R, TaskCodec>): Deferred<R> {
-        return serviceManager.taskManager.schedule(createTask())
-    }
+    private fun <R> scheduleTaskAsync(createTask: () -> Task<R, TaskCodec>): Deferred<R> =
+        taskManager.schedule(createTask())
 }

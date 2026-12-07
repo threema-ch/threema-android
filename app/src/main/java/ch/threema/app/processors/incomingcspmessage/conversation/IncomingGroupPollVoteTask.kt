@@ -8,16 +8,20 @@ import ch.threema.app.services.poll.PollVoteResult
 import ch.threema.domain.protocol.csp.messages.poll.GroupPollVoteMessage
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.TriggerSource
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 class IncomingGroupPollVoteTask(
     private val groupPollVoteMessage: GroupPollVoteMessage,
     triggerSource: TriggerSource,
     serviceManager: ServiceManager,
-) : IncomingCspMessageSubTask<Nothing?>(null, triggerSource, serviceManager) {
+) : IncomingCspMessageSubTask<Nothing?>(null, triggerSource, serviceManager), KoinComponent {
+    private val outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory by inject()
     private val pollService = serviceManager.pollService
 
     override suspend fun executeMessageStepsFromRemote(handle: ActiveTaskCodec): ReceiveStepsResult {
-        if (runCommonGroupReceiveSteps(groupPollVoteMessage, handle, serviceManager) == null) {
+        if (runCommonGroupReceiveSteps(groupPollVoteMessage, handle, outgoingGroupSyncRequestLogModelFactory, serviceManager) == null) {
             return ReceiveStepsResult.DISCARD
         }
         return processPollVoteMessage()

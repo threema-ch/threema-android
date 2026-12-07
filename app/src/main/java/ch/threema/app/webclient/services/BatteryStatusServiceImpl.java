@@ -139,4 +139,8 @@ public class BatteryStatusServiceImpl implements BatteryStatusService {
         return batteryStatusFilter;
     }
 
+    public void reset() {
+        acquiredSessionIds.clear();
+        execute();
+    }
 }

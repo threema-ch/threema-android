@@ -1,6 +1,7 @@
 package ch.threema.common
 
 import java.io.UnsupportedEncodingException
+import java.nio.ByteOrder
 import java.util.Locale
 import kotlin.math.min
 
@@ -78,3 +79,9 @@ fun String.hexStringToByteArrayOrNull(): ByteArray? =
     } catch (_: IllegalArgumentException) {
         null
     }
+
+fun String.hexStringToLong(order: ByteOrder): Long =
+    hexToByteArray().toLong(order)
+
+fun String.hexStringToULong(order: ByteOrder): ULong =
+    hexToByteArray().toLong(order).toULong()

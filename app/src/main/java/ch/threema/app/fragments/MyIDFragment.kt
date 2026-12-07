@@ -388,9 +388,11 @@ class MyIDFragment : MainFragment(), DialogClickListener, TextEntryDialogClickLi
             launchProfilePictureRecipientsSelector()
             if (multiDeviceManager.isMultiDeviceActive) {
                 // Sync new policy setting with currently set allow list values into device group (if md is active)
-                taskCreator.scheduleReflectUserProfileShareWithAllowListSyncTask(
-                    profilePictureRecipientsService.getAll().toSet(),
-                )
+                lifecycleScope.launch(dispatcherProvider.io) {
+                    taskCreator.scheduleReflectUserProfileShareWithAllowListSyncTask(
+                        profilePictureRecipientsService.getAll().toSet(),
+                    )
+                }
             }
         } else if (multiDeviceManager.isMultiDeviceActive) {
             // Sync new policy setting to device group (if md is active)

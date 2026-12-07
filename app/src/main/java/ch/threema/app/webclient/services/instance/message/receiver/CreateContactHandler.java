@@ -34,6 +34,7 @@ import ch.threema.app.webclient.exceptions.ConversionException;
 import ch.threema.app.webclient.services.instance.MessageDispatcher;
 import ch.threema.app.webclient.services.instance.MessageReceiver;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
+import ch.threema.data.datatypes.ContactCreateReason;
 import ch.threema.data.repositories.ContactModelRepository;
 import ch.threema.domain.models.AcquaintanceLevel;
 import ch.threema.domain.protocol.csp.ProtocolDefines;
@@ -161,6 +162,7 @@ public class CreateContactHandler extends MessageReceiver {
             contactModelRepository,
             AddContactRestrictionPolicy.CHECK,
             KoinJavaComponent.get(AppRestrictions.class),
+            ContactCreateReason.USER,
             null
         ).runSynchronously();
 

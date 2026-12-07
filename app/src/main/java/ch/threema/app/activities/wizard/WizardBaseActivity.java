@@ -19,6 +19,7 @@ import com.google.i18n.phonenumbers.Phonenumber;
 import org.koin.java.KoinJavaComponent;
 import org.slf4j.Logger;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -36,19 +37,16 @@ import ch.threema.android.LifecycleAwareAsyncTask;
 import ch.threema.android.permissions.ContactPermissionsContract;
 import ch.threema.app.BuildFlavor;
 import ch.threema.app.R;
-import ch.threema.app.activities.BackPressHandler;
-import ch.threema.app.activities.ThreemaAppCompatActivity;
-import ch.threema.app.androidcontactsync.usecases.SynchronizeAndroidContactsUseCase;
-import ch.threema.app.di.DependencyContainer;
-import ch.threema.app.dialogs.GenericProgressDialog;
+import ch.threema.app.activities.ThreemaActivity;
+import ch.threema.app.androidcontactsync.ContactSyncService;
+import ch.threema.app.androidcontactsync.types.ContactSyncResult;
+import ch.threema.app.di.JavaDependencyContainer;
 import ch.threema.app.dialogs.WizardDialog;
 import ch.threema.app.fragments.wizard.WizardFragment0;
 import ch.threema.app.fragments.wizard.WizardFragment1;
 import ch.threema.app.fragments.wizard.WizardFragment2;
 import ch.threema.app.fragments.wizard.WizardFragment3;
 import ch.threema.app.fragments.wizard.WizardFragment4;
-import ch.threema.app.listeners.SynchronizeContactsListener;
-import ch.threema.app.managers.ListenerManager;
 import ch.threema.app.services.UserService;
 import ch.threema.app.threemasafe.ThreemaSafeMDMConfig;
 import ch.threema.app.threemasafe.ThreemaSafeServerInfo;
@@ -59,12 +57,9 @@ import ch.threema.app.ui.SpacingValues;
 import ch.threema.app.ui.StepPagerStrip;
 import ch.threema.app.ui.ViewExtensionsKt;
 import ch.threema.app.utils.ConfigUtils;
-import ch.threema.app.utils.DialogUtil;
 import ch.threema.app.utils.RuntimeUtil;
-import ch.threema.app.utils.SynchronizeContactsUtil;
 import ch.threema.app.utils.executor.BackgroundExecutor;
 import ch.threema.app.utils.executor.BackgroundTask;
-import ch.threema.app.workers.WorkSyncWorker;
 
 import static ch.threema.android.PermissionExtensionsKt.checkGrantedPermission;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
@@ -72,16 +67,15 @@ import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import ch.threema.domain.protocol.api.LinkEmailException;
 import ch.threema.domain.protocol.api.LinkMobileNoException;
 import ch.threema.domain.taskmanager.TriggerSource;
-import kotlin.Lazy;
 import kotlin.Unit;
 
 import static ch.threema.app.AppConstants.PHONE_LINKED_PLACEHOLDER;
-import static ch.threema.app.di.DIJavaCompat.isSessionScopeReady;
+import static ch.threema.app.startup.AppStartupUtilKt.isAppReady;
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 import static ch.threema.app.threemasafe.usecases.CheckBadPasswordUseCase.Result.BAD_PASSWORD;
 import static ch.threema.common.JavaCompat.isNullOrEmpty;
 
-public class WizardBaseActivity extends ThreemaAppCompatActivity implements
+public class WizardBaseActivity extends ThreemaActivity implements
     LifecycleOwner,
     ViewPager.OnPageChangeListener,
     View.OnClickListener,
@@ -89,13 +83,14 @@ public class WizardBaseActivity extends ThreemaAppCompatActivity implements
     WizardFragment2.OnSettingsChangedListener,
     WizardFragment3.OnSettingsChangedListener,
     WizardFragment4.SettingsInterface,
-    WizardDialog.WizardDialogCallback,
-    BackPressHandler {
+    WizardDialog.WizardDialogCallback {
 
     private static final Logger logger = getThreemaLogger("WizardBaseActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     public static final String EXTRA_NEW_IDENTITY_CREATED = "newIdentity";
-    private static final String EXTRA_WORK_SYNC_PERFORMED = "workSyncPerformed";
     private static final String DIALOG_TAG_USE_ID_AS_NICKNAME = "nd";
     private static final String DIALOG_TAG_INVALID_ENTRY = "ie";
     private static final String DIALOG_TAG_USE_ANONYMOUSLY = "ano";
@@ -111,13 +106,13 @@ public class WizardBaseActivity extends ThreemaAppCompatActivity implements
     private static final long DIALOG_DELAY = 200;
 
     public static final boolean DEFAULT_SYNC_CONTACTS = false;
-    private static final String DIALOG_TAG_WORK_SYNC = "workSync";
     private static final String DIALOG_TAG_PASSWORD_PRESET_CONFIRM = "pwPreset";
 
     @NonNull
-    private final DependencyContainer dependencies = KoinJavaComponent.get(DependencyContainer.class);
+    private final JavaDependencyContainer dependencies = KoinJavaComponent.get(JavaDependencyContainer.class);
     @NonNull
-    private final Lazy<SynchronizeAndroidContactsUseCase> synchronizeAndroidContactsUseCase = KoinJavaComponent.inject(SynchronizeAndroidContactsUseCase.class);
+    private final ContactSyncService contactSyncService = KoinJavaComponent.get(ContactSyncService.class);
+    @NonNull
     private final CheckBadPasswordUseCase badPasswordUseCase = KoinJavaComponent.get(CheckBadPasswordUseCase.class);
 
     private static int lastPage = 0;
@@ -130,7 +125,6 @@ public class WizardBaseActivity extends ThreemaAppCompatActivity implements
     private ThreemaSafeMDMConfig safeConfig;
     private boolean errorRaised = false, isNewIdentity = false;
     private final BackgroundExecutor backgroundExecutor = new BackgroundExecutor();
-    private boolean workSyncPerformed = false;
 
     private final Handler finishHandler = new Handler();
     private final Handler dialogHandler = new Handler();
@@ -140,7 +134,7 @@ public class WizardBaseActivity extends ThreemaAppCompatActivity implements
             () -> {
                 final @Nullable WizardFragment4 wizardFragment4 = findWizardFragment4();
                 if (wizardFragment4 != null) {
-                    wizardFragment4.setContactsSyncInProgress(false, null);
+                    wizardFragment4.setContactSyncInProgress(false, null);
                 }
                 prepareThreemaSafe();
             }
@@ -214,13 +208,11 @@ public class WizardBaseActivity extends ThreemaAppCompatActivity implements
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
-
-        if (savedInstanceState != null) {
-            workSyncPerformed = savedInstanceState.getBoolean(EXTRA_WORK_SYNC_PERFORMED);
+        if (isFinishing()) {
+            return;
         }
 
-        if (!isSessionScopeReady()) {
+        if (!isAppReady()) {
             finish();
             return;
         }
@@ -248,11 +240,18 @@ public class WizardBaseActivity extends ThreemaAppCompatActivity implements
             isNewIdentity = intent.getBooleanExtra(EXTRA_NEW_IDENTITY_CREATED, false);
         }
 
-        if (BuildFlavor.IS_WORK && !workSyncPerformed) {
-            performWorkSync();
-        } else {
-            setupConfig();
-        }
+        setupConfig();
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (prevButton != null && prevButton.getVisibility() == View.VISIBLE) {
+                    prevPage();
+                }
+            }
+        });
+
+        dependencies.getNotificationService().cancelRestoreCompletionNotification();
     }
 
     private void handleDeviceInsets() {
@@ -337,8 +336,7 @@ public class WizardBaseActivity extends ThreemaAppCompatActivity implements
 
         }
 
-        // if the app is running in a restricted user profile, it s not possible to add accounts
-        if (SynchronizeContactsUtil.isRestrictedProfile(this)) {
+        if (!contactSyncService.canEnableSync()) {
             userCannotChangeContactSync = true;
             isSyncContacts = false;
         }
@@ -357,36 +355,6 @@ public class WizardBaseActivity extends ThreemaAppCompatActivity implements
                 wizardDialog.show(getSupportFragmentManager(), DIALOG_TAG_PASSWORD_PRESET_CONFIRM);
             }
         }
-    }
-
-    /**
-     * Perform an early synchronous fetch2. In case of failure due to rate-limiting, do not allow user to continue
-     */
-    private void performWorkSync() {
-        GenericProgressDialog.newInstance(R.string.work_data_sync_desc,
-            R.string.please_wait).show(getSupportFragmentManager(), DIALOG_TAG_WORK_SYNC);
-
-        WorkSyncWorker.Scheduler workSyncWorkerScheduler = KoinJavaComponent.get(WorkSyncWorker.Scheduler.class);
-        workSyncWorkerScheduler.performOneTimeWorkSync(
-            this,
-            () -> {
-                // On success
-                DialogUtil.dismissDialog(getSupportFragmentManager(), DIALOG_TAG_WORK_SYNC);
-                workSyncPerformed = true;
-                setupConfig();
-            },
-            () -> {
-                // On fail
-                DialogUtil.dismissDialog(getSupportFragmentManager(), DIALOG_TAG_WORK_SYNC);
-                RuntimeUtil.runOnUiThread(() -> Toast.makeText(WizardBaseActivity.this, R.string.unable_to_fetch_configuration, Toast.LENGTH_LONG).show());
-                logger.info("Unable to post work request for fetch2");
-                try {
-                    dependencies.getUserService().removeIdentity();
-                } catch (Exception e) {
-                    logger.error("Unable to remove identity", e);
-                }
-                finishAndRemoveTask();
-            });
     }
 
     private void splitMobile(String phoneNumber) {
@@ -749,13 +717,6 @@ public class WizardBaseActivity extends ThreemaAppCompatActivity implements
         }
     }
 
-    @Override
-    public void handleOnBackPressed() {
-        if (prevButton != null && prevButton.getVisibility() == View.VISIBLE) {
-            prevPage();
-        }
-    }
-
     private static class ScreenSlidePagerAdapter extends FragmentStatePagerAdapter {
         public ScreenSlidePagerAdapter(FragmentManager fm) {
             super(fm, FragmentStatePagerAdapter.BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT);
@@ -942,7 +903,7 @@ public class WizardBaseActivity extends ThreemaAppCompatActivity implements
                     return;
                 }
 
-                dependencies.getNotificationPreferenceService().setWizardRunning(false);
+                dependencies.getPreferenceService().setOnboardingWizardRunning(false);
                 dependencies.getPreferenceService().setLatestVersion();
 
                 // Flush conversation cache (after a restore) to ensure that the conversation list
@@ -975,12 +936,12 @@ public class WizardBaseActivity extends ThreemaAppCompatActivity implements
 
     private void reallySyncContactsAndFinish() {
         if (dependencies.getSynchronizedSettingsService().isSyncContacts()) {
-            new LifecycleAwareAsyncTask<Void, Void>() {
+            new LifecycleAwareAsyncTask<Void, ContactSyncResult>() {
                 @Override
                 protected void onPreExecute() {
                     final @Nullable WizardFragment4 wizardFragment4 = findWizardFragment4();
                     if (wizardFragment4 != null) {
-                        wizardFragment4.setContactsSyncInProgress(
+                        wizardFragment4.setContactSyncInProgress(
                             true,
                             getString(R.string.wizard1_sync_contacts)
                         );
@@ -989,46 +950,27 @@ public class WizardBaseActivity extends ThreemaAppCompatActivity implements
 
                 @SuppressLint("MissingPermission")
                 @Override
-                protected Void doInBackground(Void params) {
+                protected ContactSyncResult doInBackground(Void params) {
                     var userService = dependencies.getUserService();
-                    var synchronizeContactsListener = new SynchronizeContactsListener() {
-                        @Override
-                        public void onFinished() {
-                            userService.enableAccountAutoSync(true);
-                        }
-
-                        @Override
-                        public void onError() {
-                            RuntimeUtil.runOnUiThread(
-                                () -> {
-                                    final @Nullable WizardFragment4 wizardFragment4 = findWizardFragment4();
-                                    if (wizardFragment4 != null) {
-                                        wizardFragment4.setContactsSyncInProgress(false, getString(R.string.error));
-                                    }
-                                }
-                            );
-                        }
-                    };
-
                     try {
-                        ListenerManager.synchronizeContactsListeners.add(synchronizeContactsListener);
-
                         // We need to create an account if there is no account yet. Therefore, we need this call because of its side effect.
                         userService.getAccount(true);
-                        //disable
                         userService.enableAccountAutoSync(false);
 
-                        synchronizeAndroidContactsUseCase.getValue().callBlocking();
-                    } catch (Exception e) {
-                        logger.error("Exception", e);
+                        return contactSyncService.syncBlocking();
                     } finally {
-                        ListenerManager.synchronizeContactsListeners.remove(synchronizeContactsListener);
+                        userService.enableAccountAutoSync(true);
                     }
-                    return null;
                 }
 
                 @Override
-                protected void onPostExecute(Void result) {
+                protected void onPostExecute(ContactSyncResult result) {
+                    if (result == ContactSyncResult.FAILED) {
+                        final @Nullable WizardFragment4 wizardFragment4 = findWizardFragment4();
+                        if (wizardFragment4 != null) {
+                            wizardFragment4.setContactSyncInProgress(false, getString(R.string.error));
+                        }
+                    }
                     finishHandler.removeCallbacks(finishTask);
                     finishHandler.postDelayed(finishTask, FINISH_DELAY);
                 }
@@ -1117,12 +1059,6 @@ public class WizardBaseActivity extends ThreemaAppCompatActivity implements
         } else {
             prepareThreemaSafe();
         }
-    }
-
-    @Override
-    protected void onSaveInstanceState(@NonNull Bundle outState) {
-        super.onSaveInstanceState(outState);
-        outState.putBoolean(EXTRA_WORK_SYNC_PERFORMED, workSyncPerformed);
     }
 
     @NonNull

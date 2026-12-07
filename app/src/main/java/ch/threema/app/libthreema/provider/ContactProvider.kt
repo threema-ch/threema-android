@@ -2,14 +2,18 @@ package ch.threema.app.libthreema.provider
 
 import ch.threema.app.libthreema.conversion.toContactModelData
 import ch.threema.app.libthreema.conversion.toLibthreemaContact
+import ch.threema.app.libthreema.conversion.toProfilePicture
 import ch.threema.app.libthreema.extensions.getContactDefinedLibthreemaProfilePicture
 import ch.threema.app.libthreema.extensions.getUserDefinedLibthreemaProfilePicture
+import ch.threema.app.libthreema.provider.iterators.ContactIterator
 import ch.threema.app.services.BlockedIdentitiesService
 import ch.threema.app.services.FileService
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.base.utils.withTimeMeasurement
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.repositories.ContactModelRepository
 import ch.threema.libthreema.Contact as LibthreemaContact
+import ch.threema.libthreema.ContactIterator as LibthreemaContactIterator
 import ch.threema.libthreema.ContactProvider as LibthreemaContactProvider
 import ch.threema.libthreema.ContactUpdate as LibthreemaContactUpdate
 import ch.threema.libthreema.ContactWithProfilePictures as LibthreemaContactWithProfilePictures
@@ -55,6 +59,11 @@ class ContactProvider(
                 .toSet()
         }
 
+    override fun getIterator(): LibthreemaContactIterator = ContactIterator(
+        contactModelRepository = contactModelRepository,
+        fileService = fileService,
+    )
+
     override fun get(identity: LibthreemaIdentity): LibthreemaContact? =
         withTimeMeasurement(logger, "get") {
             requireIdentityIsNotUserIdentity(identity)
@@ -97,7 +106,7 @@ class ContactProvider(
             val contactModelData = contacts
                 .map { contact -> contact.toContactModelData() }
                 .toSet()
-            contactModelRepository.persistNewContacts(contactModelData)
+            contactModelRepository.persistNewContacts(contactModelData, ContactCreateReason.LIBTHREEMA)
         }
 
     override fun addWithProfilePictures(contacts: List<LibthreemaContactWithProfilePictures>): Unit =
@@ -120,7 +129,7 @@ class ContactProvider(
                     contact.toContactModelData()
                 }
                 .toSet()
-            contactModelRepository.persistNewContacts(contactModelData)
+            contactModelRepository.persistNewContacts(contactModelData, ContactCreateReason.LIBTHREEMA)
 
             // Write the profile pictures to the files
             contacts.forEach { (contact, contactDefinedProfilePicture, userDefinedProfilePicture) ->
@@ -129,14 +138,14 @@ class ContactProvider(
                 if (contactDefinedProfilePicture != null) {
                     fileService.writeContactDefinedProfilePicture(
                         identity,
-                        contactDefinedProfilePicture.data,
+                        contactDefinedProfilePicture.toProfilePicture(),
                     )
                 }
 
                 if (userDefinedProfilePicture != null) {
                     fileService.writeUserDefinedProfilePicture(
                         identity,
-                        userDefinedProfilePicture.data,
+                        userDefinedProfilePicture.toProfilePicture(),
                     )
                 }
             }
@@ -164,7 +173,7 @@ class ContactProvider(
             }
 
             if (profilePicture != null) {
-                fileService.writeContactDefinedProfilePicture(identity, profilePicture.data)
+                fileService.writeContactDefinedProfilePicture(identity, profilePicture.toProfilePicture())
             } else {
                 fileService.removeContactDefinedProfilePicture(identity)
             }
@@ -178,8 +187,9 @@ class ContactProvider(
                 throw LibthreemaProviderException.ContractViolation("Contact does not exist")
             }
 
+            val profilePicture = profilePicture?.toProfilePicture()
             if (profilePicture != null) {
-                fileService.writeUserDefinedProfilePicture(identity, profilePicture.data)
+                fileService.writeUserDefinedProfilePicture(identity, profilePicture)
             } else {
                 fileService.removeUserDefinedProfilePicture(identity)
             }

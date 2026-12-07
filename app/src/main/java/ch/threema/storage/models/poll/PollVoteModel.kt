@@ -4,14 +4,16 @@ import ch.threema.data.datatypes.LocalPollChoiceId
 import ch.threema.data.datatypes.LocalPollId
 import java.time.Instant
 
-data class PollVoteModel(
-    var id: Int = 0,
+data class PollVoteModel
+@JvmOverloads
+constructor(
     var pollId: LocalPollId = 0,
     var pollChoiceId: LocalPollChoiceId = 0,
     var votingIdentity: String? = null,
     var selected: Boolean = false,
-    var createdAt: Instant? = null,
-    var modifiedAt: Instant? = null,
+    var createdAt: Instant = Instant.now(),
+    var modifiedAt: Instant = createdAt,
+    var id: Int = 0,
 ) {
     var choice: Int
         get() = if (selected) 1 else 0

@@ -67,7 +67,6 @@ fn main() -> Result<()> {
                     feature = "wasm",
                     derive(tsify::Tsify, serde::Serialize, serde::Deserialize),
                     serde(rename_all = "kebab-case"),
-                    tsify(into_wasm_abi, from_wasm_abi)
                 )]
             "#,
         )

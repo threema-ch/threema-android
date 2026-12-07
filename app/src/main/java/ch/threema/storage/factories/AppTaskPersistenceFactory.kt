@@ -1,8 +1,8 @@
 package ch.threema.storage.factories
 
+import ch.threema.android.buildContentValues
 import ch.threema.storage.DatabaseCreationProvider
 import ch.threema.storage.DatabaseProvider
-import ch.threema.storage.buildContentValues
 import ch.threema.storage.runDelete
 import ch.threema.storage.runQuery
 import net.zetetic.database.sqlcipher.SQLiteDatabase

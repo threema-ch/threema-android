@@ -16,14 +16,14 @@ internal class ReflectedOutgoingGroupCallStartTask(
     outgoingMessage = outgoingMessage,
     message = GroupCallStartMessage.fromReflected(
         message = outgoingMessage,
-        ownIdentity = serviceManager.identityStore.getIdentityString()!!,
+        myIdentity = serviceManager.identityStore.requireIdentityString(),
     ),
     type = CspE2eMessageType.GROUP_CALL_START,
     serviceManager = serviceManager,
 ) {
     private val groupCallManager = serviceManager.groupCallManager
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         logger.info(
             "Processing outgoing reflected group call start message (groupCreator = {}, apiGroupId = {})",
             message.groupCreator,

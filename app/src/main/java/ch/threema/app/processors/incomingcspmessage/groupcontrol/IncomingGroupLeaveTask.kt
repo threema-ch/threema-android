@@ -26,6 +26,7 @@ import ch.threema.domain.stores.ContactStore
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.TriggerSource
 import ch.threema.domain.types.IdentityString
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -41,6 +42,7 @@ class IncomingGroupLeaveTask(
     private val groupCallManager: GroupCallManager by inject()
     private val contactStore: ContactStore by inject()
     private val groupModelRepository: GroupModelRepository by inject()
+    private val outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory by inject()
     private val multiDeviceManager: MultiDeviceManager by inject()
     private val identityBlockedSteps: IdentityBlockedSteps by inject()
     private val validContactsLookupSteps: ValidContactsLookupSteps by inject()
@@ -80,6 +82,7 @@ class IncomingGroupLeaveTask(
             runGroupSyncRequestSteps(
                 creatorContact,
                 groupIdentity,
+                outgoingGroupSyncRequestLogModelFactory,
                 serviceManager,
                 handle,
             )

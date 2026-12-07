@@ -9,6 +9,7 @@ import ch.threema.app.tasks.ReflectLocalGroupLeaveOrDisband
 import ch.threema.app.testutils.TestHelpers
 import ch.threema.app.testutils.clearDatabaseAndCaches
 import ch.threema.data.datatypes.AvailabilityStatus
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.datatypes.ConversationCategory
 import ch.threema.data.datatypes.ConversationSpamReportingState
 import ch.threema.data.datatypes.ConversationVisibility
@@ -65,7 +66,7 @@ class DisbandGroupFlowTest : GroupFlowTest() {
         conversationCategory = ConversationCategory.DEFAULT,
         profilePictureBlobId = null,
         androidContactLookupInfo = null,
-        localAvatarExpires = null,
+        localProfilePictureExpires = null,
         isRestored = false,
         jobTitle = null,
         department = null,
@@ -117,11 +118,11 @@ class DisbandGroupFlowTest : GroupFlowTest() {
 
     @BeforeTest
     fun setup() {
-        clearDatabaseAndCaches(serviceManager)
+        clearDatabaseAndCaches()
 
         assert(myContact.identity == TestHelpers.ensureIdentity(serviceManager))
 
-        contactModelRepository.persistNewContact(initialContactData)
+        contactModelRepository.persistNewContact(initialContactData, ContactCreateReason.USER)
         groupModelRepository.apply {
             persistNewGroup(myInitialGroupModelData)
             persistNewGroup(initialGroupModelData)
@@ -335,7 +336,7 @@ class DisbandGroupFlowTest : GroupFlowTest() {
     fun shouldNotDisbandGroupWhenMdActiveButConnectionIsLost() = runTest {
         // arrange
         val groupModel = groupModelRepository.getByGroupIdentity(myInitialGroupModelData.groupIdentity)
-        val taskManager = ControlledTaskManager(emptyList())
+        val taskManager = ControlledTaskManager()
         val groupFlowDispatcher = getGroupFlowDispatcher(
             setupConfig = SetupConfig.MULTI_DEVICE_ENABLED,
             taskManager = taskManager,

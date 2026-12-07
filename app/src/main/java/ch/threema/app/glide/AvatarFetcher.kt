@@ -8,8 +8,24 @@ import androidx.core.content.ContextCompat
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat
 import ch.threema.app.R
 import ch.threema.app.utils.AvatarConverterUtil
+import ch.threema.app.utils.ContactUtil
+import ch.threema.common.JpegInputStream
+import ch.threema.domain.types.IdentityString
 import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.data.DataFetcher
+import java.io.InputStream
+
+/**
+ * If the given [identity] is a gateway identity, the stream is returned as-is. Otherwise, it is wrapped in a [JpegInputStream] that only produces
+ * bytes if the stream is a jpeg. This ensures that profile pictures of non-gateway identities are not displayed if they are not jpegs, while profile
+ * pictures of gateway identities may be in any format.
+ */
+internal fun InputStream.enforceJpegIfNotGateway(identity: IdentityString): InputStream =
+    if (ContactUtil.isGatewayContact(identity)) {
+        this
+    } else {
+        JpegInputStream(this)
+    }
 
 /**
  * This class provides the basic functionality to build default avatars. It must be overridden by specific avatar fetchers.

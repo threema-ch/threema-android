@@ -10,7 +10,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 
-import org.koin.java.KoinJavaComponent;
 import org.slf4j.Logger;
 import org.webrtc.IceCandidate;
 import org.webrtc.SessionDescription;
@@ -23,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import androidx.annotation.AnyThread;
@@ -32,10 +30,8 @@ import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
-import androidx.work.Data;
-import androidx.work.OneTimeWorkRequest;
-import androidx.work.WorkManager;
 import ch.threema.app.ThreemaApplication;
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.app.eventbus.GlobalEventBuses;
 import ch.threema.app.eventbus.events.VoipCallEvent;
 import ch.threema.app.notifications.CallNotificationManager;
@@ -51,9 +47,10 @@ import ch.threema.app.voip.CallStateSnapshot;
 import ch.threema.app.voip.Config;
 import ch.threema.app.voip.activities.CallActivity;
 import ch.threema.app.voip.managers.VoipListenerManager;
+import ch.threema.app.voip.receivers.CallRejectReceiver;
 import ch.threema.app.voip.receivers.VoipMediaButtonReceiver;
+import ch.threema.app.voip.util.VoipMessageSender;
 import ch.threema.app.voip.util.VoipUtil;
-import ch.threema.base.SessionScoped;
 import ch.threema.base.ThreemaException;
 import ch.threema.data.models.ContactModel;
 import ch.threema.data.models.ContactModelData;
@@ -71,19 +68,16 @@ import ch.threema.domain.protocol.csp.messages.voip.VoipICECandidatesData;
 import ch.threema.domain.protocol.csp.messages.voip.VoipICECandidatesMessage;
 import ch.threema.domain.protocol.csp.messages.voip.VoipMessage;
 import ch.threema.domain.protocol.csp.messages.voip.features.VideoFeature;
+import ch.threema.storage.factories.ContactMessageModelFactory;
 
 import java.util.concurrent.CompletableFuture;
 
 import static ch.threema.android.PendingIntentExtensionsKt.getPendingIntentForActivity;
 import static ch.threema.android.PendingIntentExtensionsKt.getPendingIntentForBroadcast;
-import static ch.threema.android.PendingIntentExtensionsKt.getPendingIntentForService;
 import static ch.threema.app.ThreemaApplication.getAppContext;
 import static ch.threema.app.notifications.NotificationIDs.INCOMING_CALL_NOTIFICATION_ID;
 import static ch.threema.app.utils.IntentDataUtil.PENDING_INTENT_FLAG_MUTABLE;
 import static ch.threema.app.voip.activities.CallActivity.EXTRA_ACCEPT_INCOMING_CALL;
-import static ch.threema.app.voip.services.CallRejectWorkerKt.KEY_CALL_ID;
-import static ch.threema.app.voip.services.CallRejectWorkerKt.KEY_CONTACT_IDENTITY;
-import static ch.threema.app.voip.services.CallRejectWorkerKt.KEY_REJECT_REASON;
 import static ch.threema.app.voip.services.VoipCallService.ACTION_ICE_CANDIDATES;
 import static ch.threema.app.voip.services.VoipCallService.EXTRA_ACTIVITY_MODE;
 import static ch.threema.app.voip.services.VoipCallService.EXTRA_CALL_ID;
@@ -98,9 +92,8 @@ import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
  * <p>
  * This class is (intended to be) thread safe.
  */
-@SessionScoped
 @AnyThread
-public class VoipStateService implements AudioManager.OnAudioFocusChangeListener {
+public class VoipStateService implements AudioManager.OnAudioFocusChangeListener, JavaCompatSessionAware {
     private static final Logger logger = getThreemaLogger("VoipStateService");
     private final static String LIFETIME_SERVICE_TAG = "VoipStateService";
 
@@ -108,11 +101,14 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
     public static final int VIDEO_RENDER_FLAG_INCOMING = 0x01;
     public static final int VIDEO_RENDER_FLAG_OUTGOING = 0x02;
 
-    // system managers
-    private final AudioManager audioManager;
-    private final NotificationManagerCompat notificationManagerCompat;
+    private static final int VOIP_CONNECTION_LINGER = 1000 * 5;
 
-    // Threema services
+    @NonNull
+    private final Context appContext;
+    @NonNull
+    private final AudioManager audioManager;
+    @NonNull
+    private final NotificationManagerCompat notificationManagerCompat;
     @NonNull
     private final ContactService contactService;
     @NonNull
@@ -120,16 +116,15 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
     @NonNull
     private final CallNotificationManager callNotificationManager;
     @NonNull
-    private final LifetimeService lifetimeService;
-
+    private final ContactMessageModelFactory contactMessageModelFactory;
     @NonNull
-    private final DoNotDisturbUtil doNotDisturbUtil = KoinJavaComponent.get(DoNotDisturbUtil.class);
+    private final LifetimeService lifetimeService;
+    @NonNull
+    private final DoNotDisturbUtil doNotDisturbUtil;
     @NonNull
     private final GlobalEventBuses globalEventBuses;
-
-    // App context
     @NonNull
-    private final Context appContext;
+    private final VoipMessageSender voipMessageSender;
 
     // State
     private volatile Boolean initiator = null;
@@ -161,34 +156,38 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
 
     // Pending intents
     private @Nullable PendingIntent acceptIntent;
-    private final @Nullable PendingIntent mediaButtonPendingIntent;
+    private final @NonNull PendingIntent mediaButtonPendingIntent;
 
     // Connection status
     private boolean connectionAcquired = false;
 
-    // Timeouts
-    private static final int RINGING_TIMEOUT_SECONDS = 60;
-    private static final int VOIP_CONNECTION_LINGER = 1000 * 5;
-
     private final AtomicBoolean timeoutReject = new AtomicBoolean(true);
 
     public VoipStateService(
+        @NonNull final Context appContext,
         @NonNull ContactService contactService,
         @NonNull ContactModelRepository contactModelRepository,
         @NonNull CallNotificationManager callNotificationManager,
+        @NonNull ContactMessageModelFactory contactMessageModelFactory,
         @NonNull LifetimeService lifetimeService,
         @NonNull GlobalEventBuses globalEventBuses,
-        @NonNull final Context appContext
+        @NonNull DoNotDisturbUtil doNotDisturbUtil,
+        @NonNull AudioManager audioManager,
+        @NonNull NotificationManagerCompat notificationManagerCompat,
+        @NonNull VoipMessageSender voipMessageSender
     ) {
         this.contactService = contactService;
         this.contactModelRepository = contactModelRepository;
         this.callNotificationManager = callNotificationManager;
+        this.contactMessageModelFactory = contactMessageModelFactory;
         this.lifetimeService = lifetimeService;
         this.globalEventBuses = globalEventBuses;
+        this.voipMessageSender = voipMessageSender;
         this.appContext = appContext;
         this.candidatesCache = new HashMap<>();
-        this.notificationManagerCompat = NotificationManagerCompat.from(appContext);
-        this.audioManager = (AudioManager) appContext.getSystemService(Context.AUDIO_SERVICE);
+        this.doNotDisturbUtil = doNotDisturbUtil;
+        this.notificationManagerCompat = notificationManagerCompat;
+        this.audioManager = audioManager;
 
         Intent mediaButtonIntent = new Intent(Intent.ACTION_MEDIA_BUTTON);
         mediaButtonIntent.setClass(appContext, VoipMediaButtonReceiver.class);
@@ -477,8 +476,8 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
     /**
      * Create a new accept intent for the specified call ID / identity.
      */
-    public static Intent createAcceptIntent(long callId, @NonNull String identity) {
-        final Intent intent = new Intent(getAppContext(), CallActivity.class);
+    public static Intent createAcceptIntent(Context context, long callId, @NonNull String identity) {
+        final Intent intent = new Intent(context, CallActivity.class);
         intent.putExtra(EXTRA_CALL_ID, callId);
         intent.putExtra(EXTRA_CONTACT_IDENTITY, identity);
         intent.putExtra(EXTRA_IS_INITIATOR, false);
@@ -491,31 +490,13 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
     /**
      * Create a new reject intent for the specified call ID / identity.
      */
-    private static Intent createRejectIntent(long callId, @NonNull String identity) {
-        final Intent intent = new Intent(getAppContext(), CallRejectService.class);
-        intent.putExtra(EXTRA_CALL_ID, callId);
-        intent.putExtra(EXTRA_CONTACT_IDENTITY, identity);
-        intent.putExtra(EXTRA_IS_INITIATOR, false);
-        intent.putExtra(CallRejectService.EXTRA_REJECT_REASON, VoipCallAnswerData.RejectReason.REJECTED);
-        return intent;
-    }
-
-    /**
-     * Creates a reject work request builder.
-     *
-     * @param callId       the call id of the call to be rejected
-     * @param identity     the contact identity of the call partner
-     * @param rejectReason the reject reason
-     * @return a work request builder
-     */
-    private static OneTimeWorkRequest.Builder createRejectWorkRequestBuilder(long callId, @NonNull String identity, byte rejectReason) {
-        return new OneTimeWorkRequest.Builder(RejectIntentServiceWorker.class)
-            .setInputData(new Data.Builder()
-                .putLong(KEY_CALL_ID, callId)
-                .putString(KEY_CONTACT_IDENTITY, identity)
-                .putByte(KEY_REJECT_REASON, rejectReason
-                ).build()
-            );
+    private static Intent createRejectIntent(Context context, long callId, @NonNull String identity) {
+        return CallRejectReceiver.buildIntent(
+            context,
+            identity,
+            callId,
+            VoipCallAnswerData.RejectReason.REJECTED
+        );
     }
 
     /**
@@ -611,19 +592,15 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
             return false;
         }
 
-        // Handle some reasons for rejecting calls...
-        Byte rejectReason = null; // Set to non-null in order to reject the call
-        boolean silentReject = false; // Set to true if you don't want a "missed call" chat message
+        // Handle some reasons for ignoring calls
         if (!ConfigUtils.isCallsEnabled()) {
             // Calls disabled
-            logCallInfo(callId, "Rejecting call from {} (disabled)", contactModel.getIdentity());
-            rejectReason = VoipCallAnswerData.RejectReason.DISABLED;
-            silentReject = true;
+            logCallInfo(callId, "Ignoring call from {} (calls are disabled)", contactModel.getIdentity());
+            return true;
         } else if (!this.validateOfferData(callOfferData.getOfferData())) {
             // Offer invalid
-            logCallWarning(callId, "Rejecting call from {} (invalid offer)", contactModel.getIdentity());
-            rejectReason = VoipCallAnswerData.RejectReason.UNKNOWN;
-            silentReject = true;
+            logCallWarning(callId, "Ignoring call from {} (invalid offer)", contactModel.getIdentity());
+            return true;
         } else if (!this.callState.isIdle()) {
             // Another call is already active
             logCallInfo(callId, "Received a call offer while a call is already running with {}", peerIdentity);
@@ -637,28 +614,19 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
                 return false;
             }
 
-            // If it is a different call, we reject it because there is already a call running.
-            logCallInfo(callId, "Rejecting call from {} (busy)", contactModel.getIdentity());
-            rejectReason = VoipCallAnswerData.RejectReason.BUSY;
+            // If it is a different call, we simply ignore it.
+            logCallInfo(callId, "Ignoring call from {} (busy)", contactModel.getIdentity());
+            return true;
         } else if (VoipUtil.isPSTNCallOngoing(this.appContext)) {
             // A PSTN call is ongoing
-            logCallInfo(callId, "Rejecting call from {} (PSTN call ongoing)", contactModel.getIdentity());
-            rejectReason = VoipCallAnswerData.RejectReason.BUSY;
+            logCallInfo(callId, "Ignoring call from {} (PSTN call ongoing)", contactModel.getIdentity());
+            return true;
         } else if (doNotDisturbUtil.isDoNotDisturbActive()) {
             // Called outside working hours
-            logCallInfo(callId, "Rejecting call from {} (called outside of working hours)", contactModel.getIdentity());
-            rejectReason = VoipCallAnswerData.RejectReason.OFF_HOURS;
+            logCallInfo(callId, "Ignoring call from {} (called outside of working hours)", contactModel.getIdentity());
+            return true;
         } else if (ConfigUtils.hasInvalidCredentials()) {
-            logCallInfo(callId, "Rejecting call from {} (credentials have been revoked)", contactModel.getIdentity());
-            rejectReason = VoipCallAnswerData.RejectReason.UNKNOWN;
-        }
-
-        if (rejectReason != null) {
-            try {
-                this.sendRejectCallAnswerMessage(contactModel, callId, rejectReason, !silentReject);
-            } catch (ThreemaException e) {
-                logger.error(callId + ": Could not send reject call message", e);
-            }
+            logCallInfo(callId, "Ignoring call from {} (credentials have been revoked)", contactModel.getIdentity());
             return true;
         }
 
@@ -674,7 +642,7 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
 
         // If the call is accepted, let VoipCallService know
         // and set flag to cancel on watch to true as this call flow is initiated and handled from the Phone
-        final Intent answerIntent = createAcceptIntent(callId, callerIdentity);
+        final Intent answerIntent = createAcceptIntent(appContext, callId, callerIdentity);
         Bundle bundle = new Bundle();
         bundle.putBoolean(EXTRA_CANCEL_WEAR, true);
         answerIntent.putExtras(bundle);
@@ -686,13 +654,8 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
         );
         this.acceptIntent = accept;
 
-        // If the call is rejected, start the CallRejectService
-        final Intent rejectIntent = createRejectIntent(
-            callId,
-            callerIdentity
-        );
-
-        final PendingIntent reject = getPendingIntentForService(
+        final Intent rejectIntent = createRejectIntent(appContext, callId, callerIdentity);
+        final PendingIntent reject = getPendingIntentForBroadcast(
             this.appContext,
             -IdUtil.getContactTempId(contactModel.getIdentity()),
             rejectIntent,
@@ -731,14 +694,8 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
         try {
             this.sendCallRingingMessage(contactModel, callId);
         } catch (ThreemaException e) {
-            logger.error(callId + ": Could not send ringing message", e);
+            logger.error("{}: Could not send ringing message", callId, e);
         }
-
-        // Reject the call after a while
-        OneTimeWorkRequest rejectWork = createRejectWorkRequestBuilder(callId, callerIdentity, VoipCallAnswerData.RejectReason.TIMEOUT)
-            .setInitialDelay(RINGING_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .build();
-        WorkManager.getInstance(appContext).enqueue(rejectWork);
 
         // Notify listeners
         VoipListenerManager.messageListener.handle(listener -> {
@@ -757,7 +714,7 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
      * @return true if messages was successfully processed
      */
     @WorkerThread
-    public synchronized boolean handleCallAnswer(final VoipCallAnswerMessage msg) {
+    public synchronized void handleCallAnswer(final VoipCallAnswerMessage msg) {
         final VoipCallAnswerData callAnswerData = msg.getData();
         if (callAnswerData != null) {
             // Validate Call ID
@@ -767,19 +724,19 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
                     "Call answer received for an invalid call ID ({}, local={}), ignoring",
                     callId, this.callState.getCallId()
                 );
-                return true;
+                return;
             }
 
             // Ensure that an answer wasn't already received
             if (this.callState.answerReceived()) {
                 logCallWarning(callId, "Received extra answer, ignoring");
-                return true;
+                return;
             }
 
             // Ensure that action was set
             if (callAnswerData.getAction() == null) {
                 logCallWarning(callId, "Call answer received without action, ignoring");
-                return true;
+                return;
             }
 
             switch (callAnswerData.getAction()) {
@@ -814,8 +771,6 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
                 }
             });
         }
-
-        return true;
     }
 
     /**
@@ -886,7 +841,7 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
      * @return true if message was successfully processed
      */
     @WorkerThread
-    public synchronized boolean handleCallRinging(final VoipCallRingingMessage msg) {
+    public synchronized void handleCallRinging(final VoipCallRingingMessage msg) {
         final CallStateSnapshot state = this.callState.getStateSnapshot();
 
         // Validate Call ID
@@ -900,7 +855,7 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
                 "Call ringing message received from {} for an invalid Call ID ({}, local={}), ignoring",
                 msg.getFromIdentity(), callId, state.getCallId()
             );
-            return true;
+            return;
         }
 
         logCallInfo(callId, "Call ringing message received from {}", msg.getFromIdentity());
@@ -912,7 +867,7 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
                 "Call ringing message from {} ignored, call state is {}",
                 msg.getFromIdentity(), state.getName()
             );
-            return true;
+            return;
         }
 
         // Notify listeners
@@ -922,8 +877,6 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
                 listener.onRinging(identity, msg.getData());
             }
         });
-
-        return true;
     }
 
     /**
@@ -933,7 +886,7 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
      * @return true if message was successfully processed
      */
     @WorkerThread
-    public synchronized boolean handleRemoteCallHangup(@NonNull final VoipCallHangupMessage voipCallHangupMessage) {
+    public synchronized void handleRemoteCallHangup(@NonNull final VoipCallHangupMessage voipCallHangupMessage) {
         // Validate Call ID
         //
         // NOTE: Hangup messages from older Threema versions may not have any associated data!
@@ -945,13 +898,13 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
         if (!this.isCallIdValid(callId)) {
             if (isMissedCall(voipCallHangupMessage, callId)) {
                 handleMissedCall(voipCallHangupMessage, callId, false);
-                return true;
+                return;
             }
             logger.info(
                 "Call hangup message received from {} for an invalid Call ID ({}, local={}), ignoring",
                 voipCallHangupMessage.getFromIdentity(), callId, this.callState.getCallId()
             );
-            return false;
+            return;
         }
 
         logCallInfo(callId, "Call hangup message received from {}", voipCallHangupMessage.getFromIdentity());
@@ -985,8 +938,6 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
         } else if (prevState.isCalling() && duration != null) {
             globalEventBuses.getVoipCalls().emit(VoipCallEvent.Finished.javaCreate(callId, voipCallHangupMessage.getFromIdentity(), !incoming, duration));
         }
-
-        return true;
     }
 
     /**
@@ -1038,14 +989,14 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
      * @param callId the call id
      * @return {@code true} if it is a missed call, {@code false} otherwise
      */
-    public boolean isMissedCall(VoipMessage msg, long callId) {
+    public boolean isMissedCall(@NonNull VoipMessage voipMessage, long callId) {
         if (recentCallIds.contains(callId)) {
             logger.info("No missed call: call id {} is contained in recent call ids", callId);
             return false;
         }
         // Limit the check to the last 4 calls. Note that only call status messages with the
         // contact of this hangup message are considered.
-        if (contactService.createReceiver(contactService.getByIdentity(msg.getFromIdentity())).hasVoipCallStatus(callId, 4)) {
+        if (contactMessageModelFactory.hasVoipStatusForCallId(voipMessage.getFromIdentity(), callId, 4)) {
             logger.info("No missed call: call id {} found in database", callId);
             return false;
         }
@@ -1062,7 +1013,8 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
      * @throws IllegalArgumentException if the session description is not valid for an offer message.
      * @throws IllegalStateException    if the call state is not INITIALIZING
      */
-    public synchronized void sendCallOfferMessage(
+    @WorkerThread
+    public void sendCallOfferMessage(
         @NonNull ContactModel receiver,
         final long callId,
         @NonNull SessionDescription sessionDescription,
@@ -1078,7 +1030,13 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
                     " session description is not valid for an offer message");
         }
 
-        final CallStateSnapshot state = this.callState.getStateSnapshot();
+        // Do not hold the lock while sending the message below: the scheduled task may re-enter this
+        // service (e.g. via addRequiredMessageId), which would deadlock, as the lock is still held
+        // while waiting for the task to complete.
+        final CallStateSnapshot state;
+        synchronized (this) {
+            state = this.callState.getStateSnapshot();
+        }
         if (!state.isInitializing()) {
             throw new IllegalStateException("Called sendCallOfferMessage in state " + state.getName());
         }
@@ -1094,7 +1052,10 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
         if (videoCall) {
             callOfferData.addFeature(new VideoFeature());
         }
-        contactService.createReceiver(receiver).sendVoipCallOfferMessage(callOfferData);
+        boolean voipCallOfferSent = voipMessageSender.sendVoipOfferMessageBlocking(callOfferData, receiver.getIdentity());
+        if (!voipCallOfferSent) {
+            throw new ThreemaException("Voip offer message has not been sent");
+        }
 
         logCallInfo(callId, "Call offer enqueued to {}", receiver.getIdentity());
         logCallInfo(callId, "  Offer features: {}", callOfferData.getFeatures());
@@ -1109,6 +1070,7 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
      * @throws ThreemaException         if enqueuing the message fails.
      * @throws IllegalArgumentException if the session description is not valid for an offer message.
      */
+    @WorkerThread
     public void sendAcceptCallAnswerMessage(
         @NonNull ContactModel receiver,
         final long callId,
@@ -1127,9 +1089,8 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
 
     /**
      * Reject a call from the specified contact.
-     *
-     * @throws ThreemaException if enqueuing the message fails.
      */
+    @WorkerThread
     public void sendRejectCallAnswerMessage(
         final @NonNull ContactModel receiver,
         final long callId,
@@ -1140,9 +1101,8 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
 
     /**
      * Reject a call from the specified contact.
-     *
-     * @throws ThreemaException if enqueuing the message fails.
      */
+    @WorkerThread
     public void sendRejectCallAnswerMessage(
         final @NonNull ContactModel receiver,
         final long callId,
@@ -1150,9 +1110,11 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
         boolean notifyEventBus
     ) throws ThreemaException, IllegalArgumentException {
         logCallInfo(callId, "Sending reject call answer message (reason={})", reason);
-        this.sendCallAnswerMessage(receiver, callId, null, VoipCallAnswerData.Action.REJECT, reason, null);
+        final boolean voipCallAnswerSent = this.sendCallAnswerMessage(receiver, callId, null, VoipCallAnswerData.Action.REJECT, reason, null);
 
-        if (notifyEventBus) {
+        // Only notify the event bus if the reject message was actually sent, as the call outcome is only decided on the device that sent it
+        // (otherwise a sibling device has already answered or rejected it).
+        if (voipCallAnswerSent && notifyEventBus) {
             logCallInfo(callId, "Notifying event bus about call rejection");
             switch (reason) {
                 case VoipCallAnswerData.RejectReason.BUSY:
@@ -1172,15 +1134,20 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
      *
      * @param videoCall If set to TRUE, then the `video` call feature
      *                  will be sent along in the answer.
+     * @return {@code true} if the answer message was sent, {@code false} if it was not sent
+     *         (e.g. because the call has already been answered on a sibling device).
+     * @throws ThreemaException if the action is {@link VoipCallAnswerData.Action#ACCEPT} and the answer
+     *                          message was not sent.
      */
-    private void sendCallAnswerMessage(
+    @WorkerThread
+    private boolean sendCallAnswerMessage(
         @NonNull ContactModel receiver,
         final long callId,
         @Nullable SessionDescription sessionDescription,
         byte action,
         @Nullable Byte rejectReason,
         @Nullable Boolean videoCall
-    ) throws IllegalArgumentException, IllegalStateException {
+    ) throws IllegalArgumentException, IllegalStateException, ThreemaException {
         logCallInfo(callId, "Sending call answer message");
         final VoipCallAnswerData callAnswerData = new VoipCallAnswerData()
             .setCallId(callId)
@@ -1212,10 +1179,20 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
             throw new IllegalArgumentException("Invalid action, missing session description or missing reject reason");
         }
 
-        contactService.createReceiver(receiver).sendVoipCallAnswerMessage(callAnswerData);
+        boolean voipCallAnswerSent = voipMessageSender.sendVoipCallAnswerMessageBlocking(callAnswerData, receiver.getIdentity());
 
-        logCallInfo(callId, "Call answer enqueued to {}: {}", receiver.getIdentity(), callAnswerData.getActionDescription());
-        logCallInfo(callId, "  Answer features: {}", callAnswerData.getFeatures());
+        if (voipCallAnswerSent) {
+            logCallInfo(callId, "Call answer enqueued to {}: {}", receiver.getIdentity(), callAnswerData.getActionDescription());
+            logCallInfo(callId, "  Answer features: {}", callAnswerData.getFeatures());
+            return true;
+        } else if (action == VoipCallAnswerData.Action.ACCEPT) {
+            // The call could not be accepted (e.g. it was already answered on a sibling device), so the local
+            // acceptance must be aborted by the caller.
+            throw new ThreemaException("Voip answer message has not been sent");
+        } else {
+            logCallWarning(callId, "Call answer could not be sent");
+            return false;
+        }
     }
 
     /**
@@ -1256,8 +1233,9 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
     }
 
     /**
-     * Send a ringing message to the specified contact.
+     * Send a ringing message to the specified contact. Note that the message is just scheduled and the actual sending is not awaited.
      */
+    @WorkerThread
     private synchronized void sendCallRingingMessage(
         @NonNull ContactModel contactModel,
         final long callId
@@ -1270,7 +1248,7 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
         final VoipCallRingingData callRingingData = new VoipCallRingingData()
             .setCallId(callId);
 
-        contactService.createReceiver(contactModel).sendVoipCallRingingMessage(callRingingData);
+        voipMessageSender.scheduleVoipCallRingingMessage(callRingingData, contactModel.getIdentity());
         logCallInfo(callId, "Call ringing message enqueued to {}", contactModel.getIdentity());
     }
 
@@ -1289,7 +1267,7 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
         final VoipCallHangupData callHangupData = new VoipCallHangupData()
             .setCallId(callId);
 
-        contactService.createReceiver(contactModel).sendVoipCallHangupMessage(callHangupData);
+        voipMessageSender.scheduleVoipCallHangupMessage(callHangupData, contactModel.getIdentity());
         logCallInfo(
             callId,
             "Call hangup message enqueued to {} (prevState={}, duration={})",
@@ -1335,7 +1313,7 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
     /**
      * Clear the canddidates cache for the specified identity.
      */
-    void clearCandidatesCache(String identity) {
+    public void clearCandidatesCache(String identity) {
         logger.debug("Clearing candidates cache for {}", identity);
         synchronized (this.candidatesCache) {
             this.candidatesCache.remove(identity);
@@ -1359,7 +1337,7 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
      *                     being established) or CallActivity.ACTION_DISCONNECTED (if a previously
      *                     established call was disconnected).
      */
-    void cancelCallNotification(@NonNull String identity, @NonNull String cancelReason) {
+    public void cancelCallNotification(@NonNull String identity, @NonNull String cancelReason) {
         // Cancel fullscreen activity launched by notification first
         VoipUtil.sendVoipBroadcast(appContext, cancelReason);
         appContext.stopService(new Intent(ThreemaApplication.getAppContext(), VoipCallService.class));
@@ -1543,5 +1521,24 @@ public class VoipStateService implements AudioManager.OnAudioFocusChangeListener
     @Override
     public void onAudioFocusChange(int focusChange) {
         logger.info("Audio Focus change: {}", focusChange);
+    }
+
+    @Override
+    public void onSessionEndedJavaCompat() {
+        callState.setIdle();
+        callStartTimestamp = null;
+        isPeerRinging = false;
+        messageIds.clear();
+        peerIdentity = null;
+        offerMap.clear();
+        initiator = null;
+        acceptIntent = null;
+        connectionAcquired = false;
+        timeoutReject.set(true);
+        videoContextFuture = new CompletableFuture<>();
+        videoContext = null;
+        recentCallIds.clear();
+        candidatesCache.clear();
+        videoRenderMode = VIDEO_RENDER_FLAG_NONE;
     }
 }

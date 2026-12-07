@@ -523,6 +523,12 @@ Introduzca una pregunta para su sondeo.</string>
     <string name="prefs_title_remove_wallpapers">Quitar todos los fondos de pantalla</string>
     <string name="really_remove_wallpapers">¿Está seguro de que quiere quitar todos los fondos de pantalla?</string>
     <string name="wallpapers_removed">Se han quitado los fondos de pantalla</string>
+    <string name="prefs_sum_remove_duplicate_contact_names">Corrige el problema de asignar varias veces nombres de forma incorrecta</string>
+    <string name="prefs_title_remove_duplicate_contact_names">Limpieza de contactos</string>
+    <!-- Confirmation dialog text shown before removing duplicate contact names. %1$s is a placeholder for the contact name that will be removed, %2$d is a placeholder for the number of contacts that share that name. -->
+    <string name="remove_duplicate_contact_names_warning">El nombre «%1$s» se quitará de %2$d contactos. Los contactos se conservarán y se mostrarán con su apodo o, en su lugar, con su ID de Threema. Esto puede ayudar a solucionar los problemas causados por datos de contacto dañados. ¿Desea continuar?</string>
+    <string name="duplicate_contact_names_removed">Se han eliminado los nombres de contactos duplicados</string>
+    <string name="no_duplicate_contact_names_found">No se han encontrado contactos con el mismo nombre</string>
     <string name="invalid_backup">Copia de seguridad no válida. No se puede restaurar.</string>
     <string name="invalid_zip_restore_failed">La restauración ha fallado. La copia de seguridad no es válida: %1$s</string>
     <string name="revocation_explain">La contraseña introducida aquí le permitirá revocar el ID desde https://myid.threema.ch/revoke en caso de que lo pierda o se lo roben.</string>
@@ -636,6 +642,8 @@ almacenado.</string>
     <string name="confirm_your_pin">Confirme su PIN</string>
     <string name="too_many_incorrect_attempts">Demasiados intentos incorrectos. Pruebe de nuevo en %s segundos.</string>
     <string name="no_lockscreen_set">No se ha establecido ninguna pantalla de bloqueo del sistema.</string>
+    <!-- Error message shown in toast when the user tries to access a screen that requires biometric authentication, but no biometrics are available -->
+    <string name="error_biometrics_unavailable">No hay ningún bloqueo de pantalla del sistema biométrico disponible.</string>
     <string name="on">sí</string>
     <string name="off">no</string>
     <string name="new_wizard_select_country">Código de país</string>
@@ -1393,7 +1401,7 @@ almacenado.</string>
     <string name="spam_report_dialog_block_checkbox">Bloquear también el contacto y eliminar chat</string>
     <string name="spam_report_dialog_title">Reportar a %s</string>
     <string name="spam_successfully_reported">El ID se ha reportado como envío de spam.</string>
-    <string name="spam_error_reporting">Se ha producido un error al reportar spam: %s</string>
+    <string name="spam_error_reporting">Se ha producido un error al reportar spam</string>
     <string name="spam_report_short">Reportar</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="wizard_incompatible_contact_sync_params">Se han establecido parámetros MDM incompatibles. El parámetro MDM th_contact_sync de ${app_name_short} no se puede establecer en verdadero si se ha establecido la restricción de usuario DISALLOW_MODIFY_ACCOUNTS. Contacte con el administrador de su dispositivo.</string>
@@ -1422,7 +1430,6 @@ almacenado.</string>
     <string name="prefs_summary_hibernation_api_32">Para evitar que el sistema pause ${app_name} tras un periodo prolongado de inactividad, desactiva el ajuste del sistema \"Eliminar permisos y liberar espacio\".</string>
     <!-- ${app_name} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="prefs_summary_hibernation_api">Para evitar que el sistema pause ${app_name} tras un periodo prolongado de inactividad, desactiva el ajuste del sistema \"Pausar actividad de la app cuando no esté en uso\".</string>
-    <string name="unable_to_fetch_configuration">No hemos podido acceder a los datos del servidor de configuración. Inténtalo de nuevo más tarde.</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="rogue_device_warning"><![CDATA[Se ha detectado una conexión desde otro dispositivo con la misma ID de ${app_name_short}. ¿Ha utilizado recientemente su ${app_name_short} ID en otro dispositivo?<br><br>Si es así, ignore este mensaje.<br><br>Si no lo ha hecho, su clave privada podría verse comprometida. <a href="https://threema.com/faq/another_connection">siga nuestras sugerencias</a> para proteger su dispositivo y sus datos antes de crear una nueva ID.]]></string>
     <string name="fetch2_failure">Error en la sincronización con el servidor de aprovisionamiento.</string>
@@ -1565,6 +1572,10 @@ almacenado.</string>
     <string name="problemsolver_title_android_version_deprecated">Esta versión de Android pronto dejará de ser compatible</string>
     <!-- Details of warning message that informs the user that the version of Android they are using will soon no longer be supported. ${app_name} is a placeholder that should be kept as-is and not translated. -->
     <string name="problemsolver_explain_android_version_deprecated">Utiliza un dispositivo Android que ya no recibe actualizaciones de software. Por motivos de seguridad, ${app_name} pronto dejará de ser compatible con esta versión de Android.</string>
+    <!-- Title of warning message that informs the user that their app is no longer supported. -->
+    <string name="problemsolver_title_android_version_retired">Esta aplicación ya no está actualizada</string>
+    <!-- Details of warning message that informs the user that their app is no longer supported. ${company_name}, ${app_name} and ${app_name_short} are placeholders that need to be kept as-is and not translated. -->
+    <string name="problemsolver_explain_android_version_retired">Está usando una versión desfasada de Android que, por motivos de seguridad, ya no es compatible con ${company_name}. Esto significa que ya no recibirá actualizaciones de la aplicación ${app_name}. Para seguir usando ${app_name_short} y todas sus funciones, actualice a la versión actual del sistema operativo.</string>
     <string name="problemsolver_to_settings">A la configuración</string>
     <!-- Label on button to dismiss/hide a warning -->
     <string name="problemsolver_dismiss">Descartar</string>

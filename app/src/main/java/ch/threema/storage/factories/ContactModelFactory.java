@@ -254,7 +254,7 @@ public class ContactModelFactory extends ModelFactory {
                         ? AcquaintanceLevel.GROUP_OR_DELETED
                         : AcquaintanceLevel.DIRECT
                 )
-                .setLocalAvatarExpires(cHelper.getInstant(ContactModel.COLUMN_LOCAL_AVATAR_EXPIRES))
+                .setLocalProfilePictureExpires(cHelper.getInstant(ContactModel.COLUMN_LOCAL_PROFILE_PICTURE_EXPIRES))
                 .setProfilePicBlobID(cHelper.getBlob(ContactModel.COLUMN_PROFILE_PIC_BLOB_ID))
                 .setDateCreated(cHelper.getInstant(ContactModel.COLUMN_CREATED_AT))
                 .setLastUpdate(cHelper.getInstant(ContactModel.COLUMN_LAST_UPDATE_AT))
@@ -386,7 +386,7 @@ public class ContactModelFactory extends ModelFactory {
                     "`" + ContactModel.COLUMN_ANDROID_CONTACT_LOOKUP_KEY + "` VARCHAR ," +
                     "`" + ContactModel.COLUMN_FEATURE_MASK + "` INTEGER DEFAULT 0 NOT NULL ," +
                     "`" + ContactModel.COLUMN_ID_COLOR_INDEX + "` INTEGER ," +
-                    "`" + ContactModel.COLUMN_LOCAL_AVATAR_EXPIRES + "` BIGINT," +
+                    "`" + ContactModel.COLUMN_LOCAL_PROFILE_PICTURE_EXPIRES + "` BIGINT," +
                     "`" + ContactModel.COLUMN_IS_WORK + "` TINYINT DEFAULT 0," +
                     "`" + ContactModel.COLUMN_TYPE + "` INT DEFAULT 0," +
                     "`" + ContactModel.COLUMN_PROFILE_PIC_BLOB_ID + "` BLOB DEFAULT NULL," +

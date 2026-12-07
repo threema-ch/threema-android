@@ -1,11 +1,11 @@
 package ch.threema.data.repositories
 
 import android.database.sqlite.SQLiteException
+import ch.threema.app.di.LazilyCreatedSessionAware
 import ch.threema.app.eventbus.GlobalEventBuses
 import ch.threema.app.eventbus.GlobalEventFlows
 import ch.threema.app.eventbus.events.GroupEvent
 import ch.threema.app.multidevice.MultiDeviceManager
-import ch.threema.base.SessionScoped
 import ch.threema.base.ThreemaException
 import ch.threema.common.DispatcherProvider
 import ch.threema.data.IdentityProvider
@@ -26,7 +26,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-@SessionScoped
 class GroupModelRepository(
     // Note: Synchronize access
     private val cache: ModelTypeCache<GroupIdentity, GroupModel>,
@@ -36,9 +35,9 @@ class GroupModelRepository(
     private val taskManager: TaskManager,
     private val globalEventBuses: GlobalEventBuses,
     private val globalEventFlows: GlobalEventFlows,
-    dispatcherProvider: DispatcherProvider,
-) {
-    private val coroutineScope = CoroutineScope(dispatcherProvider.worker)
+    private val dispatcherProvider: DispatcherProvider,
+) : LazilyCreatedSessionAware {
+    private var coroutineScope: CoroutineScope? = null
 
     private object GroupModelRepositoryToken : RepositoryToken
 
@@ -46,24 +45,41 @@ class GroupModelRepository(
         identityProvider.requireIdentityString()
     }
 
-    init {
-        coroutineScope.launch {
-            globalEventFlows.groups.collect { event ->
-                when (event) {
-                    is GroupEvent.GroupUpdated -> onModified(event.groupIdentity)
-                    is GroupEvent.NewMember -> onModified(event.groupIdentity)
-                    is GroupEvent.MemberKicked -> onModified(event.groupIdentity)
-                    is GroupEvent.MemberLeft -> onModified(event.groupIdentity)
-                    is GroupEvent.UserLeftGroup -> onModified(event.groupIdentity)
-                    is GroupEvent.GroupRenamed -> onModified(event.groupIdentity)
-                    is GroupEvent.NewGroup,
-                    is GroupEvent.GroupProfilePictureUpdated,
-                    is GroupEvent.GroupRemoved,
-                    is GroupEvent.GroupStateChanged,
-                    -> Unit
+    override suspend fun onSessionStarted() {
+        monitorGroupEvents()
+    }
+
+    override fun onCreatedDuringSession() {
+        monitorGroupEvents()
+    }
+
+    private fun monitorGroupEvents() {
+        coroutineScope?.cancel()
+        coroutineScope = CoroutineScope(dispatcherProvider.worker)
+            .apply {
+                launch {
+                    globalEventFlows.groups.collect { event ->
+                        when (event) {
+                            is GroupEvent.GroupUpdated -> onModified(event.groupIdentity)
+                            is GroupEvent.NewMember -> onModified(event.groupIdentity)
+                            is GroupEvent.MemberKicked -> onModified(event.groupIdentity)
+                            is GroupEvent.MemberLeft -> onModified(event.groupIdentity)
+                            is GroupEvent.UserLeftGroup -> onModified(event.groupIdentity)
+                            is GroupEvent.GroupRenamed -> onModified(event.groupIdentity)
+                            is GroupEvent.NewGroup,
+                            is GroupEvent.GroupProfilePictureUpdated,
+                            is GroupEvent.GroupRemoved,
+                            is GroupEvent.GroupStateChanged,
+                            -> Unit
+                        }
+                    }
                 }
             }
-        }
+    }
+
+    override suspend fun onSessionEnded() {
+        coroutineScope?.cancel()
+        coroutineScope = null
     }
 
     private fun onModified(groupIdentity: GroupIdentity) {
@@ -395,15 +411,11 @@ class GroupModelRepository(
      * Return the database row ids for the given [groupIdentities]. The returned map might be empty of a subset of [groupIdentities].
      */
     fun getGroupDatabaseIdsByGroupIdentities(groupIdentities: Set<GroupIdentity>): Map<GroupIdentity, GroupDatabaseId> =
-        if (!groupIdentities.isEmpty()) {
+        if (groupIdentities.isNotEmpty()) {
             databaseBackend.getGroupDatabaseIdsByGroupIdentities(groupIdentities)
         } else {
             emptyMap()
         }
-
-    fun destroy() {
-        coroutineScope.cancel()
-    }
 
     private fun DbGroup.toModel(): GroupModel =
         GroupModel(

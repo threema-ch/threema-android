@@ -36,8 +36,7 @@ pub mod task;
 #[cfg_attr(
     feature = "wasm",
     derive(tsify::Tsify, serde::Deserialize),
-    serde(tag = "platform", rename_all = "kebab-case", rename_all_fields = "camelCase"),
-    tsify(from_wasm_abi)
+    serde(tag = "platform", rename_all = "kebab-case", rename_all_fields = "camelCase")
 )]
 pub enum ClientInfo {
     /// Android.
@@ -488,8 +487,8 @@ impl ConversationId {
 impl TryFrom<&protobuf::d2d::conversation_id::Id> for ConversationId {
     type Error = ThreemaIdError;
 
-    fn try_from(conversation: &protobuf::d2d::conversation_id::Id) -> Result<Self, Self::Error> {
-        Ok(match conversation {
+    fn try_from(conversation_id: &protobuf::d2d::conversation_id::Id) -> Result<Self, Self::Error> {
+        Ok(match conversation_id {
             protobuf::d2d::conversation_id::Id::Contact(contact_identity) => {
                 Self::Contact(ThreemaId::try_from(contact_identity.as_str())?)
             },
@@ -503,8 +502,8 @@ impl TryFrom<&protobuf::d2d::conversation_id::Id> for ConversationId {
     }
 }
 impl From<&ConversationId> for protobuf::d2d::ConversationId {
-    fn from(conversation: &ConversationId) -> Self {
-        let id = match conversation {
+    fn from(conversation_id: &ConversationId) -> Self {
+        let id = match conversation_id {
             ConversationId::Contact(contact_identity) => {
                 protobuf::d2d::conversation_id::Id::Contact(contact_identity.as_str().to_owned())
             },
@@ -874,7 +873,7 @@ impl fmt::Debug for Nonce {
 }
 
 /// A nonce hashed with HMAC-SHA256 using the identity as key.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Name)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Name)]
 #[cfg_attr(test, derive(Debug))]
 pub struct HashedNonce(pub [u8; Self::LENGTH]);
 impl HashedNonce {

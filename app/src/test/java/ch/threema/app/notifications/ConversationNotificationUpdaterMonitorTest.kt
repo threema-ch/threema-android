@@ -8,7 +8,7 @@ import ch.threema.app.services.GroupService
 import ch.threema.app.services.LockAppService
 import ch.threema.app.services.notification.ConversationMessageNotification
 import ch.threema.app.services.notification.NotificationService
-import ch.threema.app.test.koinTestModuleRule
+import ch.threema.app.test.mockAppReady
 import ch.threema.data.IdentityProvider
 import ch.threema.data.datatypes.ContactConversationId
 import ch.threema.data.datatypes.GroupIdentity
@@ -33,7 +33,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import org.junit.Rule
 import testdata.TestData.Identities.ME
 import testdata.TestData.Identities.OTHER_1
 
@@ -51,13 +50,6 @@ class ConversationNotificationUpdaterMonitorTest {
     private lateinit var lockStateFlow: MutableStateFlow<LockAppService.LockState>
     private lateinit var conversationNotificationUpdaterMonitor: ConversationNotificationUpdaterMonitor
 
-    @get:Rule
-    val koinTestRule = koinTestModuleRule {
-        factory<NotificationService> { notificationServiceMock }
-        factory<ConversationService> { conversationServiceMock }
-        factory<GroupService> { groupServiceMock }
-    }
-
     @BeforeTest
     fun setUp() {
         conversationNotificationConverterMock = mockk()
@@ -72,6 +64,10 @@ class ConversationNotificationUpdaterMonitorTest {
         messageEvents = MutableSharedFlow()
         lockStateFlow = MutableStateFlow(LockAppService.LockState.UNLOCKED)
         conversationNotificationUpdaterMonitor = ConversationNotificationUpdaterMonitor(
+            appStartupMonitor = mockAppReady(),
+            notificationService = notificationServiceMock,
+            conversationService = conversationServiceMock,
+            groupService = groupServiceMock,
             globalEventFlows = mockk {
                 every { conversations } returns conversationEvents
                 every { groups } returns groupEvents

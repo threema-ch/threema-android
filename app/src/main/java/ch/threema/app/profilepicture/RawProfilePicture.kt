@@ -1,6 +1,7 @@
 package ch.threema.app.profilepicture
 
-import androidx.annotation.WorkerThread
+import java.io.IOException
+import java.io.InputStream
 import kotlinx.serialization.Serializable
 
 /**
@@ -8,28 +9,27 @@ import kotlinx.serialization.Serializable
  * This class should be used whenever we can or must assume that we have a valid profile picture.
  */
 @Serializable
-data class RawProfilePicture(override val bytes: ByteArray) : ProfilePicture {
-    private val checkedProfilePicture: CheckedProfilePicture? by lazy {
-        CheckedProfilePicture.getOrConvertFromBytes(bytes)
-    }
-
-    override fun isValid() = checkedProfilePicture != null
-
-    /**
-     * Converts this profile picture to a valid profile picture. If this isn't possible, null is returned. If this profile picture already is a valid
-     * profile picture, its byte representation is wrapped into a [CheckedProfilePicture] without conversion.
-     */
-    @WorkerThread
-    fun toChecked(): CheckedProfilePicture? = checkedProfilePicture
-
+class RawProfilePicture private constructor(override val bytes: ByteArray) : ProfilePicture {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
-        if (javaClass != other?.javaClass) return false
-
-        other as RawProfilePicture
-
+        if (other !is RawProfilePicture) return false
         return bytes.contentEquals(other.bytes)
     }
 
     override fun hashCode() = bytes.contentHashCode()
+
+    companion object {
+        @JvmStatic
+        fun getFromInputStream(inputStream: InputStream): RawProfilePicture? =
+            try {
+                inputStream.readBytes()
+            } catch (_: IOException) {
+                null
+            }
+                ?.let(::getFromBytes)
+
+        @JvmStatic
+        fun getFromBytes(imageBytes: ByteArray): RawProfilePicture =
+            RawProfilePicture(imageBytes)
+    }
 }

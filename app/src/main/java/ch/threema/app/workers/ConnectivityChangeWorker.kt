@@ -5,40 +5,37 @@ import androidx.work.*
 import ch.threema.android.buildOneTimeWorkRequest
 import ch.threema.android.setInputData
 import ch.threema.app.GlobalAppState
-import ch.threema.app.di.awaitAppFullyReadyWithTimeout
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.DeviceService
 import ch.threema.app.services.LifetimeService
 import ch.threema.app.services.withConnection
+import ch.threema.app.startup.awaitAppReadyWithTimeout
 import ch.threema.base.utils.getThreemaLogger
 import ch.threema.domain.taskmanager.TaskManager
 import kotlin.time.Duration.Companion.seconds
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("ConnectivityChangeWorker")
 
 class ConnectivityChangeWorker(
     context: Context,
     workerParameters: WorkerParameters,
-) : CoroutineWorker(context, workerParameters), KoinComponent {
-
-    private val preferenceService: PreferenceService by inject()
-    private val deviceService: DeviceService by inject()
-    private val taskManager: TaskManager by inject()
-    private val lifetimeService: LifetimeService by inject()
-    private val globalAppState: GlobalAppState by inject()
+    private val preferenceService: PreferenceService,
+    private val deviceService: DeviceService,
+    private val taskManager: TaskManager,
+    private val lifetimeService: LifetimeService,
+    private val globalAppState: GlobalAppState,
+) : CoroutineWorker(context, workerParameters) {
 
     override suspend fun doWork(): Result {
         if (globalAppState.specialMode != null) {
             return Result.retry()
         }
-        awaitAppFullyReadyWithTimeout(timeout = 20.seconds)
+        awaitAppReadyWithTimeout(timeout = 20.seconds)
             ?: return Result.retry()
 
         val networkState = inputData.getString(EXTRA_NETWORK_STATE)
 
-        val isOnline = deviceService.isOnline
+        val isOnline = deviceService.isOnline()
         val wasOnline = preferenceService.getLastOnlineStatus()
         preferenceService.setLastOnlineStatus(isOnline)
 

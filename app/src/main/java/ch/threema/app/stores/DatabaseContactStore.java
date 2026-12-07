@@ -7,6 +7,7 @@ import java.util.Map;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.data.datatypes.PredefinedContact;
 import ch.threema.domain.models.BasicContact;
 import ch.threema.domain.models.Contact;
@@ -18,7 +19,7 @@ import ch.threema.storage.models.ContactModel;
  * The {@link DatabaseContactStore} is an implementation of the {@link ContactStore} interface
  * which stores the contacts in the Android SQLite database.
  */
-public class DatabaseContactStore implements ContactStore {
+public class DatabaseContactStore implements ContactStore, JavaCompatSessionAware {
     private final @NonNull ContactModelFactory contactModelFactory;
 
     /**
@@ -74,5 +75,10 @@ public class DatabaseContactStore implements ContactStore {
         }
 
         return getContactForIdentity(identity);
+    }
+
+    @Override
+    public void onSessionEndedJavaCompat() {
+        contactCache.clear();
     }
 }

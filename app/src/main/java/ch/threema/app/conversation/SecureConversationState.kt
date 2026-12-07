@@ -11,7 +11,7 @@ sealed interface SecureConversationState {
         get() = this is Private && !appLockConfigured
 
     @Immutable
-    data object NotPrivate : SecureConversationState {
+    data object Public : SecureConversationState {
 
         override val showConversationContent: Boolean = true
     }

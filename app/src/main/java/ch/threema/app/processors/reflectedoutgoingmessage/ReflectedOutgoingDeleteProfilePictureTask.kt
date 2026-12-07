@@ -18,7 +18,7 @@ internal class ReflectedOutgoingDeleteProfilePictureTask(
     type = CspE2eMessageType.CONTACT_DELETE_PROFILE_PICTURE,
     serviceManager = serviceManager,
 ) {
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         val identity = messageReceiver.contact.identity
         contactModelRepository.getByIdentity(identity)
             ?.setProfilePictureBlobId(ContactModel.NO_PROFILE_PICTURE_BLOB_ID)

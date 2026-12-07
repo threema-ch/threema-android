@@ -16,7 +16,7 @@ class OutgoingGroupDeleteMessageTask(
     private val messageId: MessageId,
     private val deletedAt: Instant,
     private val recipientIdentities: Set<IdentityString>,
-) : OutgoingCspMessageTask() {
+) : OutgoingCspMessageTask<Unit>() {
     override val type: String = "OutgoingGroupDeleteMessageTask"
 
     override suspend fun runSendingSteps(handle: ActiveTaskCodec) {

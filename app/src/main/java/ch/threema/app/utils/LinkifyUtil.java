@@ -20,6 +20,7 @@ import android.text.Spanned;
 import android.text.style.ClickableSpan;
 import android.text.style.URLSpan;
 import android.text.util.Linkify;
+import android.util.AndroidRuntimeException;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.widget.TextView;
@@ -369,6 +370,12 @@ public class LinkifyUtil {
         try {
             context.startActivity(intent);
         } catch (ActivityNotFoundException e) {
+            showToast(context, R.string.no_activity_for_intent);
+        } catch (AndroidRuntimeException | SecurityException e) {
+            // The system can refuse the start even though a handler exists, e.g. when it cancels
+            // the launch or the target turns out not to be startable by us. The uri comes from a
+            // received message, so this must not take down the app.
+            logger.error("Could not open link", e);
             showToast(context, R.string.no_activity_for_intent);
         }
     }

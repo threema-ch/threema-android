@@ -2,6 +2,7 @@ package ch.threema.storage.factories
 
 import android.content.ContentValues
 import android.database.Cursor
+import ch.threema.android.buildContentValues
 import ch.threema.android.firstOrNull
 import ch.threema.android.map
 import ch.threema.android.readCountQueryResult
@@ -16,7 +17,6 @@ import ch.threema.domain.types.IdentityString
 import ch.threema.storage.CursorHelper
 import ch.threema.storage.DatabaseCreationProvider
 import ch.threema.storage.DatabaseProvider
-import ch.threema.storage.buildContentValues
 import ch.threema.storage.deserializeEnum
 import ch.threema.storage.getNonNullString
 import ch.threema.storage.models.poll.GroupPollModel
@@ -209,7 +209,7 @@ class PollModelFactory(
                 args.add(identity)
             }
 
-            if (!where.isEmpty()) {
+            if (where.isNotEmpty()) {
                 query += " WHERE (${where.joinToString(separator = ") AND (")})"
             }
 

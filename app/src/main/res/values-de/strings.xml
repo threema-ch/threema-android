@@ -543,6 +543,12 @@
     <string name="prefs_title_remove_wallpapers">Alle Hintergrundbilder löschen</string>
     <string name="really_remove_wallpapers">Möchten Sie wirklich alle Hintergrundbilder entfernen?</string>
     <string name="wallpapers_removed">Hintergrundbilder entfernt</string>
+    <string name="prefs_sum_remove_duplicate_contact_names">Behebt das Problem mehrfach falsch zugeordneter Namen</string>
+    <string name="prefs_title_remove_duplicate_contact_names">Kontaktbereinigung</string>
+    <!-- Confirmation dialog text shown before removing duplicate contact names. %1$s is a placeholder for the contact name that will be removed, %2$d is a placeholder for the number of contacts that share that name. -->
+    <string name="remove_duplicate_contact_names_warning">Der Name «%1$s» wird bei %2$d Kontakten entfernt. Die Kontakte selbst bleiben bestehen und werden stattdessen mit Nickname oder Threema-ID angezeigt. Dies kann helfen, Probleme aufgrund beschädigter Kontaktdaten zu beheben. Möchten Sie fortfahren?</string>
+    <string name="duplicate_contact_names_removed">Doppelte Kontaktnamen entfernt</string>
+    <string name="no_duplicate_contact_names_found">Keine Kontakte mit demselben Namen gefunden</string>
     <string name="invalid_backup">Die Backup-Daten sind ungültig. Wiederherstellen nicht möglich.</string>
     <string name="invalid_zip_restore_failed">Wiederherstellen fehlgeschlagen. Ungültige Backup-Datei: %1$s</string>
     <string name="revocation_explain">Das Passwort, das Sie hier eingeben, erlaubt Ihnen, Ihre ID unter
@@ -661,6 +667,8 @@
     <string name="too_many_incorrect_attempts">Zu viele fehlerhafte Versuche. Bitte versuchen Sie es in %s Sekunden
         erneut.</string>
     <string name="no_lockscreen_set">Keine System-Displaysperre festgelegt.</string>
+    <!-- Error message shown in toast when the user tries to access a screen that requires biometric authentication, but no biometrics are available -->
+    <string name="error_biometrics_unavailable">Keine biometrische Displaysperre vorhanden.</string>
     <string name="on">ein</string>
     <string name="off">aus</string>
     <string name="new_wizard_select_country">Land auswählen</string>
@@ -1416,7 +1424,7 @@
     <string name="spam_report_dialog_block_checkbox">Zusätzlich Kontakt blockieren und Chat löschen</string>
     <string name="spam_report_dialog_title">%s melden</string>
     <string name="spam_successfully_reported">Die ID wurde als Spam-Versender gemeldet.</string>
-    <string name="spam_error_reporting">Beim Melden als Spam ist ein Fehler aufgetreten: %s</string>
+    <string name="spam_error_reporting">Beim Melden als Spam ist ein Fehler aufgetreten</string>
     <string name="spam_report_short">Melden</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="wizard_incompatible_contact_sync_params">Es sind inkompatible MDM Parameter gesetzt. Der ${app_name_short} MDM Parameter th_contact_sync kann nicht auf true gesetzt werden, wenn die Restriction DISALLOW_MODIFY_ACCOUNTS aktiviert ist. Bitte kontaktieren Sie Ihren Systemadministator.</string>
@@ -1445,7 +1453,6 @@
     <string name="prefs_summary_hibernation_api_32">Um zu verhindern, dass ${app_name} bei längerer Inaktivität nicht mehr funktioniert, deaktivieren Sie «Berechtigungen löschen und Speicherplatz freigeben» in den Systemeinstellungen.</string>
     <!-- ${app_name} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="prefs_summary_hibernation_api">Um zu verhindern, dass ${app_name} bei längerer Inaktivität nicht mehr funktioniert, deaktivieren Sie «App-Aktivität bei Nichtnutzung stoppen» in den Systemeinstellungen.</string>
-    <string name="unable_to_fetch_configuration">Konfiguration kann nicht vom Server geladen werden. Versuchen Sie es später erneut.</string>
     <!-- ${app_name_short} is a placeholder for the app's name, e.g. "Threema". It must be left as-is and not translated. -->
     <string name="rogue_device_warning"><![CDATA[Eine Verbindung von einem anderen Gerät mit dieser ${app_name_short}-ID wurde erkannt. Haben Sie Ihre ${app_name_short}-ID kürzlich auf einem anderen Gerät verwendet? <br><br> Wenn ja, können Sie diese Nachricht ignorieren. <br><br> Wenn nein, ist Ihr privater Schlüssel möglicherweise kompromittiert. Bitte <a href="https://threema.com/de/faq/another_connection">befolgen Sie unsere Empfehlungen</a> zum Schutz Ihres Geräts und Ihrer Daten, bevor Sie eine neue ID erstellen.]]></string>
     <string name="fetch2_failure">Der Abgleich mit dem Bereitstellungsserver ist fehlgeschlagen.</string>
@@ -1588,6 +1595,10 @@
     <string name="problemsolver_title_android_version_deprecated">Diese Android-Version wird bald nicht mehr unterstützt</string>
     <!-- Details of warning message that informs the user that the version of Android they are using will soon no longer be supported. ${app_name} is a placeholder that should be kept as-is and not translated. -->
     <string name="problemsolver_explain_android_version_deprecated">Sie verwenden ein Android-Gerät, das keine Software-Updates mehr erhält. Aus Sicherheitsgründen wird diese Android-Version von ${app_name} bald nicht mehr unterstützt.</string>
+    <!-- Title of warning message that informs the user that their app is no longer supported. -->
+    <string name="problemsolver_title_android_version_retired">Diese App wird nicht mehr aktualisiert</string>
+    <!-- Details of warning message that informs the user that their app is no longer supported. ${company_name}, ${app_name} and ${app_name_short} are placeholders that need to be kept as-is and not translated. -->
+    <string name="problemsolver_explain_android_version_retired">Weil Sie eine veraltete Android-Version verwenden, die von ${company_name} aus Sicherheitsgründen nicht mehr unterstützt wird, erhalten Sie keine Updates für die ${app_name}-App mehr. Um ${app_name_short} mit allen Funktionen weiterhin zu nutzen, wechseln Sie bitte auf eine aktuelle Betriebssystemversion.</string>
     <string name="problemsolver_to_settings">Zu den Einstellungen</string>
     <!-- Label on button to dismiss/hide a warning -->
     <string name="problemsolver_dismiss">Ausblenden</string>

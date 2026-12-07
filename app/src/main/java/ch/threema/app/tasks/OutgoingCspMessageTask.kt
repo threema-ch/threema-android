@@ -40,7 +40,7 @@ import ch.threema.domain.taskmanager.NetworkException
 import ch.threema.domain.taskmanager.catchAllExceptNetworkException
 import ch.threema.domain.taskmanager.catchExceptNetworkException
 import ch.threema.domain.types.IdentityString
-import ch.threema.storage.DatabaseService
+import ch.threema.storage.factories.RejectedGroupMessageFactory
 import ch.threema.storage.models.ContactMessageModel
 import ch.threema.storage.models.GroupMessageModel
 import ch.threema.storage.models.MessageModel
@@ -52,8 +52,8 @@ import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("OutgoingCspMessageTask")
 
-sealed class OutgoingCspMessageTask :
-    ActiveTask<Unit>, PersistableTask, KoinComponent {
+sealed class OutgoingCspMessageTask<R> :
+    ActiveTask<R>, PersistableTask, KoinComponent {
     protected val userService: UserService by inject()
     protected val contactModelRepository: ContactModelRepository by inject()
     protected val groupModelRepository: GroupModelRepository by inject()
@@ -64,7 +64,7 @@ sealed class OutgoingCspMessageTask :
     protected val nonceFactory: NonceFactory by inject()
     protected val forwardSecurityMessageProcessor: ForwardSecurityMessageProcessor by inject()
     protected val messageService: MessageService by inject()
-    protected val databaseService: DatabaseService by inject()
+    protected val rejectedGroupMessageFactory: RejectedGroupMessageFactory by inject()
     protected val preferenceService: PreferenceService by inject()
     protected val synchronizedSettingsService: SynchronizedSettingsService by inject()
     protected val outgoingCspMessageServices: OutgoingCspMessageServices by inject()
@@ -76,20 +76,19 @@ sealed class OutgoingCspMessageTask :
     protected val identityBlockedSteps: IdentityBlockedSteps by inject()
     private val globalEventBuses: GlobalEventBuses by inject()
 
-    final override suspend fun invoke(handle: ActiveTaskCodec) {
+    final override suspend fun invoke(handle: ActiveTaskCodec): R =
         suspend {
             runSendingSteps(handle)
         }.catchAllExceptNetworkException { exception ->
             onSendingStepsFailed(exception)
             throw exception
         }
-    }
 
     /**
      * Run the steps that need to be performed to send the message(s). If this throws an exception
      * that is not an [NetworkException], [onSendingStepsFailed] is called.
      */
-    abstract suspend fun runSendingSteps(handle: ActiveTaskCodec)
+    abstract suspend fun runSendingSteps(handle: ActiveTaskCodec): R
 
     /**
      * This method is called if the sending steps have thrown an exception.
@@ -112,7 +111,7 @@ sealed class OutgoingCspMessageTask :
      * - [AbstractMessage.toIdentity]
      * - [AbstractMessage.fromIdentity]
      * - [AbstractMessage.messageId]
-     * - [AbstractMessage.date]
+     * - [AbstractMessage.timestamp]
      *
      * If there is a message model to this message, it should also be passed to this method, so that
      * it gets updated.
@@ -208,7 +207,7 @@ sealed class OutgoingCspMessageTask :
      * - [AbstractMessage.toIdentity]
      * - [AbstractMessage.fromIdentity]
      * - [AbstractMessage.messageId]
-     * - [AbstractMessage.date]
+     * - [AbstractMessage.timestamp]
      * - [AbstractGroupMessage.apiGroupId]
      * - [AbstractGroupMessage.groupCreator]
      *
@@ -269,7 +268,7 @@ sealed class OutgoingCspMessageTask :
 
         val updateFsState = { fsStateMap: Map<String, ForwardSecurityMode> ->
             fsStateMap.keys.forEach {
-                databaseService.rejectedGroupMessageFactory.removeMessageReject(messageId, it, groupModel)
+                rejectedGroupMessageFactory.removeMessageReject(messageId, it, groupModel)
             }
 
             // Update the message state as all messages have been sent now
@@ -281,7 +280,7 @@ sealed class OutgoingCspMessageTask :
                 val state = when {
                     recipients.isEmpty() -> MessageState.READ
 
-                    databaseService.rejectedGroupMessageFactory.getMessageRejects(messageId, groupModel)
+                    rejectedGroupMessageFactory.getMessageRejects(messageId, groupModel)
                         .isNotEmpty() -> MessageState.FS_KEY_MISMATCH
 
                     else -> MessageState.SENT

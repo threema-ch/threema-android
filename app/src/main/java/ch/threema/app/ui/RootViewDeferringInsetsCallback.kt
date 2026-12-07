@@ -5,7 +5,6 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
-import ch.threema.app.activities.ThreemaToolbarActivity
 import ch.threema.app.emojis.EmojiPicker
 import ch.threema.base.utils.getThreemaLogger
 
@@ -14,7 +13,7 @@ private val logger = getThreemaLogger("RootViewDeferringInsetsCallback")
 class RootViewDeferringInsetsCallback(
     private val tag: String,
     private val emojiPicker: EmojiPicker?,
-    private val threemaToolbarActivity: ThreemaToolbarActivity?,
+    private val softKeyboardUtil: SoftKeyboardUtil?,
     private val persistentInsetTypes: Int,
 ) : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE),
     androidx.core.view.OnApplyWindowInsetsListener {
@@ -77,11 +76,11 @@ class RootViewDeferringInsetsCallback(
         view.setPadding(insets.left, 0, insets.right, effectiveBottomPadding)
 
         // Inform the calling activity about the keyboard state
-        if (threemaToolbarActivity != null) {
+        softKeyboardUtil?.apply {
             if (windowInsets.isVisible(WindowInsetsCompat.Type.ime())) {
-                threemaToolbarActivity.onSoftKeyboardOpened(windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
+                onSoftKeyboardOpened(windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
             } else {
-                threemaToolbarActivity.onSoftKeyboardClosed()
+                onSoftKeyboardClosed()
             }
         }
         return WindowInsetsCompat.CONSUMED

@@ -3,6 +3,7 @@ package ch.threema.app.libthreema.provider
 import ch.threema.app.libthreema.conversion.toGroupIdentity
 import ch.threema.app.libthreema.helper.MessageStateDatabaseReader
 import ch.threema.app.libthreema.helper.MessageStateDatabaseWriter
+import ch.threema.app.libthreema.provider.iterators.MessageIterator
 import ch.threema.app.services.DistributionListService
 import ch.threema.app.services.MessageService
 import ch.threema.base.utils.getThreemaLogger
@@ -20,6 +21,7 @@ import ch.threema.libthreema.ConversationId
 import ch.threema.libthreema.ConversationProvider as LibthreemaConversationProvider
 import ch.threema.libthreema.ConversationType as LibthreemaConversationType
 import ch.threema.libthreema.MessageId as LibthreemaMessageId
+import ch.threema.libthreema.MessageIterator as LibthreemaMessageIterator
 import ch.threema.libthreema.MessageState as LibthreemaMessageState
 import ch.threema.libthreema.MessageStateMetadata
 import ch.threema.libthreema.MessageStateUpdate
@@ -99,23 +101,11 @@ class ConversationProvider(
         throw NotImplementedError()
     }
 
-    override fun getManyMessages(conversationType: LibthreemaConversationType, batchIndex: ULong): List<LibthreemaMessageState> =
-        withTimeMeasurement(logger, "getManyMessages") {
-            val messageStates = when (conversationType) {
-                LibthreemaConversationType.CONTACT -> messageStateDatabaseReader.readContactMessageBatch(batchIndex = batchIndex)
-                LibthreemaConversationType.GROUP -> messageStateDatabaseReader.readGroupMessageBatch(batchIndex = batchIndex)
-                LibthreemaConversationType.DISTRIBUTION_LIST -> messageStateDatabaseReader.readDistributionListMessage(batchIndex = batchIndex)
-            }
-
-            logger.info(
-                "Returning {} message states of batch {} for conversation type {}",
-                messageStates.size,
-                batchIndex,
-                conversationType,
-            )
-
-            messageStates
-        }
+    override fun getIterator(conversationType: LibthreemaConversationType): LibthreemaMessageIterator =
+        MessageIterator(
+            conversationType = conversationType,
+            messageStateDatabaseReader = messageStateDatabaseReader,
+        )
 
     override fun getMessagesMetadata(
         conversationId: ConversationId,

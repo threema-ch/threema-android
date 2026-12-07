@@ -2,7 +2,7 @@
 use crate::{
     common::{ConversationId, ConversationType, MessageId, ThreemaId},
     model::message::{MessageState, MessageStateMetadata, MessageStateUpdate},
-    provider::ProviderError,
+    provider::{BatchIterator, ProviderError},
 };
 
 /// Conversation storage interface.
@@ -91,31 +91,29 @@ pub trait ConversationProvider {
     /// considered infallible and should not return an error.
     fn update_messages(&mut self, updates: Vec<MessageStateUpdate>) -> Result<(), ProviderError>;
 
+    /// Return [`BatchIterator`] over all [`MessageState`] of `conversation_type`.
+    ///
     /// 1. Look up all past messages of all conversations of type `conversation_type` and let `messages` be
     ///    the result.
-    /// 2. Deterministically partition `messages` into non-empty, incrementally zero-based numbered batches¹.
-    /// 3. Return the batch with index `batch_index`.
+    /// 2. Deterministically partition `messages` into non-empty batches¹.
     ///
     /// Note: Messages must be naturally ordered. If, in a given conversation, message A is displayed before
-    /// message B (e.g., message A is *older*), then message A must also appear before message B (either in
-    /// an earlier batch or with respect to their place in the returned vector).
+    /// message B (e.g., message A is *older*), then message A must also appear before message B (either in an
+    /// earlier batch or with respect to their place in the returned vector).
     ///
     /// ¹: IMPORTANT: Batches must be non-overlapping between function calls! However, the surrounding
     /// protocol ensures that the batching mechanism is only used in a uninterruptible (_read-only_) state.
-    /// A batch should contain about 2^10 past messages. An empty batch signals that no further past messages
-    /// are available.
+    ///
+    /// See [`BatchIterator`] for the requirements the iterator must fulfill. To balance function call
+    /// overhead with memory pressure, a batch of about 1 MiB is recommended.
     ///
     /// # Errors
     ///
-    /// In case libthreema provides invalid parameters. Otherwise, this function is
-    /// considered infallible and should not return an error.
-    //-
-    // TODO(LIB-168): Replace with iterator pattern.
-    fn get_many_messages(
+    /// This function is considered infallible and should not return an error.
+    fn get_iterator(
         &self,
         conversation_type: ConversationType,
-        batch_index: usize,
-    ) -> Result<Vec<MessageState>, ProviderError>;
+    ) -> Result<Box<dyn BatchIterator<MessageState> + Send + Sync>, ProviderError>;
 
     /// Get message metadata for specific messages.
     ///

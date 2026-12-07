@@ -1,6 +1,7 @@
 package ch.threema.app.groupmanagement
 
 import ch.threema.app.DangerousTest
+import ch.threema.app.TestMultiDevicePropertyProvider
 import ch.threema.app.groupflows.GroupCreateProperties
 import ch.threema.app.groupflows.GroupFlowResult
 import ch.threema.app.multidevice.MultiDeviceManager
@@ -12,6 +13,7 @@ import ch.threema.app.testutils.TestHelpers.TestContact
 import ch.threema.app.testutils.clearDatabaseAndCaches
 import ch.threema.common.minus
 import ch.threema.data.datatypes.AvailabilityStatus
+import ch.threema.data.datatypes.ContactCreateReason
 import ch.threema.data.datatypes.ConversationCategory
 import ch.threema.data.datatypes.ConversationVisibility
 import ch.threema.data.models.ContactModelData
@@ -27,10 +29,13 @@ import ch.threema.domain.models.TypingIndicatorPolicy
 import ch.threema.domain.models.UserState
 import ch.threema.domain.models.VerificationLevel
 import ch.threema.domain.models.WorkVerificationLevel
+import ch.threema.domain.protocol.connection.d2m.socket.D2mSocketCloseListener
 import ch.threema.domain.taskmanager.Task
 import ch.threema.domain.taskmanager.TaskCodec
 import ch.threema.domain.taskmanager.TaskManager
 import ch.threema.test.TestData.PUBLIC_KEY
+import io.mockk.every
+import io.mockk.mockk
 import java.time.Instant
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -47,8 +52,7 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 
 /**
- * This test asserts that the corresponding tasks have been scheduled when running the create group
- * flow.
+ * This test asserts that the corresponding tasks have been scheduled when running the 'create group' flow.
  */
 @DangerousTest
 class CreateGroupFlowTest : GroupFlowTest(), KoinComponent {
@@ -77,7 +81,7 @@ class CreateGroupFlowTest : GroupFlowTest(), KoinComponent {
         conversationCategory = ConversationCategory.DEFAULT,
         profilePictureBlobId = null,
         androidContactLookupInfo = null,
-        localAvatarExpires = null,
+        localProfilePictureExpires = null,
         isRestored = false,
         jobTitle = null,
         department = null,
@@ -86,21 +90,29 @@ class CreateGroupFlowTest : GroupFlowTest(), KoinComponent {
         workLastFullSyncAt = null,
     )
 
-    private lateinit var taskManager: ControlledTaskManager
-    private lateinit var multiDeviceManager: MultiDeviceManager
+    private lateinit var controlledTaskManager: ControlledTaskManager
+    private lateinit var multiDeviceManagerMock: MultiDeviceManager
 
     override fun getInstrumentationTestModule(): Module = module {
-        factory<TaskManager> { taskManager }
-        factory<MultiDeviceManager> { multiDeviceManager }
+        factory<TaskManager> { controlledTaskManager }
+        factory<MultiDeviceManager> { multiDeviceManagerMock }
     }
 
     @BeforeTest
     fun setup() {
-        clearDatabaseAndCaches(serviceManager)
+        multiDeviceManagerMock = mockk {
+            every { isMultiDeviceActive } returns false
+            every { isMdDisabledOrSupportsFs } returns true
+            every { propertiesProvider } returns TestMultiDevicePropertyProvider
+            every { socketCloseListener } returns D2mSocketCloseListener { }
+        }
+        controlledTaskManager = ControlledTaskManager()
+
+        clearDatabaseAndCaches()
 
         assert(myContact.identity == TestHelpers.ensureIdentity(serviceManager))
 
-        serviceManager.modelRepositories.contacts.persistNewContact(initialContactModelData)
+        serviceManager.modelRepositories.contacts.persistNewContact(initialContactModelData, ContactCreateReason.USER)
     }
 
     @Test
@@ -183,10 +195,9 @@ class CreateGroupFlowTest : GroupFlowTest(), KoinComponent {
     @Test
     fun shouldNotCreateGroupWhenMdActiveButConnectionIsLost() = runTest {
         // arrange
-        val taskManager = ControlledTaskManager(emptyList())
         val groupFlowDispatcher = getGroupFlowDispatcher(
             setupConfig = SetupConfig.MULTI_DEVICE_ENABLED,
-            taskManager = taskManager,
+            taskManager = controlledTaskManager,
             connection = ConnectionDisconnected,
         )
 
@@ -240,15 +251,17 @@ class CreateGroupFlowTest : GroupFlowTest(), KoinComponent {
         }
 
         // Prepare task manager and group flow dispatcher
-        taskManager = ControlledTaskManager(scheduledTaskAssertions)
-        multiDeviceManager = if (reflectionExpectation.setupConfig == SetupConfig.MULTI_DEVICE_ENABLED) {
-            testMultiDeviceManagerEnabled
+        controlledTaskManager.setScheduledTaskAssertions(scheduledTaskAssertions)
+        if (reflectionExpectation.setupConfig == SetupConfig.MULTI_DEVICE_ENABLED) {
+            every { multiDeviceManagerMock.isMdDisabledOrSupportsFs } returns false
+            every { multiDeviceManagerMock.isMultiDeviceActive } returns true
         } else {
-            testMultiDeviceManagerDisabled
+            every { multiDeviceManagerMock.isMdDisabledOrSupportsFs } returns true
+            every { multiDeviceManagerMock.isMultiDeviceActive } returns false
         }
         val groupFlowDispatcher = getGroupFlowDispatcher(
             reflectionExpectation.setupConfig,
-            taskManager,
+            controlledTaskManager,
             ConnectionLoggedIn,
         )
 
@@ -259,8 +272,8 @@ class CreateGroupFlowTest : GroupFlowTest(), KoinComponent {
         ).await()
 
         // Assert that all expected tasks have been scheduled
-        assert(taskManager.pendingTaskAssertions.isEmpty()) {
-            "There are ${taskManager.pendingTaskAssertions.size} pending task assertions left"
+        assert(controlledTaskManager.pendingTaskAssertions.isEmpty()) {
+            "There are ${controlledTaskManager.pendingTaskAssertions.size} pending task assertions left"
         }
 
         return groupFlowResult

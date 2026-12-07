@@ -5,7 +5,7 @@ import ch.threema.app.messagereceiver.GroupMessageReceiver
 import ch.threema.app.services.GroupService
 import ch.threema.app.services.MessageService
 import ch.threema.app.services.poll.PollService
-import ch.threema.app.test.koinTestModuleRule
+import ch.threema.app.test.mockAppReady
 import ch.threema.domain.types.Identity
 import ch.threema.storage.models.data.status.GroupStatusDataModel.GroupStatusType
 import ch.threema.storage.models.group.GroupModelOld
@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import org.junit.Rule
 import testdata.TestData.Identities.ME
 import testdata.TestData.Identities.OTHER_1
 import testdata.TestData.Identities.OTHER_2
@@ -37,13 +36,6 @@ class PollGroupStatusMonitorTest {
     private lateinit var groupServiceMock: GroupService
     private lateinit var messageServiceMock: MessageService
     private lateinit var pollGroupStatusMonitor: PollGroupStatusMonitor
-
-    @get:Rule
-    val koinTestRule = koinTestModuleRule {
-        factory<PollService> { pollServiceMock }
-        factory<GroupService> { groupServiceMock }
-        factory<MessageService> { messageServiceMock }
-    }
 
     @BeforeTest
     fun setUp() {
@@ -66,6 +58,10 @@ class PollGroupStatusMonitorTest {
             every { createGroupStatus(receiverMock, any(), any(), any(), null) } returns mockk()
         }
         pollGroupStatusMonitor = PollGroupStatusMonitor(
+            appStartupMonitor = mockAppReady(),
+            pollService = pollServiceMock,
+            groupService = groupServiceMock,
+            messageService = messageServiceMock,
             globalEventFlows = mockk {
                 every { polls } returns pollEvents
             },

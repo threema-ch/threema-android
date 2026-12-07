@@ -63,7 +63,7 @@ class ContactModelJavaTest {
                 conversationVisibility = ConversationVisibility.NORMAL,
                 conversationCategory = ConversationCategory.DEFAULT,
                 androidContactLookupInfo = AndroidContactLookupInfo(lookupKey = "asdf", contactId = null),
-                localAvatarExpires = null,
+                localProfilePictureExpires = null,
                 isRestored = false,
                 profilePictureBlobId = byteArrayOf(1, 2, 3),
                 jobTitle = null,
@@ -100,7 +100,7 @@ class ContactModelJavaTest {
         assertEquals(ReadReceiptPolicy.DONT_SEND, data.readReceiptPolicy)
         assertEquals(TypingIndicatorPolicy.SEND, data.typingIndicatorPolicy)
         assertEquals(AndroidContactLookupInfo(lookupKey = "asdf", contactId = null), data.androidContactLookupInfo)
-        assertNull(data.localAvatarExpires)
+        assertNull(data.localProfilePictureExpires)
         assertFalse(data.isRestored)
         assertContentEquals(byteArrayOf(1, 2, 3), data.profilePictureBlobId)
         assertEquals(ConversationVisibility.NORMAL, data.conversationVisibility)

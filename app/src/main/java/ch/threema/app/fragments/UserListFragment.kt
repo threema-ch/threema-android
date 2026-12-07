@@ -9,10 +9,10 @@ import ch.threema.app.R
 import ch.threema.app.ThreemaApplication
 import ch.threema.app.activities.AddContactActivity
 import ch.threema.app.adapters.UserListAdapter
-import ch.threema.app.di.awaitAppFullyReady
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.BlockedIdentitiesService
 import ch.threema.app.services.ContactService
+import ch.threema.app.startup.awaitAppReady
 import ch.threema.common.DispatcherProvider
 import com.bumptech.glide.Glide
 import kotlinx.coroutines.launch
@@ -42,7 +42,7 @@ class UserListFragment : RecipientListFragment() {
     @SuppressLint("StaticFieldLeak")
     override fun createListAdapter(checkedItemPositions: ArrayList<Int>?) {
         lifecycleScope.launch {
-            awaitAppFullyReady()
+            awaitAppReady()
 
             val contactModels = withContext(dispatcherProvider.io) {
                 if (BuildFlavor.IS_WORK) {

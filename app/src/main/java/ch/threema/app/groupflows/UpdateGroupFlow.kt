@@ -249,8 +249,9 @@ class UpdateGroupFlow(
                 logger.info("Set profile picture")
                 val oldGroupProfilePicture = fileService.getGroupProfilePictureBytes(groupModel.getDatabaseId())
                 fileService.writeGroupProfilePicture(
-                    groupModel,
-                    groupChanges.profilePictureChange.profilePicture.bytes,
+                    groupModel.groupIdentity,
+                    groupModel.getDatabaseId(),
+                    groupChanges.profilePictureChange.profilePicture,
                 )
                 !groupChanges.profilePictureChange.profilePicture.bytes.contentEquals(oldGroupProfilePicture)
             }

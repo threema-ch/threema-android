@@ -7,23 +7,23 @@ import android.os.Looper;
 import androidx.annotation.AnyThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.WorkerThread;
 
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.app.utils.executor.HandlerExecutor;
 import ch.threema.app.webclient.services.ServicesContainer;
-import ch.threema.app.webclient.services.SessionService;
-import ch.threema.app.webclient.services.SessionServiceImpl;
-import ch.threema.base.SessionScoped;
+import ch.threema.app.webclient.services.WebClientSessionService;
+import ch.threema.app.webclient.services.WebClientSessionServiceImpl;
 
-@SessionScoped
 @AnyThread
-public class WebClientServiceManager {
+public class WebClientServiceManager implements JavaCompatSessionAware {
     // Services used by web client services
     @NonNull
     final private ServicesContainer services;
 
     // Lazily created Session service instance
     @Nullable
-    private SessionServiceImpl sessionService;
+    private WebClientSessionServiceImpl sessionService;
 
     // Handler on top of the web client's worker thread
     @NonNull
@@ -65,10 +65,20 @@ public class WebClientServiceManager {
      * Return or lazily create a new session service.
      */
     @NonNull
-    public SessionService getSessionService() {
+    public WebClientSessionService getWebClientSessionService() {
         if (this.sessionService == null) {
-            this.sessionService = new SessionServiceImpl(this.handler, this.services);
+            this.sessionService = new WebClientSessionServiceImpl(this.handler, this.services);
         }
         return this.sessionService;
+    }
+
+    @WorkerThread
+    @Override
+    public void onSessionEndedJavaCompat() {
+        services.reset();
+        if (sessionService != null) {
+            sessionService.reset();
+            sessionService = null;
+        }
     }
 }

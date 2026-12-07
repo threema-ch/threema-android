@@ -297,7 +297,9 @@ public class AnimatedImageDrawableDecorator extends ChatAdapterDecorator {
                 holder.controller.setPlay();
             }
         } else {
-            if (helper.getPreferenceService().isAnimationAutoplay() && animatedImageDrawableMessagePlayer != null && fileSize < MessageServiceImpl.FILE_AUTO_DOWNLOAD_MAX_SIZE_ISO) {
+            if (helper.getPreferenceService().isAnimationAutoplay()
+                && animatedImageDrawableMessagePlayer != null
+                && getMessageService().shouldAutoDownload(getMessageModel())) {
                 animatedImageDrawableMessagePlayer.autoPlay();
                 holder.controller.setVisibility(View.INVISIBLE);
             } else {

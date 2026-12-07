@@ -31,7 +31,7 @@ internal class ReflectedOutgoingFileTask(
     private val globalEventBuses: GlobalEventBuses by inject()
     private val messageService by lazy { serviceManager.messageService }
 
-    override fun processOutgoingMessage() {
+    override suspend fun processOutgoingMessage() {
         // 1: Check if the message already exists locally (from previous run(s) of this task).
         //    If so, cancel and accept that the download for the content(s) might not be complete.
         messageService.getContactMessageModel(

@@ -7,8 +7,7 @@ import ch.threema.app.logging.DebugLogHelper
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.utils.ConfigUtils
 import ch.threema.app.utils.PowermanagerUtil
-import ch.threema.app.webclient.services.SessionService
-import ch.threema.base.SessionScoped
+import ch.threema.app.webclient.services.WebClientSessionService
 import ch.threema.common.DispatcherProvider
 import ch.threema.common.TimeProvider
 import ch.threema.common.minus
@@ -16,14 +15,14 @@ import ch.threema.localcrypto.MasterKeyManager
 import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.withContext
 
-@SessionScoped
 class GetProblemsUseCase(
     private val appContext: Context,
-    private val sessionService: SessionService,
+    private val webClientSessionService: WebClientSessionService,
     private val preferenceService: PreferenceService,
     private val debugLogHelper: DebugLogHelper,
     private val timeProvider: TimeProvider,
     private val masterKeyManager: MasterKeyManager,
+    private val notificationManagerCompat: NotificationManagerCompat,
     private val dispatcherProvider: DispatcherProvider,
 ) {
     suspend fun call(): List<Problem> = withContext(dispatcherProvider.worker) {
@@ -34,7 +33,7 @@ class GetProblemsUseCase(
             if (ConfigUtils.isBackgroundDataRestricted(appContext)) {
                 add(Problem.BACKGROUND_DATA_RESTRICTED)
             }
-            if (!NotificationManagerCompat.from(appContext).areNotificationsEnabled()) {
+            if (!notificationManagerCompat.areNotificationsEnabled()) {
                 add(Problem.NOTIFICATIONS_DISABLED)
             }
             if (ConfigUtils.isFullScreenNotificationsDisabled(appContext)) {
@@ -44,7 +43,7 @@ class GetProblemsUseCase(
                 if (preferenceService.mustUseThreemaPush()) {
                     add(Problem.THREEMA_PUSH_BATTERY_OPTIMIZATION)
                 }
-                if (sessionService.hasRunningSessions()) {
+                if (webClientSessionService.hasRunningSessions()) {
                     add(Problem.WEBCLIENT_BATTERY_OPTIMIZATION)
                 }
                 if (masterKeyManager.awaitIsProtectedWithRemoteSecret()) {
@@ -60,12 +59,10 @@ class GetProblemsUseCase(
                 add(Problem.DEBUG_LOG_FORCE_ENABLED)
             }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                add(Problem.DEPRECATED_ANDROID_VERSION)
+                add(Problem.RETIRED_ANDROID_VERSION)
             }
         }
-            .filter { problem ->
-                problem.dismissKey == null || preferenceService.getProblemDismissed(problem.dismissKey) == null
-            }
+            .filterNot(::isDismissed)
             .distinctBy { problem ->
                 // Some problems have the same cause, so it's enough to only show one of them
                 when (problem) {
@@ -73,5 +70,15 @@ class GetProblemsUseCase(
                     else -> problem
                 }
             }
+    }
+
+    private fun isDismissed(problem: Problem): Boolean {
+        val dismissedAt = problem.dismissKey
+            ?.let(preferenceService::getProblemDismissed)
+            ?: return false
+        return when (problem) {
+            Problem.RETIRED_ANDROID_VERSION -> timeProvider.get() - dismissedAt < 21.days
+            else -> true
+        }
     }
 }

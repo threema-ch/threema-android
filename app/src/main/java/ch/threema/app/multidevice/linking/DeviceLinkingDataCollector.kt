@@ -1,9 +1,6 @@
 package ch.threema.app.multidevice.linking
 
-import android.graphics.Bitmap
 import androidx.annotation.WorkerThread
-import ch.threema.android.toJpegByteArray
-import ch.threema.android.use
 import ch.threema.app.BuildConfig
 import ch.threema.app.BuildFlavor
 import ch.threema.app.R
@@ -75,6 +72,7 @@ import ch.threema.protobuf.toProtobuf
 import ch.threema.storage.models.DistributionListModel
 import com.google.protobuf.ByteString
 import com.google.protobuf.kotlin.toByteString
+import java.io.InputStream
 import java.nio.ByteBuffer
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -366,7 +364,7 @@ class DeviceLinkingDataCollector(
             }
 
             val blobDataProvider = BlobDataProvider(profilePictureData.blobId) {
-                profilePictureData.profilePicture.bytes
+                profilePictureData.profilePicture!!.bytes
             }
 
             blobDataProvider to profilePicture
@@ -607,12 +605,12 @@ class DeviceLinkingDataCollector(
         }
     }
 
-    private fun createJpegBlobAssets(bitmapProvider: () -> Bitmap?): Pair<BlobDataProvider, DeltaImage> {
+    private fun createJpegBlobAssets(imageDataProvider: () -> InputStream?): Pair<BlobDataProvider, DeltaImage> {
         val blobId = getNextBlobId()
 
         val blobDataProvider = BlobDataProvider(blobId) {
-            bitmapProvider.invoke()?.use { bitmap ->
-                bitmap.toJpegByteArray()
+            imageDataProvider.invoke()?.use { inputStream ->
+                inputStream.readBytes()
             }
         }
 
@@ -733,7 +731,7 @@ class DeviceLinkingDataCollector(
 
     private fun collectGroupAvatar(groupModel: GroupModel): Pair<BlobDataProvider, DeltaImage>? {
         return if (fileService.hasGroupProfilePicture(groupModel.getDatabaseId())) {
-            createJpegBlobAssets { fileService.getGroupProfilePictureBitmap(groupModel.getDatabaseId()) }
+            createJpegBlobAssets { fileService.getGroupProfilePicture(groupModel.getDatabaseId()) }
         } else {
             null
         }

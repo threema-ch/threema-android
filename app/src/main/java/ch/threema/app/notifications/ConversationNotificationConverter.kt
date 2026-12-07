@@ -1,6 +1,5 @@
 package ch.threema.app.notifications
 
-import ch.threema.app.di.injectNullableNonBinding
 import ch.threema.app.preference.service.PreferenceService
 import ch.threema.app.services.ContactService
 import ch.threema.app.services.GroupService
@@ -22,30 +21,30 @@ import org.koin.core.component.KoinComponent
 class ConversationNotificationConverter(
     private val preferenceService: PreferenceService,
     private val identityProvider: IdentityProvider,
+    private val contactModelRepository: ContactModelRepository,
+    private val groupModelRepository: GroupModelRepository,
+    private val contactService: ContactService,
+    private val groupService: GroupService,
+    private val getGroupDisplayNameUseCase: GetGroupDisplayNameUseCase,
+    private val emojiReactionsRepository: EmojiReactionsRepository,
 ) : KoinComponent {
-    private val contactModelRepository: ContactModelRepository? by injectNullableNonBinding()
-    private val groupModelRepository: GroupModelRepository? by injectNullableNonBinding()
-    private val contactService: ContactService? by injectNullableNonBinding()
-    private val groupService: GroupService? by injectNullableNonBinding()
-    private val getGroupDisplayNameUseCase: GetGroupDisplayNameUseCase? by injectNullableNonBinding()
-    private val emojiReactionsRepository: EmojiReactionsRepository? by injectNullableNonBinding()
 
     fun convertMessageNotification(message: MessageModel): ConversationMessageNotification? =
         ConversationNotificationUtil.convertMessageNotification(
             /* messageModel = */
-            message.takeIf { it.messageId != null } ?: return null,
+            message,
             /* contactModelRepository = */
-            contactModelRepository ?: return null,
+            contactModelRepository,
             /* groupModelRepository = */
-            groupModelRepository ?: return null,
+            groupModelRepository,
             /* contactService = */
-            contactService ?: return null,
+            contactService,
             /* groupService = */
-            groupService ?: return null,
+            groupService,
             /* contactNameFormat = */
             preferenceService.getContactNameFormat(),
             /* getGroupDisplayNameUseCase = */
-            getGroupDisplayNameUseCase ?: return null,
+            getGroupDisplayNameUseCase,
         )
 
     fun convertReactionNotification(targetMessage: MessageModel): ConversationReactionNotification? =
@@ -54,11 +53,11 @@ class ConversationNotificationConverter(
                 /* targetMessage = */
                 targetMessage,
                 /* emojiReactionsRepository = */
-                emojiReactionsRepository ?: return null,
+                emojiReactionsRepository,
                 /* contactModelRepository = */
-                contactModelRepository ?: return null,
+                contactModelRepository,
                 /* contactService = */
-                contactService ?: return null,
+                contactService,
                 /* contactNameFormat = */
                 preferenceService.getContactNameFormat(),
                 /* identityProvider = */
@@ -68,15 +67,15 @@ class ConversationNotificationConverter(
                 /* targetMessage = */
                 targetMessage,
                 /* emojiReactionsRepository = */
-                emojiReactionsRepository ?: return null,
+                emojiReactionsRepository,
                 /* groupModelRepository = */
-                groupModelRepository ?: return null,
+                groupModelRepository,
                 /* getGroupDisplayNameUseCase = */
-                getGroupDisplayNameUseCase ?: return null,
+                getGroupDisplayNameUseCase,
                 /* contactNameFormat = */
                 preferenceService.getContactNameFormat(),
                 /* groupService = */
-                groupService ?: return null,
+                groupService,
                 /* identityProvider = */
                 identityProvider,
             )

@@ -93,8 +93,7 @@ impl<T: Into<String>> From<T> for CspProtocolInternalErrorCause {
         content = "details",
         rename_all = "kebab-case",
         rename_all_fields = "camelCase"
-    ),
-    tsify(into_wasm_abi)
+    )
 )]
 #[cfg_attr(test, derive(PartialEq))]
 pub enum CspProtocolError {

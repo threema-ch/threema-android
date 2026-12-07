@@ -237,7 +237,7 @@ abstract class ReflectGroupSyncUpdateImmediateTask(
         override val type = "ReflectGroupDeleteProfilePicture"
 
         override fun checkForDataRaces(currentData: GroupModelData) {
-            if (fileService.getGroupProfilePictureStream(groupModel.getDatabaseId()).contentEquals(profilePictureBlob)) {
+            if (fileService.getGroupProfilePicture(groupModel.getDatabaseId()).contentEquals(profilePictureBlob)) {
                 logger.warn("Group race occurred: The profile picture did not change")
             }
         }

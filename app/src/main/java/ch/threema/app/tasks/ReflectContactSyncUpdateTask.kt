@@ -645,7 +645,7 @@ abstract class ReflectContactSyncUpdateTask(
 
         override fun getContactSync(): Contact {
             val userDefinedProfilePictureBytes =
-                fileService.getUserDefinedProfilePictureStream(contactIdentity)
+                fileService.getUserDefinedProfilePicture(contactIdentity)
                     ?.buffered()
                     ?.use { it.readBytes() }
             return if (userDefinedProfilePictureBytes != null) {

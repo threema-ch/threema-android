@@ -11,6 +11,8 @@ import java.util.Map;
 
 import androidx.annotation.NonNull;
 import androidx.collection.SparseArrayCompat;
+
+import ch.threema.app.di.JavaCompatSessionAware;
 import ch.threema.data.datatypes.IdColor;
 import ch.threema.storage.models.ContactModel;
 import ch.threema.storage.models.ConversationModel;
@@ -21,11 +23,10 @@ import ch.threema.storage.models.ContactMessageModel;
 import ch.threema.storage.models.poll.PollModel;
 import ch.threema.storage.models.poll.LinkPollModel;
 
-public class CacheService {
+public class CacheService implements JavaCompatSessionAware {
     private final @NonNull Collection<ContactMessageModel> contactMessageModelCache = new HashSet<>();
     private final @NonNull Collection<DistributionListMessageModel> distributionListMessageCache = new HashSet<>();
     private final @NonNull SparseArrayCompat<GroupModelOld> groupModelCache = new SparseArrayCompat<>();
-    private final @NonNull SparseArrayCompat<String[]> groupIdentityCache = new SparseArrayCompat<>();
     private final @NonNull Collection<GroupMessageModel> groupMessageModelCache = new HashSet<>();
     private final @NonNull List<ConversationModel> conversationModelCache = new ArrayList<>();
     private final @NonNull SparseArrayCompat<Map<String, IdColor>> groupMemberColorCache = new SparseArrayCompat<>();
@@ -39,10 +40,6 @@ public class CacheService {
 
     public @NonNull Collection<ContactMessageModel> getContactMessageModelCache() {
         return this.contactMessageModelCache;
-    }
-
-    public @NonNull SparseArrayCompat<String[]> getGroupIdentityCache() {
-        return this.groupIdentityCache;
     }
 
     public @NonNull SparseArrayCompat<GroupModelOld> getGroupModelCache() {
@@ -71,5 +68,18 @@ public class CacheService {
 
     public @NonNull SparseArray<LinkPollModel> getLinkPollModelCache() {
         return this.linkPollModelCache;
+    }
+
+    @Override
+    public void onSessionEndedJavaCompat() {
+        contactMessageModelCache.clear();
+        distributionListMessageCache.clear();
+        groupModelCache.clear();
+        groupMessageModelCache.clear();
+        conversationModelCache.clear();
+        groupMemberColorCache.clear();
+        pollModelCache.clear();
+        linkPollModelCache.clear();
+        contactModelCache.clear();
     }
 }

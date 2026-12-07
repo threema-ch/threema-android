@@ -112,29 +112,31 @@ public class VideoConfig {
 
         MediaExtractor extractor = new MediaExtractor();
         try {
-            extractor.setDataSource(context, mediaItem.getUri(), null);
-        } catch (IOException e) {
-            logger.error("Exception setting MediaExtractor data source with uri... try with FileDescriptor next");
+            try {
+                extractor.setDataSource(context, mediaItem.getUri(), null);
+            } catch (IOException e) {
+                logger.error("Exception setting MediaExtractor data source with uri... try with FileDescriptor next");
 
-            String realMediaPatch = FileUtil.getRealPathFromURI(context, mediaItem.getUri());
-            if (realMediaPatch == null) {
-                logger.error("Exception setting MediaExtractor data source with FileDescriptor, real media patch is null", e);
-                throw new ThreemaException(e.getMessage());
+                String realMediaPatch = FileUtil.getRealPathFromURI(context, mediaItem.getUri());
+                if (realMediaPatch == null) {
+                    logger.error("Exception setting MediaExtractor data source with FileDescriptor, real media patch is null", e);
+                    throw new ThreemaException(e.getMessage());
+                }
+
+                File file = new File(Objects.requireNonNull(FileUtil.getRealPathFromURI(context, mediaItem.getUri())));
+                try (FileInputStream fis = new FileInputStream(file)) {
+                    FileDescriptor fd = fis.getFD();
+                    extractor.setDataSource(fd);
+                } catch (Exception e2) {
+                    logger.error("Exception setting MediaExtractor data source with FileDescriptor", e);
+                    throw new ThreemaException(e.getMessage());
+                }
             }
 
-            File file = new File(Objects.requireNonNull(FileUtil.getRealPathFromURI(context, mediaItem.getUri())));
-            try (FileInputStream fis = new FileInputStream(file)) {
-                FileDescriptor fd = fis.getFD();
-                extractor.setDataSource(fd);
-            } catch (Exception e2) {
-                logger.error("Exception setting MediaExtractor data source with FileDescriptor", e);
-                extractor.release();
-                throw new ThreemaException(e.getMessage());
-            }
+            targetBitrate = calculateTargetBitrate(extractor, mediaItem, originalBitrate);
+        } finally {
+            extractor.release();
         }
-
-        targetBitrate = calculateTargetBitrate(extractor, mediaItem, originalBitrate);
-        extractor.release();
 
         if (targetBitrate < preferredBitrate) {
             logger.info("Preferred bit rate is {}. Falling back to bit rate {} due to size", preferredBitrate, targetBitrate);

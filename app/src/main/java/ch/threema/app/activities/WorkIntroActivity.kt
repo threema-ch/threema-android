@@ -64,7 +64,7 @@ private val logger = getThreemaLogger("WorkIntroActivity")
  */
 private val MAX_CONTENT_WIDTH = 600.dp
 
-class WorkIntroActivity : ThreemaActivity() {
+class WorkIntroActivity : ThreemaActivity(), SerialLicenseCheckExempt {
 
     init {
         logScreenVisibility(logger)
@@ -72,6 +72,9 @@ class WorkIntroActivity : ThreemaActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
 
         setContent {
             ThreemaTheme {

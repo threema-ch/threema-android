@@ -464,9 +464,14 @@
             android:theme="@style/Theme.Threema.WithToolbar" />
         <activity
             android:name=".backupcenter.LocalDataBackupActivity"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.Threema.WithToolbar" />
         <activity
             android:name=".backupcenter.CreateLocalDataBackupActivity"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Threema.WithToolbar" />
+        <activity
+            android:name=".setupwizard.RestoreLocalDataBackupActivity"
             android:launchMode="singleTask"
             android:theme="@style/Theme.Threema.WithToolbar" />
         <activity
@@ -660,9 +665,6 @@
         <!-- Wizard activities -->
         <activity
             android:name=".activities.wizard.WizardIntroActivity"
-            android:theme="@style/Theme.Threema.WithToolbar" />
-        <activity
-            android:name=".activities.wizard.WizardStartActivity"
             android:theme="@style/Theme.Threema.WithToolbar" />
         <activity
             android:name=".activities.wizard.WizardBaseActivity"
@@ -925,11 +927,6 @@
                     android:scheme="${uriScheme}" />
             </intent-filter>
         </activity>
-        <activity
-            android:name=".backuprestore.libthreema.BackupRestoreProgressActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Threema.WithToolbar" />
 
         <!-- services -->
         <service
@@ -945,7 +942,7 @@
                 android:resource="@xml/authenticator" />
         </service>
         <service
-            android:name=".services.ContactsSyncAdapterService"
+            android:name=".services.ContactSyncAdapterService"
             android:exported="true"
             tools:ignore="ExportedService">
             <intent-filter>
@@ -1000,19 +997,12 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
         <service
-            android:name=".voip.services.CallRejectService"
-            android:exported="false" />
-        <service
             android:name=".webclient.services.SessionAndroidService"
             android:exported="false"
             android:foregroundServiceType="remoteMessaging"
             android:label="WebClientService" />
         <service
             android:name=".webclient.services.StopSessionsAndroidService"
-            android:enabled="true"
-            android:exported="false" />
-        <service
-            android:name=".services.notification.NotificationActionService"
             android:enabled="true"
             android:exported="false" />
         <service
@@ -1104,6 +1094,12 @@
             </intent-filter>
         </receiver>
         <receiver
+            android:name=".services.notification.NotificationActionReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".voip.receivers.CallRejectReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".receivers.ReSendMessagesBroadcastReceiver"
             android:exported="false" />
         <receiver
@@ -1138,14 +1134,19 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- disable emoji2 because we use our own emoji parsing -->
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"
             android:exported="false"
             tools:node="merge">
+            <!-- disable emoji2 because we use our own emoji parsing -->
             <meta-data
                 android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+            <!-- disable WorkManagerInitializer because we use Koin's work manager library -->
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
                 tools:node="remove" />
             <meta-data
                 android:name="androidx.profileinstaller.ProfileInstallerInitializer"

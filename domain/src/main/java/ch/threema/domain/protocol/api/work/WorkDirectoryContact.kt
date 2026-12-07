@@ -34,7 +34,7 @@ class WorkDirectoryContact(
         } else {
             (if (lastName != null) "$lastName " else "") + (firstName ?: "")
         }
-        if (!name.isEmpty()) {
+        if (name.isNotEmpty()) {
             return name.substring(0, 1)
         }
         return " "

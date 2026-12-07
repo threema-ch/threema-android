@@ -111,7 +111,7 @@ class GroupUpdateTask(
 
         val persistedGroupProfilePicture = fileService
             .getGroupProfilePictureBytes(groupModel.getDatabaseId())
-            ?.let { bytes -> RawProfilePicture(bytes) }
+            ?.let(RawProfilePicture::getFromBytes)
         when (expectedProfilePictureChange) {
             is ExpectedProfilePictureChange.Set -> {
                 val expectedProfilePicture = expectedProfilePictureChange.profilePicture
@@ -220,7 +220,7 @@ class GroupUpdateTask(
                 ) : SerializableExpectedProfilePictureChange {
                     override fun getExpectedProfilePictureChange() = ExpectedProfilePictureChange.Set.WithUpload(
                         profilePictureUploadResultSuccess = GroupProfilePictureUploader.GroupProfilePictureUploadResult.Success(
-                            profilePicture = RawProfilePicture(profilePictureBytes),
+                            profilePicture = RawProfilePicture.getFromBytes(profilePictureBytes),
                             blobId = blobId,
                             encryptionKey = encryptionKey,
                             size = size,
@@ -233,7 +233,7 @@ class GroupUpdateTask(
                     val profilePictureBytes: ByteArray,
                 ) : SerializableExpectedProfilePictureChange {
                     override fun getExpectedProfilePictureChange() = ExpectedProfilePictureChange.Set.WithoutUpload(
-                        profilePicture = RawProfilePicture(profilePictureBytes),
+                        profilePicture = RawProfilePicture.getFromBytes(profilePictureBytes),
                     )
                 }
 

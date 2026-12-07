@@ -10,6 +10,9 @@ import kotlin.text.toHexString as toHexStringKotlinStdLib
 
 fun emptyByteArray() = ByteArray(0)
 
+fun ByteArray.takeUnlessEmpty() =
+    takeUnless { it.isEmpty() }
+
 fun buildByteArray(initialSize: Int = 32, block: ByteArrayOutputStream.() -> Unit): ByteArray =
     ByteArrayOutputStream(initialSize)
         .apply(block)

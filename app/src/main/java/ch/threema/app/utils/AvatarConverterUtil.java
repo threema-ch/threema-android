@@ -26,7 +26,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.RequiresPermission;
 import androidx.core.graphics.drawable.RoundedBitmapDrawable;
 import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
+
 import ch.threema.app.R;
+
+import static ch.threema.android.BitmapExtensionsKt.getBitmapSampleSize;
 import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 import ch.threema.domain.protocol.csp.ProtocolDefines;
 
@@ -44,9 +47,9 @@ public class AvatarConverterUtil {
 
     @RequiresPermission(Manifest.permission.READ_CONTACTS)
     public static Bitmap convert(Context context, Uri contactUri) {
-        Bitmap source = null;
-        SampleResult sampleResult;
-        int x = 0, y = 0, size = 0;
+        Bitmap source;
+        int inSampleSize;
+        int x, y, size;
 
         try (InputStream is = ContactsContract.Contacts.openContactPhotoInputStream(context.getContentResolver(), contactUri, true)) {
             if (is == null || is.available() == 0) {
@@ -63,7 +66,7 @@ public class AvatarConverterUtil {
             x = inWidth > inHeight ? (inWidth - size) / 2 : 0;
             y = inWidth < inHeight ? (inHeight - size) / 2 : 0;
 
-            sampleResult = BitmapUtil.getSampleSize(inWidth, inHeight, ProtocolDefines.PROFILE_PICTURE_WIDTH_PX, ProtocolDefines.PROFILE_PICTURE_HEIGHT_PX);
+            inSampleSize = getBitmapSampleSize(inWidth, inHeight, ProtocolDefines.PROFILE_PICTURE_WIDTH_PX, ProtocolDefines.PROFILE_PICTURE_HEIGHT_PX);
         } catch (IOException e) {
             logger.error("Exception", e);
             return null;
@@ -71,7 +74,7 @@ public class AvatarConverterUtil {
 
         try (InputStream is = ContactsContract.Contacts.openContactPhotoInputStream(context.getContentResolver(), contactUri, true)) {
             BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = sampleResult.inSampleSize;
+            options.inSampleSize = inSampleSize;
             options.inJustDecodeBounds = false;
 
             if (x != y) {

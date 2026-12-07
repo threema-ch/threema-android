@@ -11,6 +11,9 @@ import ch.threema.base.utils.getThreemaLogger
 import ch.threema.domain.protocol.csp.messages.GroupDeleteProfilePictureMessage
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.TriggerSource
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 private val logger = getThreemaLogger("IncomingGroupDeleteProfilePictureTask")
 
@@ -23,7 +26,9 @@ class IncomingGroupDeleteProfilePictureTask(
     message,
     triggerSource,
     serviceManager,
-) {
+),
+    KoinComponent {
+    private val outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory by inject()
     private val fileService by lazy { serviceManager.fileService }
     private val multiDeviceManager by lazy { serviceManager.multiDeviceManager }
 
@@ -31,7 +36,7 @@ class IncomingGroupDeleteProfilePictureTask(
         logger.info("Processing incoming delete-profile-picture message for group with id {}", message.apiGroupId)
 
         // Run the common group receive steps
-        val groupModel = runCommonGroupReceiveSteps(message, handle, serviceManager)
+        val groupModel = runCommonGroupReceiveSteps(message, handle, outgoingGroupSyncRequestLogModelFactory, serviceManager)
         if (groupModel == null) {
             logger.warn("Discarding group delete profile picture message because group could not be found")
             return ReceiveStepsResult.DISCARD

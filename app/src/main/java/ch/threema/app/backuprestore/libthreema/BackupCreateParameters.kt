@@ -4,9 +4,9 @@ import android.net.Uri
 
 data class BackupCreateParameters(
     /**
-     * The uri where the final backup file will be written to.
+     * The uri of the directory where the final backup file will be written to.
      */
-    val backupUri: Uri,
+    val backupDirectoryUri: Uri,
     /**
      * The password that is used to encrypt the backup.
      */

@@ -79,7 +79,7 @@ pub struct CommonConfig {
     /// Configuration.
     pub config: Arc<Config>,
 
-    /// General flavour of the application.
+    /// General flavor of the application.
     pub flavor: Flavor,
 }
 impl CommonConfig {

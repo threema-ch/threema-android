@@ -631,14 +631,30 @@ impl DataBackupRootKey {
 
     #[expect(clippy::needless_pass_by_value, reason = "Prevent reuse")]
     pub(crate) fn from_password(password: String, salt: &DataBackupSalt) -> Self {
+        /// Argon2id memory cost (in KiB) and iteration count used by [`Self::from_password`].
+        ///
+        /// Note: Reduced to the Argon2id minimum for this crate's unit tests, so that the real derivation is
+        /// still exercised on every test run without paying the production cost. Enable the `slow_tests`
+        /// feature to derive with production parameters.
+        #[cfg(all(test, not(feature = "slow_tests")))]
+        const KDF_COST: (u32, u32) = (64, 1);
+
+        #[cfg(not(all(test, not(feature = "slow_tests"))))]
+        #[expect(
+            clippy::cfg_not_test,
+            reason = "Production cost is exercised as part of slow_tests"
+        )]
+        const KDF_COST: (u32, u32) = (128 * 1024, 8);
+
+        let (memory_cost, iterations) = KDF_COST;
         let mut root_key = [0; Self::LENGTH];
         argon2::Argon2::new(
             argon2::Argon2id,
             argon2::Version::V0x13,
             argon2::Params::new(
-                128 * 1024, // 128 MiB memory
-                8,          // iterations
-                1,          // No parallelization
+                memory_cost,
+                iterations,
+                1, // No parallelization
                 Some(Self::LENGTH),
             )
             .expect("Parameters are within required bounds"),

@@ -14,6 +14,7 @@ import android.view.ViewTreeObserver;
 import android.view.inputmethod.EditorInfo;
 import android.widget.TextView;
 
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import androidx.annotation.ColorInt;
@@ -35,8 +36,11 @@ import static ch.threema.base.utils.LoggingKt.getThreemaLogger;
 
 import static ch.threema.app.utils.ActiveScreenLoggerKt.logScreenVisibility;
 
-public class ImagePaintKeyboardActivity extends ThreemaToolbarActivity implements BackPressHandler {
+public class ImagePaintKeyboardActivity extends ThreemaLegacyActivity implements BackPressHandler {
     private static final Logger logger = getThreemaLogger("ImagePaintKeyboardActivity");
+    {
+        logScreenVisibility(this, logger);
+    }
 
     public final static String INTENT_EXTRA_TEXT = "text";
     public final static String INTENT_EXTRA_COLOR = "color"; // resolved color
@@ -45,24 +49,18 @@ public class ImagePaintKeyboardActivity extends ThreemaToolbarActivity implement
     private AppCompatEditText textEntry;
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        logScreenVisibility(this, logger);
+    protected void initActivity(@Nullable Bundle savedInstanceState) {
+        setContentView(R.layout.activity_image_paint_keyboard);
 
         this.currentKeyboardHeight = 0;
-
-        setSupportActionBar(getToolbar());
-        final ActionBar actionBar = getSupportActionBar();
-        if (actionBar == null) {
-            finish();
-            return;
-        }
 
         Drawable checkDrawable = AppCompatResources.getDrawable(this, R.drawable.ic_check);
         Objects.requireNonNull(checkDrawable).setColorFilter(
             getColorFromAttribute(this, R.attr.colorOnSurface),
             PorterDuff.Mode.SRC_IN
         );
+
+        final ActionBar actionBar = getSupportActionBar();
         actionBar.setDisplayHomeAsUpEnabled(true);
         actionBar.setHomeAsUpIndicator(checkDrawable);
         actionBar.setTitle("");
@@ -124,11 +122,6 @@ public class ImagePaintKeyboardActivity extends ThreemaToolbarActivity implement
             textEntry.requestFocus();
             EditTextUtil.showSoftKeyboard(textEntry);
         }, 500);
-    }
-
-    @Override
-    public int getLayoutResource() {
-        return R.layout.activity_image_paint_keyboard;
     }
 
     @Override

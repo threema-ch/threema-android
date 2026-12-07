@@ -140,5 +140,9 @@
             android:key="@string/preferences__reset_ringtones"
             android:summary="@string/prefs_sum_reset_ringtones"
             android:title="@string/prefs_title_reset_ringtones" />
+        <Preference
+            android:key="@string/preferences__remove_duplicate_contact_names"
+            android:summary="@string/prefs_sum_remove_duplicate_contact_names"
+            android:title="@string/prefs_title_remove_duplicate_contact_names" />
     </PreferenceCategory>
 </PreferenceScreen>

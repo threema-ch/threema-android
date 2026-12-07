@@ -6,7 +6,9 @@ import java.time.Instant
 
 @Immutable
 data class LocalDataBackupViewState(
-    val lastBackupData: LastBackupData,
+    val lastBackupData: LastBackupData?,
+    val passwordSnippet: String?,
+    val shareErrorDialogVisible: Boolean = false,
 ) {
     @Immutable
     data class LastBackupData(

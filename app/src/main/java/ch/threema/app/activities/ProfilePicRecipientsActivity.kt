@@ -25,20 +25,11 @@ class ProfilePicRecipientsActivity : MemberChooseActivity(), BackPressHandler {
     private val profilePictureRecipientsService: ProfilePictureRecipientsService by inject()
     private val taskManager: TaskManager by inject()
 
-    override fun initActivity(savedInstanceState: Bundle?): Boolean {
-        if (!super.initActivity(savedInstanceState)) {
-            return false
-        }
-
-        initData(savedInstanceState)
-
-        return true
-    }
-
-    override fun initData(savedInstanceState: Bundle?) {
+    override fun initActivity(savedInstanceState: Bundle?) {
+        super.initActivity(savedInstanceState)
         if (savedInstanceState == null) {
-            val selectedIdentities: Array<IdentityString>? = profilePictureRecipientsService.all
-            if (!selectedIdentities.isNullOrEmpty()) {
+            val selectedIdentities: Array<IdentityString> = profilePictureRecipientsService.getAll()
+            if (selectedIdentities.isNotEmpty()) {
                 preselectedIdentities = ArrayList(listOf(*selectedIdentities))
             }
         }
@@ -47,7 +38,7 @@ class ProfilePicRecipientsActivity : MemberChooseActivity(), BackPressHandler {
     }
 
     override fun menuNext(selectedContacts: List<ContactModel?>) {
-        val oldAllowedIdentities: Array<IdentityString> = profilePictureRecipientsService.all
+        val oldAllowedIdentities: Array<IdentityString> = profilePictureRecipientsService.getAll()
         val newAllowedIdentities: Array<IdentityString> = selectedContacts
             .mapNotNull { contactModel -> contactModel?.identity }
             .toTypedArray<String>()

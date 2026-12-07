@@ -22,6 +22,24 @@ pub struct IdentityData {
     /// CSP server group.
     pub csp_server_group: ChatServerGroup,
 }
+#[cfg(test)]
+impl IdentityData {
+    pub(crate) fn test_default() -> Self {
+        Self {
+            user_identity: ThreemaId::predefined(*b"MEMEMEME"),
+            client_key: ClientKey::from([1_u8; ClientKey::LENGTH]),
+            csp_server_group: "f".try_into().unwrap(),
+        }
+    }
+}
+#[cfg(test)]
+impl PartialEq for IdentityData {
+    fn eq(&self, other: &Self) -> bool {
+        self.user_identity == other.user_identity
+            && self.client_key.as_bytes() == other.client_key.as_bytes()
+            && self.csp_server_group == other.csp_server_group
+    }
+}
 
 /// Profile picture sharing policy.
 #[derive(Clone, Debug, Default, Name)]

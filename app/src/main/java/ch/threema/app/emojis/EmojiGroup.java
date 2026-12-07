@@ -7,17 +7,20 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 
+import ch.threema.feature.emoji.EmojiAssetGroup;
+
 public class EmojiGroup {
-    private final @Nullable String assetPathPrefix;
-    private final @Nullable String assetPathSuffix;
+    private final @Nullable EmojiAssetGroup assetGroup;
     private final @DrawableRes int groupIcon;
     private final @StringRes int groupName;
     private final @NonNull SparseArray<EmojiSpritemapBitmap> spritemapBitmaps = new SparseArray<>();
 
-    EmojiGroup(@Nullable String assetPathPrefix, @Nullable String assetPathSuffix,
-               @DrawableRes int groupIcon, @StringRes int groupName) {
-        this.assetPathPrefix = assetPathPrefix;
-        this.assetPathSuffix = assetPathSuffix;
+    EmojiGroup(
+        @Nullable EmojiAssetGroup assetGroup,
+        @DrawableRes int groupIcon,
+        @StringRes int groupName
+    ) {
+        this.assetGroup = assetGroup;
         this.groupIcon = groupIcon;
         this.groupName = groupName;
     }
@@ -32,10 +35,10 @@ public class EmojiGroup {
 
     @Nullable
     public String getAssetPath(int spritemapId) {
-        if (this.assetPathPrefix == null || this.assetPathSuffix == null) {
+        if (assetGroup == null) {
             return null;
         }
-        return this.assetPathPrefix + spritemapId + this.assetPathSuffix;
+        return assetGroup.getAssetPath(spritemapId);
     }
 
     @Nullable

@@ -2,13 +2,12 @@ package ch.threema.data.repositories
 
 import app.cash.turbine.test
 import ch.threema.app.TestMultiDeviceManager
-import ch.threema.app.TestNonceStore
 import ch.threema.app.TestTaskManager
 import ch.threema.app.eventbus.GlobalEventBusesImpl
 import ch.threema.app.eventbus.GlobalEventFlows
 import ch.threema.app.eventbus.events.GroupEvent
-import ch.threema.base.crypto.NonceFactory
 import ch.threema.common.DispatcherProvider
+import ch.threema.data.ModelCache
 import ch.threema.data.datatypes.ConversationCategory
 import ch.threema.data.datatypes.ConversationSpamReportingState
 import ch.threema.data.datatypes.ConversationVisibility
@@ -28,7 +27,6 @@ import ch.threema.test.TestData.GroupIdentities
 import ch.threema.test.TestDatabaseProvider
 import ch.threema.test.TestIdentityProvider
 import ch.threema.testhelpers.TestDispatcherProvider
-import ch.threema.testhelpers.TestTimeProvider
 import ch.threema.testhelpers.expectItem
 import ch.threema.testhelpers.testDispatcherProvider
 import ch.threema.testhelpers.utcDate
@@ -54,17 +52,19 @@ class GroupModelRepositoryTest {
             identityProvider = testIdentityProvider,
         )
         val globalEventFlows = GlobalEventBusesImpl(dispatcherProvider)
-        val groupModelRepository = ModelRepositories(
-            databaseProvider = databaseProvider,
+        val groupModelRepository = GroupModelRepository(
+            cache = ModelCache().groups,
+            databaseBackend = SqliteDatabaseBackend(
+                databaseProvider = databaseProvider,
+                identityProvider = testIdentityProvider,
+            ),
             identityProvider = testIdentityProvider,
             multiDeviceManager = TestMultiDeviceManager(),
             taskManager = TestTaskManager(UnusedTaskCodec()),
-            nonceFactory = NonceFactory(TestNonceStore()),
             globalEventBuses = globalEventFlows,
             globalEventFlows = globalEventFlows,
             dispatcherProvider = dispatcherProvider,
-            timeProvider = TestTimeProvider(),
-        ).groups
+        )
         return Triple(
             groupModelRepository,
             databaseBackend,

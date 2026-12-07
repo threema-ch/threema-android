@@ -51,3 +51,7 @@ fun <T> List<T>.forEachReversed(action: (T) -> Unit) {
         action(listIterator.previous())
     }
 }
+
+fun <T : Any> Sequence<T?>.takeWhileNotNull(): Sequence<T> =
+    takeWhile { it != null }
+        .filterNotNull()

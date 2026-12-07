@@ -9,7 +9,6 @@ import java.util.Map;
 
 import ch.threema.app.exceptions.NotAllowedException;
 import ch.threema.app.messagereceiver.MessageReceiver;
-import ch.threema.base.SessionScoped;
 import ch.threema.base.ThreemaException;
 import ch.threema.domain.models.MessageId;
 import ch.threema.domain.protocol.csp.MessageTooLongException;
@@ -26,7 +25,6 @@ import ch.threema.storage.models.poll.PollModel;
 import ch.threema.storage.models.poll.PollVoteModel;
 import ch.threema.storage.models.poll.LinkPollModel;
 
-@SessionScoped
 public interface PollService {
 
     interface PollFilter {

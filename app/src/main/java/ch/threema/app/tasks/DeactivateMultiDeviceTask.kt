@@ -1,6 +1,7 @@
 package ch.threema.app.tasks
 
-import ch.threema.app.managers.ServiceManager
+import ch.threema.app.di.ServiceManagerProvider
+import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.multidevice.unlinking.DropDevicesIntent
 import ch.threema.app.multidevice.unlinking.runDropDevicesSteps
 import ch.threema.base.utils.getThreemaLogger
@@ -17,19 +18,20 @@ private val logger = getThreemaLogger("DeactivateMultiDeviceTask")
  * mask is updated to support fs and this is communicated with the contacts.
  */
 class DeactivateMultiDeviceTask() : ActiveTask<Unit>, PersistableTask, KoinComponent {
-    private val serviceManager: ServiceManager by inject()
+    private val multiDeviceManager: MultiDeviceManager by inject()
+    private val serviceManagerProvider: ServiceManagerProvider by inject()
 
     override val type = "DeactivateMultiDeviceTask"
 
     override suspend fun invoke(handle: ActiveTaskCodec) {
-        if (!serviceManager.multiDeviceManager.isMultiDeviceActive) {
+        if (!multiDeviceManager.isMultiDeviceActive) {
             logger.error("Multi device is already deactivated")
             return
         }
 
         runDropDevicesSteps(
             intent = DropDevicesIntent.Deactivate,
-            serviceManager = serviceManager,
+            serviceManager = serviceManagerProvider.require(),
             handle = handle,
         )
     }

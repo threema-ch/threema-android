@@ -14,6 +14,7 @@ import ch.threema.domain.protocol.csp.messages.file.FileData
 import ch.threema.domain.protocol.csp.messages.file.GroupFileMessage
 import ch.threema.domain.taskmanager.ActiveTaskCodec
 import ch.threema.domain.taskmanager.TriggerSource
+import ch.threema.storage.factories.OutgoingGroupSyncRequestLogModelFactory
 import ch.threema.storage.models.GroupMessageModel
 import ch.threema.storage.models.MessageType
 import ch.threema.storage.models.data.media.FileDataModel
@@ -34,13 +35,14 @@ class IncomingGroupFileMessageTask(
     serviceManager,
 ),
     KoinComponent {
+    private val outgoingGroupSyncRequestLogModelFactory: OutgoingGroupSyncRequestLogModelFactory by inject()
     private val globalEventBuses: GlobalEventBuses by inject()
     private val messageService = serviceManager.messageService
     private val groupService = serviceManager.groupService
     private val groupModelRepository by lazy { serviceManager.modelRepositories.groups }
 
     override suspend fun executeMessageStepsFromRemote(handle: ActiveTaskCodec): ReceiveStepsResult {
-        val groupModel: GroupModel = runCommonGroupReceiveSteps(message, handle, serviceManager)
+        val groupModel: GroupModel = runCommonGroupReceiveSteps(message, handle, outgoingGroupSyncRequestLogModelFactory, serviceManager)
             ?: run {
                 logger.warn("Discarding message ${message.messageId}: Could not find group for incoming group file message")
                 return ReceiveStepsResult.DISCARD

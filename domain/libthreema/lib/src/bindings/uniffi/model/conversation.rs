@@ -2,15 +2,19 @@
 
 use std::sync::Arc;
 
+use libthreema_macros::uniffi_define_iterator;
+
 use crate::{
     bindings::uniffi::{
         common::{ConversationId, ThreemaId},
         model::message::{MessageState, MessageStateMetadata, MessageStateUpdate},
     },
     common::{self, ConversationType, MessageId},
-    model::{self, conversation},
-    provider::ProviderError,
+    model::{conversation, message},
+    provider::{self, ProviderError},
 };
+
+uniffi_define_iterator!(message::MessageState, MessageState, MessageIterator);
 
 /// Binding version of [`conversation::ConversationProvider`].
 #[expect(missing_docs, clippy::missing_errors_doc, reason = "Binding version")]
@@ -22,11 +26,10 @@ pub trait ConversationProvider: Send + Sync {
 
     fn update_messages(&self, updates: Vec<MessageStateUpdate>) -> Result<(), ProviderError>;
 
-    fn get_many_messages(
+    fn get_iterator(
         &self,
         conversation_type: ConversationType,
-        batch_index: u64,
-    ) -> Result<Vec<MessageState>, ProviderError>;
+    ) -> Result<Arc<dyn MessageIterator>, ProviderError>;
 
     fn get_messages_metadata(
         &self,
@@ -41,7 +44,7 @@ pub trait ConversationProvider: Send + Sync {
     ) -> Result<bool, ProviderError>;
 }
 impl<T: ConversationProvider + ?Sized> conversation::ConversationProvider for Arc<T> {
-    fn add_messages(&mut self, messages: Vec<model::message::MessageState>) -> Result<(), ProviderError> {
+    fn add_messages(&mut self, messages: Vec<message::MessageState>) -> Result<(), ProviderError> {
         ConversationProvider::add_messages(
             self.as_ref(),
             messages.into_iter().map(MessageState::from).collect(),
@@ -56,41 +59,35 @@ impl<T: ConversationProvider + ?Sized> conversation::ConversationProvider for Ar
         ConversationProvider::set_typing_indicator(self.as_ref(), sender_identity.into(), is_typing)
     }
 
-    fn update_messages(
-        &mut self,
-        updates: Vec<model::message::MessageStateUpdate>,
-    ) -> Result<(), ProviderError> {
+    fn update_messages(&mut self, updates: Vec<message::MessageStateUpdate>) -> Result<(), ProviderError> {
         ConversationProvider::update_messages(
             self.as_ref(),
             updates.into_iter().map(MessageStateUpdate::from).collect(),
         )
     }
 
-    fn get_many_messages(
+    fn get_iterator(
         &self,
         conversation_type: ConversationType,
-        batch_index: usize,
-    ) -> Result<Vec<model::message::MessageState>, ProviderError> {
-        Ok(
-            ConversationProvider::get_many_messages(self.as_ref(), conversation_type, batch_index as u64)?
-                .into_iter()
-                .map(model::message::MessageState::try_from)
-                .collect::<Result<_, _>>()?,
-        )
+    ) -> Result<Box<dyn provider::BatchIterator<message::MessageState> + Send + Sync>, ProviderError> {
+        Ok(Box::new(ConversationProvider::get_iterator(
+            self.as_ref(),
+            conversation_type,
+        )?))
     }
 
     fn get_messages_metadata(
         &self,
         conversation_id: common::ConversationId,
         message_ids: &[MessageId],
-    ) -> Result<Vec<model::message::MessageStateMetadata>, ProviderError> {
+    ) -> Result<Vec<message::MessageStateMetadata>, ProviderError> {
         Ok(ConversationProvider::get_messages_metadata(
             self.as_ref(),
             conversation_id.into(),
             message_ids.to_vec(),
         )?
         .into_iter()
-        .map(model::message::MessageStateMetadata::try_from)
+        .map(message::MessageStateMetadata::try_from)
         .collect::<Result<_, _>>()?)
     }
 

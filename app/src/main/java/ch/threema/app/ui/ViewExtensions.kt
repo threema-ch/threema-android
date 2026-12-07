@@ -134,6 +134,7 @@ fun View?.applyDeviceInsetsAsPadding(
         )
         windowInsets
     }
+    ViewCompat.requestApplyInsets(this)
 }
 
 fun View?.setMargin(left: Int, top: Int, right: Int, bottom: Int) {

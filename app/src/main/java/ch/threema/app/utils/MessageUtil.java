@@ -92,12 +92,15 @@ public class MessageUtil {
                 && !message.isOutbox()
                 && !message.isRead()
                 && !message.isStatusMessage()
+                // Call status messages are generated locally and have no api message id to refer to
+                && message.getType() != MessageType.VOIP_STATUS
                 && !message.hasMessageFlag(ProtocolDefines.MESSAGE_FLAG_NO_DELIVERY_RECEIPTS);
         } else {
             return message instanceof ContactMessageModel
                 && !message.isOutbox()
                 && !message.isRead()
                 && !message.isStatusMessage()
+                && message.getType() != MessageType.VOIP_STATUS
                 && !message.hasMessageFlag(ProtocolDefines.MESSAGE_FLAG_NO_DELIVERY_RECEIPTS);
         }
     }
@@ -134,6 +137,7 @@ public class MessageUtil {
                 && (!messageModel.isOutbox() || messageModel instanceof GroupMessageModel)
                 && messageModel.getState() != MessageState.USERACK
                 && !messageModel.isStatusMessage()
+                && messageModel.getType() != MessageType.VOIP_STATUS
                 && !(messageModel instanceof DistributionListMessageModel)
                 && !messageModel.isDeleted();
     }
@@ -147,6 +151,7 @@ public class MessageUtil {
                 && (!messageModel.isOutbox() || messageModel instanceof GroupMessageModel)
                 && messageModel.getState() != MessageState.USERDEC
                 && !messageModel.isStatusMessage()
+                && messageModel.getType() != MessageType.VOIP_STATUS
                 && !(messageModel instanceof DistributionListMessageModel)
                 && !messageModel.isDeleted();
     }
@@ -208,7 +213,8 @@ public class MessageUtil {
      *
      * @return ArrayList of all MessageReceivers
      */
-    public static ArrayList<MessageReceiver> getAllReceivers(final MessageReceiver messageReceiver) {
+    @NonNull
+    public static ArrayList<MessageReceiver> getAllReceivers(final @NonNull MessageReceiver messageReceiver) {
         ArrayList<MessageReceiver> allReceivers = new ArrayList<>();
         allReceivers.add(messageReceiver);
 

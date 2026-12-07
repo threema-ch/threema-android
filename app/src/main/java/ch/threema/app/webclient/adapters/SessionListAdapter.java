@@ -22,7 +22,7 @@ import ch.threema.app.adapters.AbstractRecyclerAdapter;
 import ch.threema.app.preference.service.PreferenceService;
 import ch.threema.app.utils.LocaleUtil;
 import ch.threema.app.utils.ViewUtil;
-import ch.threema.app.webclient.services.SessionService;
+import ch.threema.app.webclient.services.WebClientSessionService;
 import ch.threema.app.webclient.state.WebClientSessionState;
 import ch.threema.app.webclient.usecases.DetectBrowserUseCase;
 import ch.threema.storage.models.WebClientSessionModel;
@@ -37,7 +37,7 @@ public class SessionListAdapter extends AbstractRecyclerAdapter<WebClientSession
 
     private final Context context;
     private final LayoutInflater inflater;
-    private final SessionService sessionService;
+    private final WebClientSessionService webClientSessionService;
     @Nullable
     private final String currentPushToken;
     private OnClickItemListener onClickItemListener;
@@ -72,10 +72,10 @@ public class SessionListAdapter extends AbstractRecyclerAdapter<WebClientSession
         }
     }
 
-    public SessionListAdapter(Context context, SessionService sessionService, PreferenceService preferenceService) {
+    public SessionListAdapter(Context context, WebClientSessionService webClientSessionService, PreferenceService preferenceService) {
         this.context = context;
         this.inflater = LayoutInflater.from(context);
-        this.sessionService = sessionService;
+        this.webClientSessionService = webClientSessionService;
 
         this.red = context.getResources().getColor(R.color.material_red);
         this.orange = context.getResources().getColor(R.color.material_orange);
@@ -121,7 +121,7 @@ public class SessionListAdapter extends AbstractRecyclerAdapter<WebClientSession
             sessionName);
 
         // Show connection state
-        final WebClientSessionState state = this.sessionService.getState(model);
+        final WebClientSessionState state = this.webClientSessionService.getState(model);
         switch (state) {
             case CONNECTED:
                 holder.connectionStatusIcon.setColorFilter(this.green, PorterDuff.Mode.SRC_IN);

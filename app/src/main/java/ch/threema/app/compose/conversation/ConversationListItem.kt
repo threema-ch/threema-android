@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.annotation.FloatRange
 import androidx.annotation.Px
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +43,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
@@ -365,7 +365,6 @@ private fun AvatarContent(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationListItemContent(
     modifier: Modifier = Modifier,
@@ -403,6 +402,7 @@ private fun ConversationListItemContent(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
+            .testTag("chat-list-row")
             .padding(vertical = GridUnit.x1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -507,7 +507,8 @@ private fun FirstLine(
                 .weight(1f)
                 .alpha(
                     if (conversationNameStyle.dimAlpha) INACTIVE_CONTACT_ALPHA else 1f,
-                ),
+                )
+                .testTag("chat-list-row-name"),
             rawInput = conversationName,
             textStyle = MaterialTheme.typography.bodyLarge.copy(
                 fontWeight = if (unreadState != null) FontWeight.SemiBold else FontWeight.Normal,
@@ -827,7 +828,9 @@ private fun SecondLineMessage(
                 1.0f
             }
         ConversationText(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .testTag("chat-list-row-preview"),
             rawInput = latestMessagePreview,
             textStyle = MaterialTheme.typography.bodyMedium.copy(
                 fontWeight = fontWeightMessagePreview,

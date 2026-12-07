@@ -30,6 +30,7 @@ import ch.threema.app.ui.MentionClickableSpan;
 import ch.threema.app.ui.MentionSpan;
 import ch.threema.app.utils.NameUtil;
 import ch.threema.domain.types.Mention;
+import ch.threema.feature.emoji.EmojiParser;
 import kotlin.Lazy;
 
 import static ch.threema.common.JavaCompat.isNullOrEmpty;

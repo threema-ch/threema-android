@@ -14,15 +14,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import ch.threema.android.ToastDuration;
 import ch.threema.app.androidcontactsync.AndroidContactChangeMonitor;
-import ch.threema.app.listeners.NewSyncedContactsListener;
 import ch.threema.app.listeners.SynchronizeContactsListener;
 import ch.threema.app.managers.ListenerManager;
-import ch.threema.app.managers.ServiceManager;
-import ch.threema.app.services.notification.NotificationService;
 import ch.threema.app.webclient.listeners.WebClientServiceListener;
 import ch.threema.app.webclient.manager.WebClientListenerManager;
 import ch.threema.app.webclient.services.SessionAndroidService;
@@ -55,29 +51,23 @@ public class GlobalListeners {
 
     public GlobalListeners(
         @NonNull Context appContext,
-        @NonNull AndroidContactChangeMonitor androidContactChangeMonitor,
-        @NonNull ServiceManager serviceManager
+        @NonNull AndroidContactChangeMonitor androidContactChangeMonitor
     ) {
         this.appContext = appContext;
         this.androidContactChangeMonitor = androidContactChangeMonitor;
-        this.serviceManager = serviceManager;
     }
 
     @NonNull
     private final Context appContext;
-    @NonNull
-    private final ServiceManager serviceManager;
 
     public void setUp() {
         ListenerManager.synchronizeContactsListeners.add(synchronizeContactsListener);
-        ListenerManager.newSyncedContactListener.add(getNewSyncedContactListener());
         WebClientListenerManager.serviceListener.add(webClientServiceListener);
         registerContactNameChangeListener();
     }
 
     public void tearDown() {
         ListenerManager.synchronizeContactsListeners.remove(synchronizeContactsListener);
-        ListenerManager.newSyncedContactListener.remove(getNewSyncedContactListener());
         WebClientListenerManager.serviceListener.remove(webClientServiceListener);
         unregisterContactNameChangeListener();
         handler.removeCallbacksAndMessages(null);
@@ -103,26 +93,7 @@ public class GlobalListeners {
         public void onFinished() {
             androidContactChangeMonitor.start();
         }
-
-        @Override
-        public void onError() {
-            androidContactChangeMonitor.start();
-        }
     };
-
-    @Nullable
-    private NewSyncedContactsListener newSyncedContactListener = null;
-
-    @NonNull
-    private NewSyncedContactsListener getNewSyncedContactListener() {
-        if (newSyncedContactListener == null) {
-            newSyncedContactListener = contactModels -> {
-                NotificationService notificationService = serviceManager.getNotificationService();
-                notificationService.showNewSyncedContactsNotification(contactModels);
-            };
-        }
-        return newSyncedContactListener;
-    }
 
     @NonNull
     private final WebClientServiceListener webClientServiceListener = new WebClientServiceListener() {

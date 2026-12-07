@@ -17,4 +17,6 @@ interface MessageSendingService {
     fun addToQueue(process: MessageSendingProcess)
 
     fun abort(messageUid: MessageUid)
+
+    fun abortAll()
 }

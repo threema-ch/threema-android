@@ -11,3 +11,5 @@ path = "uniffi-bindgen.rs"
 
 [dependencies]
 uniffi = { version = "0.32", features = ["cli"] }
+
+[lints]

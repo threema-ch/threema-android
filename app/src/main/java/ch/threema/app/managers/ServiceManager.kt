@@ -1,6 +1,6 @@
 package ch.threema.app.managers
 
-import ch.threema.app.di.modules.SessionScopeUnavailableException
+import ch.threema.app.di.ServiceManagerProvider
 import ch.threema.app.emojis.EmojiService
 import ch.threema.app.multidevice.MultiDeviceManager
 import ch.threema.app.preference.service.PreferenceService
@@ -26,15 +26,11 @@ import ch.threema.app.services.MessageService
 import ch.threema.app.services.ProfilePictureRecipientsService
 import ch.threema.app.services.RingtoneService
 import ch.threema.app.services.SensorService
-import ch.threema.app.services.ServerAddressProviderService
-import ch.threema.app.services.SynchronizeContactsService
 import ch.threema.app.services.UserService
-import ch.threema.app.services.avatarcache.AvatarCacheService
 import ch.threema.app.services.license.LicenseService
 import ch.threema.app.services.messageplayer.MessagePlayerService
 import ch.threema.app.services.notification.NotificationService
 import ch.threema.app.services.poll.PollService
-import ch.threema.app.stores.EncryptedPreferenceStore
 import ch.threema.app.tasks.TaskCreator
 import ch.threema.app.threemasafe.ThreemaSafeService
 import ch.threema.app.voip.groupcall.GroupCallManager
@@ -42,24 +38,20 @@ import ch.threema.app.voip.groupcall.sfu.SfuConnection
 import ch.threema.app.voip.services.VoipStateService
 import ch.threema.app.wallpapers.WallpaperService
 import ch.threema.app.webclient.manager.WebClientServiceManager
-import ch.threema.base.SessionScoped
 import ch.threema.base.crypto.NonceFactory
 import ch.threema.data.repositories.ModelRepositories
+import ch.threema.domain.protocol.ServerAddressProvider
 import ch.threema.domain.protocol.api.APIConnector
 import ch.threema.domain.protocol.csp.fs.ForwardSecurityMessageProcessor
 import ch.threema.domain.stores.ContactStore
-import ch.threema.domain.stores.DHSessionStore
 import ch.threema.domain.stores.IdentityStore
 import ch.threema.domain.taskmanager.TaskManager
-import ch.threema.storage.DatabaseService
 import okhttp3.OkHttpClient
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
-import org.koin.core.error.InstanceCreationException
 import org.koin.mp.KoinPlatform
 
 @Deprecated("Use Koin instead")
-@SessionScoped
 class ServiceManager : KoinComponent {
     @Deprecated("Use Koin instead")
     val identityStore: IdentityStore
@@ -134,10 +126,6 @@ class ServiceManager : KoinComponent {
         get() = get()
 
     @Deprecated("Use Koin instead")
-    val synchronizeContactsService: SynchronizeContactsService
-        get() = get()
-
-    @Deprecated("Use Koin instead")
     val blockedIdentitiesService: BlockedIdentitiesService
         get() = get()
 
@@ -190,7 +178,7 @@ class ServiceManager : KoinComponent {
         get() = get()
 
     @Deprecated("Use Koin instead")
-    val serverAddressProviderService: ServerAddressProviderService
+    val serverAddressProvider: ServerAddressProvider
         get() = get()
 
     @Deprecated("Use Koin instead")
@@ -226,15 +214,7 @@ class ServiceManager : KoinComponent {
         get() = get()
 
     @Deprecated("Use Koin instead")
-    val dhSessionStore: DHSessionStore
-        get() = get()
-
-    @Deprecated("Use Koin instead")
     val fileService: FileService
-        get() = get()
-
-    @Deprecated("Use Koin instead")
-    val avatarCacheService: AvatarCacheService
         get() = get()
 
     @Deprecated("Use Koin instead")
@@ -254,32 +234,18 @@ class ServiceManager : KoinComponent {
         get() = get()
 
     @Deprecated("Use Koin instead")
-    val databaseService: DatabaseService
-        get() = get()
-
-    @Deprecated("Use Koin instead")
-    val encryptedPreferenceStore: EncryptedPreferenceStore
-        get() = get()
-
-    @Deprecated("Use Koin instead")
     val preferenceService: PreferenceService
         get() = get()
 
     companion object {
         @Deprecated("Do not access service manager directly, use DI instead")
         @JvmStatic
-        fun get(): ServiceManager? = try {
-            KoinPlatform.getKoinOrNull()?.getOrNull<ServiceManager>()
-        } catch (e: InstanceCreationException) {
-            if (e.cause is SessionScopeUnavailableException) {
-                null
-            } else {
-                throw e
-            }
-        }
+        fun get(): ServiceManager? =
+            KoinPlatform.getKoinOrNull()?.get<ServiceManagerProvider>()?.get()
 
         @Deprecated("Do not access service manager directly, use DI instead")
         @JvmStatic
-        fun require(): ServiceManager = get() ?: throw NullPointerException("ServiceManager was null")
+        fun require(): ServiceManager =
+            KoinPlatform.getKoin().get<ServiceManagerProvider>().require()
     }
 }

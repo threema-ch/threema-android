@@ -24,7 +24,7 @@ import java.time.Instant
 private val logger = getThreemaLogger("ReflectedOutgoingMessageTask")
 
 interface ReflectedOutgoingMessageTask {
-    fun executeReflectedOutgoingMessageSteps()
+    suspend fun executeReflectedOutgoingMessageSteps()
 }
 
 internal sealed class ReflectedOutgoingBaseMessageTask<
@@ -57,7 +57,7 @@ internal sealed class ReflectedOutgoingBaseMessageTask<
         }
     }
 
-    override fun executeReflectedOutgoingMessageSteps() {
+    override suspend fun executeReflectedOutgoingMessageSteps() {
         if (message.protectAgainstReplay()) {
             outgoingMessage.noncesList.forEach {
                 val nonce = Nonce(it.toByteArray())
@@ -84,7 +84,7 @@ internal sealed class ReflectedOutgoingBaseMessageTask<
     /**
      * Process the reflected outgoing message. This should include creating and saving message models depending on the message type.
      */
-    protected abstract fun processOutgoingMessage()
+    protected abstract suspend fun processOutgoingMessage()
 
     /**
      * Create a message model with the given types. Note that all common fields are set and only the message type specific information is missing.
@@ -169,7 +169,7 @@ internal abstract class ReflectedOutgoingGroupMessageTask<MessageType : Abstract
 
 fun OutgoingMessage.getReflectedOutgoingMessageTask(
     serviceManager: ServiceManager,
-): ReflectedOutgoingMessageTask = when (type) {
+): ReflectedOutgoingMessageTask? = when (type) {
     CspE2eMessageType.TEXT -> ReflectedOutgoingTextTask(this, serviceManager)
     CspE2eMessageType.GROUP_TEXT -> ReflectedOutgoingGroupTextTask(this, serviceManager)
     CspE2eMessageType.DELIVERY_RECEIPT -> ReflectedOutgoingDeliveryReceiptTask(this, serviceManager)
@@ -193,15 +193,11 @@ fun OutgoingMessage.getReflectedOutgoingMessageTask(
     )
 
     CspE2eMessageType.GROUP_CALL_START -> ReflectedOutgoingGroupCallStartTask(this, serviceManager)
-    CspE2eMessageType.CALL_OFFER,
-    CspE2eMessageType.CALL_RINGING,
-    CspE2eMessageType.CALL_ANSWER,
-    CspE2eMessageType.CALL_HANGUP,
-    -> ReflectedOutgoingPlaceholderTask(
-        outgoingMessage = this,
-        serviceManager = serviceManager,
-        logMessage = "Reflected message of type ${type.name} was received as outgoing",
-    )
+    CspE2eMessageType.CALL_ANSWER -> ReflectedOutgoingVoipCallAnswerMessageTask(this, serviceManager)
+
+    CspE2eMessageType.CALL_OFFER -> ReflectedOutgoingVoipCallOfferMessageTask(this, serviceManager)
+    CspE2eMessageType.CALL_RINGING -> ReflectedOutgoingVoipCallRingingMessageTask(this, serviceManager)
+    CspE2eMessageType.CALL_HANGUP -> ReflectedOutgoingVoipCallHangupMessageTask(this, serviceManager)
 
     CspE2eMessageType.CALL_ICE_CANDIDATE -> throw IllegalStateException("Reflected message of type ${type.name} should never be received as outgoing")
     CspE2eMessageType.CONTACT_REQUEST_PROFILE_PICTURE -> ReflectedOutgoingContactRequestProfilePictureTask(
@@ -246,35 +242,12 @@ fun OutgoingMessage.getReflectedOutgoingMessageTask(
     CspE2eMessageType.GROUP_VIDEO -> throw IllegalStateException("Deprecated group video messages are unsupported")
     CspE2eMessageType.REACTION -> ReflectedOutgoingReactionTask(this, serviceManager)
     CspE2eMessageType.GROUP_REACTION -> ReflectedOutgoingGroupReactionTask(this, serviceManager)
-    CspE2eMessageType.GROUP_SETUP -> ReflectedOutgoingPlaceholderTask(
-        this,
-        serviceManager,
-        "Reflected outgoing group setup is ignored",
-    )
-
-    CspE2eMessageType.GROUP_NAME -> ReflectedOutgoingPlaceholderTask(
-        this,
-        serviceManager,
-        "Reflected outgoing group name is ignored",
-    )
-
-    CspE2eMessageType.GROUP_LEAVE -> ReflectedOutgoingPlaceholderTask(
-        this,
-        serviceManager,
-        "Reflected outgoing group leave is ignored",
-    )
-
-    CspE2eMessageType.GROUP_SET_PROFILE_PICTURE -> ReflectedOutgoingPlaceholderTask(
-        this,
-        serviceManager,
-        "Reflected outgoing set profile picture is ignored",
-    )
-
-    CspE2eMessageType.GROUP_DELETE_PROFILE_PICTURE -> ReflectedOutgoingPlaceholderTask(
-        this,
-        serviceManager,
-        "Reflected outgoing delete profile picture is ignored",
-    )
+    CspE2eMessageType.GROUP_SETUP,
+    CspE2eMessageType.GROUP_NAME,
+    CspE2eMessageType.GROUP_LEAVE,
+    CspE2eMessageType.GROUP_SET_PROFILE_PICTURE,
+    CspE2eMessageType.GROUP_DELETE_PROFILE_PICTURE,
+    -> null
 
     CspE2eMessageType.WEB_SESSION_RESUME -> throw IllegalStateException("Web session resume message is unexpected as reflected outgoing message")
 

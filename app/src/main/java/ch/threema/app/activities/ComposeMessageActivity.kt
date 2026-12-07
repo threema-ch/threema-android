@@ -9,6 +9,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.launch
+import androidx.lifecycle.lifecycleScope
 import ch.threema.android.buildActivityIntent
 import ch.threema.android.buildBundle
 import ch.threema.android.disableExitTransition
@@ -21,14 +22,14 @@ import ch.threema.app.BuildConfig
 import ch.threema.app.R
 import ch.threema.app.applock.CheckAppLockContract
 import ch.threema.app.conversation.ConversationActivity
+import ch.threema.app.conversation.ConversationArguments
 import ch.threema.app.conversations.ConversationsFragment
 import ch.threema.app.dialogs.GenericAlertDialog
 import ch.threema.app.dialogs.GenericAlertDialog.DialogClickListener
 import ch.threema.app.fragments.composemessage.ComposeMessageFragment
 import ch.threema.app.preference.SettingsActivity
 import ch.threema.app.preference.service.PreferenceService
-import ch.threema.app.startup.AppStartupAware
-import ch.threema.app.startup.waitUntilReady
+import ch.threema.app.startup.awaitAppReady
 import ch.threema.app.usecases.conversation.GetConversationCategoryUseCase
 import ch.threema.app.utils.ConfigUtils
 import ch.threema.app.utils.ContactLookupUtil
@@ -42,15 +43,14 @@ import ch.threema.data.datatypes.DistributionListConversationId
 import ch.threema.data.datatypes.GroupConversationId
 import ch.threema.domain.types.GroupDatabaseId
 import ch.threema.domain.types.IdentityString
-import ch.threema.storage.models.ContactMessageModel
-import ch.threema.storage.models.DistributionListMessageModel
-import ch.threema.storage.models.GroupMessageModel
 import ch.threema.storage.models.MessageModel
+import ch.threema.storage.models.requireConversationId
+import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
 private val logger = getThreemaLogger("ComposeMessageActivity")
 
-class ComposeMessageActivity : ThreemaToolbarActivity(), DialogClickListener, AppStartupAware, BackPressHandler {
+class ComposeMessageActivity : ThreemaLegacyActivity(), DialogClickListener, BackPressHandler {
     init {
         logScreenVisibility(logger)
     }
@@ -70,8 +70,10 @@ class ComposeMessageActivity : ThreemaToolbarActivity(), DialogClickListener, Ap
                 supportFragmentManager.runTransaction {
                     show(fragment)
                 }
-                // mark conversation as read as soon as it's unhidden
-                fragment.markAsRead()
+                lifecycleScope.launch {
+                    awaitAppReady()
+                    fragment.markAsRead()
+                }
             }
         } else {
             finish()
@@ -83,42 +85,28 @@ class ComposeMessageActivity : ThreemaToolbarActivity(), DialogClickListener, Ap
                 supportFragmentManager.runTransaction {
                     show(fragment)
                 }
-                fragment.onNewIntent(this.currentIntent)
+                lifecycleScope.launch {
+                    awaitAppReady()
+                    fragment.onNewIntent(currentIntent)
+                }
             }
         } else if (!ConfigUtils.isTabletLayout()) {
             finish()
         }
     }
 
-    public override fun onCreate(savedInstanceState: Bundle?) {
-        logger.info("onCreate")
+    override fun initActivity(savedInstanceState: Bundle?) {
         window.allowEnterTransitionOverlap = true
         window.allowReturnTransitionOverlap = true
         currentIntent = intent
 
-        super.onCreate(savedInstanceState)
-        if (isFinishing) {
-            return
-        }
-
-        // TODO(ANDR-4389): Improve the waiting mechanism
-        waitUntilReady {
-            if (supportFragmentManager.isStateSaved) {
-                logger.warn("Fragment state already saved")
-            }
-            if (initActivity(savedInstanceState)) {
-                handleDeviceInsets()
+        setContentView(
+            if (ConfigUtils.isTabletLayout(this)) {
+                R.layout.activity_compose_message_tablet
             } else {
-                finish()
-            }
-        }
-    }
-
-    override fun initActivity(savedInstanceState: Bundle?): Boolean {
-        if (!super.initActivity(savedInstanceState)) {
-            return false
-        }
-        logger.info("initActivity")
+                R.layout.activity_compose_message
+            },
+        )
 
         findExistingFragments()
 
@@ -129,7 +117,8 @@ class ComposeMessageActivity : ThreemaToolbarActivity(), DialogClickListener, Ap
             }
             ?: run {
                 logger.warn("Can't open conversation, didn't receive conversation id or contact uri in intent")
-                return false
+                finish()
+                return
             }
 
         if (findViewById<View>(R.id.messages) != null && conversationsFragment == null) {
@@ -163,13 +152,6 @@ class ComposeMessageActivity : ThreemaToolbarActivity(), DialogClickListener, Ap
                 show(composeMessageFragment!!)
             }
         }
-        return true
-    }
-
-    override fun getLayoutResource() = if (ConfigUtils.isTabletLayout(this)) {
-        R.layout.activity_compose_message_tablet
-    } else {
-        R.layout.activity_compose_message
     }
 
     private fun findExistingFragments() {
@@ -196,7 +178,10 @@ class ComposeMessageActivity : ThreemaToolbarActivity(), DialogClickListener, Ap
                 supportFragmentManager.runTransaction {
                     show(composeMessageFragment)
                 }
-                composeMessageFragment.onNewIntent(intent)
+                lifecycleScope.launch {
+                    awaitAppReady()
+                    composeMessageFragment.onNewIntent(intent)
+                }
             }
         }
     }
@@ -305,9 +290,11 @@ class ComposeMessageActivity : ThreemaToolbarActivity(), DialogClickListener, Ap
             if (BuildConfig.NEW_CONVERSATION_SCREEN_ENABLED) {
                 ConversationActivity.createIntent(
                     context = context,
-                    conversationId = conversationId,
-                    initialText = initialText,
-                    hasInitialFocus = hasInitialFocus,
+                    arguments = ConversationArguments(
+                        conversationId = conversationId,
+                        hasInitialFocus = hasInitialFocus ?: false,
+                        initialText = initialText ?: "",
+                    ),
                 )
             } else {
                 buildActivityIntent<ComposeMessageActivity>(context) {
@@ -337,24 +324,7 @@ class ComposeMessageActivity : ThreemaToolbarActivity(), DialogClickListener, Ap
                 )
             } else {
                 buildActivityIntent<ComposeMessageActivity>(context) {
-                    val conversationId: ConversationId =
-                        when (message) {
-                            is GroupMessageModel -> {
-                                GroupConversationId(
-                                    groupDatabaseId = message.groupId.toLong(),
-                                )
-                            }
-                            is DistributionListMessageModel -> {
-                                DistributionListConversationId(
-                                    distributionListId = message.distributionListId,
-                                )
-                            }
-                            is ContactMessageModel -> {
-                                val identity = message.identity
-                                requireNotNull(identity) { "Message is missing identity" }
-                                ContactConversationId(identity)
-                            }
-                        }
+                    val conversationId: ConversationId = message.requireConversationId()
                     putExtra(AppConstants.INTENT_DATA_CONVERSATION_ID, conversationId)
                     putExtra(ComposeMessageFragment.EXTRA_API_MESSAGE_ID, message.apiMessageId)
                     putExtra(ComposeMessageFragment.EXTRA_SEARCH_QUERY, " ")

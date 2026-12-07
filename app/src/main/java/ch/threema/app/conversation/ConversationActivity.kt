@@ -3,13 +3,14 @@ package ch.threema.app.conversation
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Parcelable
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,12 +36,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
@@ -63,14 +67,18 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.fragment.compose.AndroidFragment
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.PagingData
+import androidx.paging.compose.collectAsLazyPagingItems
 import ch.threema.android.buildActivityIntent
 import ch.threema.android.buildBundle
+import ch.threema.android.getParcelableExtraCompat
 import ch.threema.app.AppConstants
 import ch.threema.app.R
-import ch.threema.app.activities.ComposeMessageActivity.Companion.extractConversationId
 import ch.threema.app.activities.DistributionListAddActivity
 import ch.threema.app.activities.GroupDetailActivity
-import ch.threema.app.activities.ThreemaComposeActivity
+import ch.threema.app.activities.ThreemaActivity
 import ch.threema.app.applock.CheckAppLockContract
 import ch.threema.app.compose.common.BlockScreenCapture
 import ch.threema.app.compose.common.VerificationLevelDisplay
@@ -78,6 +86,7 @@ import ch.threema.app.compose.common.appbars.AppBar
 import ch.threema.app.compose.common.appbars.NavigationIcon
 import ch.threema.app.compose.common.avatar.AvatarAsync
 import ch.threema.app.compose.common.extensions.get
+import ch.threema.app.compose.common.extensions.pxToDp
 import ch.threema.app.compose.common.immutables.ImmutableBitmap
 import ch.threema.app.compose.common.spacer.SpacerHorizontal
 import ch.threema.app.compose.common.spacer.SpacerVertical
@@ -90,6 +99,8 @@ import ch.threema.app.compose.theme.dimens.GridUnit
 import ch.threema.app.compose.theme.dimens.isTabletLayout
 import ch.threema.app.compose.theme.dimens.responsive
 import ch.threema.app.contactdetails.ContactDetailActivity
+import ch.threema.app.conversation.messages.ConversationMessageItem
+import ch.threema.app.conversation.messages.ConversationMessageList
 import ch.threema.app.conversation.wallpaper.ConversationWallpaper
 import ch.threema.app.conversations.ConversationsFragment
 import ch.threema.app.fragments.composemessage.ComposeMessageFragment
@@ -105,118 +116,71 @@ import ch.threema.data.datatypes.DistributionListConversationId
 import ch.threema.data.datatypes.GroupConversationId
 import ch.threema.domain.models.VerificationLevel
 import ch.threema.domain.models.WorkVerificationLevel
-import ch.threema.storage.models.ContactMessageModel
-import ch.threema.storage.models.DistributionListMessageModel
-import ch.threema.storage.models.GroupMessageModel
 import ch.threema.storage.models.MessageModel
-import org.koin.androidx.viewmodel.ext.android.viewModel
+import ch.threema.storage.models.requireConversationId
+import kotlinx.coroutines.flow.Flow
+import kotlinx.parcelize.Parcelize
+import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 private val logger = getThreemaLogger("ConversationActivity")
 
-class ConversationActivity : ThreemaComposeActivity() {
+@Parcelize
+@Immutable
+data class ConversationArguments(
+    val conversationId: ConversationId,
+    val hasInitialFocus: Boolean,
+    val initialText: String,
+) : Parcelable
 
-    private lateinit var conversationId: ConversationId
+class ConversationActivity : ThreemaActivity() {
 
-    private val viewModel: ConversationViewModel by viewModel {
-        val hasInitialFocus: Boolean = intent
-            ?.getBooleanExtra(AppConstants.INTENT_DATA_EDITFOCUS, false)
-            ?: false
-        val initialText: String = intent
-            ?.getStringExtra(AppConstants.INTENT_DATA_TEXT)
-            ?: ""
-        parametersOf(conversationId, hasInitialFocus, initialText)
-    }
-
-    private val checkAppLockLauncher = registerForActivityResult(CheckAppLockContract()) { unlocked ->
-        if (unlocked) {
-            viewModel.onAppLockUnlocked()
-        } else {
-            finish()
-        }
-    }
+    /**
+     * The conversation to show, as Compose state so that a new intent re-keys the screen instead of reconfiguring it.
+     */
+    private var arguments: ConversationArguments? by mutableStateOf(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val conversationId = intent.extractConversationId()
-        if (conversationId == null) {
-            logger.error("Intent is missing a conversation-id")
+        if (isFinishing) {
+            return
+        }
+
+        val conversationArguments = intent.getConversationArguments()
+        if (conversationArguments == null) {
             finish()
             return
         }
-        this.conversationId = conversationId
-
+        arguments = conversationArguments
         setContent()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-
-        val conversationId: ConversationId? = intent.extractConversationId()
-        if (conversationId == null) {
-            logger.error("New intent is missing a conversation-id")
-            return
-        }
-        this.conversationId = conversationId
-        val hasInitialFocus: Boolean = intent.getBooleanExtra(AppConstants.INTENT_DATA_EDITFOCUS, false)
-        val initialText: String = intent.getStringExtra(AppConstants.INTENT_DATA_TEXT) ?: ""
-
+        val conversationArguments = intent.getConversationArguments()
+            ?: return
         setIntent(intent)
-        viewModel.switchConversation(
-            conversationId = conversationId,
-            hasInitialFocus = hasInitialFocus,
-            initialText = initialText,
-        )
-    }
-
-    override fun onResume() {
-        super.onResume()
-        viewModel.onScreenResume()
-    }
-
-    override fun onPause() {
-        super.onPause()
-        viewModel.onScreenPause()
+        this.arguments = conversationArguments
     }
 
     private fun setContent() {
         setContent {
-            EventHandler(viewModel, ::handleEvent)
+            val arguments = this.arguments ?: return@setContent
             ThreemaTheme {
-                WithViewState(viewModel) { state ->
-                    if (state != null) {
-                        BlockScreenCapture(enabled = state.secureConversationState is SecureConversationState.Private)
-
-                        if (state.secureConversationState.showConversationContent) {
-                            ConversationScreenContent(
-                                onClickBack = {
-                                    finish()
-                                },
-                                avatarBitmapProvider = viewModel::provideAvatarBitmap,
-                                state = state,
-                                onClickHeaderContent = {
-                                    onClickConversationHeader(
-                                        conversationId = state.conversationId,
-                                    )
-                                },
-                                onTextChange = viewModel::onTextChange,
-                            )
-                        } else if (state.secureConversationState.showMissingAppLockContent) {
-                            MissingAppLockContent(
-                                onDismissRequest = {
-                                    finish()
-                                },
-                            )
-                        }
+                WithConversationViewModelStore(
+                    conversationId = arguments.conversationId,
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        ConversationScreen(
+                            arguments = arguments,
+                            onClickBack = ::finish,
+                            onClickHeaderContent = ::onClickConversationHeader,
+                        )
                     }
                 }
             }
-        }
-    }
-
-    private fun handleEvent(event: ConversationScreenEvent) {
-        when (event) {
-            is ConversationScreenEvent.CheckAppLock -> checkAppLockLauncher.launch()
         }
     }
 
@@ -255,21 +219,14 @@ class ConversationActivity : ThreemaComposeActivity() {
 
     companion object {
 
-        @JvmOverloads
+        private const val INTENT_DATA_CONVERSATION_ARGUMENTS = "conversation-arguments"
+
         @JvmStatic
         fun createIntent(
             context: Context,
-            conversationId: ConversationId,
-            initialText: String? = null,
-            hasInitialFocus: Boolean? = null,
+            arguments: ConversationArguments,
         ) = buildActivityIntent<ConversationActivity>(context) {
-            putExtra(AppConstants.INTENT_DATA_CONVERSATION_ID, conversationId)
-            if (initialText != null) {
-                putExtra(AppConstants.INTENT_DATA_TEXT, initialText)
-            }
-            if (hasInitialFocus != null) {
-                putExtra(AppConstants.INTENT_DATA_EDITFOCUS, hasInitialFocus)
-            }
+            putExtra(INTENT_DATA_CONVERSATION_ARGUMENTS, arguments)
         }
 
         @JvmStatic
@@ -279,29 +236,123 @@ class ConversationActivity : ThreemaComposeActivity() {
             message: MessageModel,
             overrideBackToHomeBehavior: Boolean? = null,
         ) = buildActivityIntent<ConversationActivity>(context) {
-            val conversationId: ConversationId =
-                when (message) {
-                    is GroupMessageModel -> {
-                        GroupConversationId(
-                            groupDatabaseId = message.groupId.toLong(),
-                        )
-                    }
-                    is DistributionListMessageModel -> {
-                        DistributionListConversationId(
-                            distributionListId = message.distributionListId,
-                        )
-                    }
-                    is ContactMessageModel -> {
-                        val identity = message.identity
-                        requireNotNull(identity) { "Message is missing identity" }
-                        ContactConversationId(identity)
-                    }
-                }
-            putExtra(AppConstants.INTENT_DATA_CONVERSATION_ID, conversationId)
+            val conversationArguments = ConversationArguments(
+                conversationId = message.requireConversationId(),
+                hasInitialFocus = false,
+                initialText = "",
+            )
+            putExtra(INTENT_DATA_CONVERSATION_ARGUMENTS, conversationArguments)
             putExtra(ComposeMessageFragment.EXTRA_API_MESSAGE_ID, message.apiMessageId)
             putExtra(ComposeMessageFragment.EXTRA_SEARCH_QUERY, " ")
             if (overrideBackToHomeBehavior != null) {
                 putExtra(ComposeMessageFragment.EXTRA_OVERRIDE_BACK_TO_HOME_BEHAVIOR, overrideBackToHomeBehavior)
+            }
+        }
+
+        private fun Intent.getConversationArguments(): ConversationArguments? =
+            getParcelableExtraCompat<ConversationArguments?>(INTENT_DATA_CONVERSATION_ARGUMENTS)
+                .also { arguments ->
+                    if (arguments == null) {
+                        logger.error("Missing required conversation arguments")
+                    }
+                }
+    }
+}
+
+@Composable
+private fun ConversationScreen(
+    arguments: ConversationArguments,
+    onClickBack: () -> Unit,
+    onClickHeaderContent: (ConversationId) -> Unit,
+) {
+    val viewModel: ConversationViewModel = koinViewModel {
+        parametersOf(arguments.conversationId, arguments.hasInitialFocus, arguments.initialText)
+    }
+
+    val checkAppLockLauncher = rememberLauncherForActivityResult(CheckAppLockContract()) { unlocked ->
+        if (unlocked) {
+            viewModel.onAppLockUnlocked()
+        } else {
+            onClickBack()
+        }
+    }
+    EventHandler(viewModel) { event ->
+        when (event) {
+            is ConversationScreenEvent.CheckAppLock -> checkAppLockLauncher.launch()
+        }
+    }
+
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onScreenResume()
+        onPauseOrDispose {
+            viewModel.onScreenPause()
+        }
+    }
+
+    WithViewState(viewModel) { state ->
+        // Keeps its previous value while the next conversation initializes, so that switching between two conversations does not toggle
+        // FLAG_SECURE off and on again. Nothing of the next conversation is on screen yet at that point.
+        var blockScreenCapture by remember { mutableStateOf(false) }
+        if (state != null) {
+            blockScreenCapture = state.secureConversationState is SecureConversationState.Private
+        }
+        BlockScreenCapture(enabled = blockScreenCapture)
+
+        if (state?.secureConversationState?.showMissingAppLockContent == true) {
+            MissingAppLockContent(
+                onDismissRequest = onClickBack,
+            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (isTabletLayout()) {
+                    AndroidFragment<ConversationsFragment>(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(dimensionResource(R.dimen.message_fragment_width))
+                            .clip(
+                                shape = RoundedCornerShape(
+                                    topEnd = GridUnit.x4,
+                                    bottomEnd = GridUnit.x4,
+                                ),
+                            ),
+                        arguments = buildBundle {
+                            putParcelable(AppConstants.INTENT_DATA_CONVERSATION_ID, arguments.conversationId)
+                        },
+                    )
+                }
+
+                if (isTabletLayout()) {
+                    SpacerHorizontal(GridUnit.x2_5)
+                }
+
+                val conversationUnreadState by viewModel.conversationUnreadState.collectAsStateWithLifecycle()
+
+                ConversationScreenContent(
+                    modifier =
+                    if (isTabletLayout()) {
+                        Modifier
+                            .clip(
+                                shape = RoundedCornerShape(
+                                    topStart = GridUnit.x4,
+                                    bottomStart = GridUnit.x4,
+                                ),
+                            )
+                    } else {
+                        Modifier
+                    },
+                    conversationId = arguments.conversationId,
+                    onClickBack = onClickBack,
+                    avatarBitmapProvider = viewModel::provideAvatarBitmap,
+                    state = state,
+                    messagesFlow = viewModel.messages,
+                    conversationUnreadState = conversationUnreadState,
+                    onClickHeaderContent = {
+                        onClickHeaderContent(arguments.conversationId)
+                    },
+                    onTextChange = viewModel::onTextChange,
+                )
             }
         }
     }
@@ -310,20 +361,27 @@ class ConversationActivity : ThreemaComposeActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationScreenContent(
+    modifier: Modifier,
+    conversationId: ConversationId,
     onClickBack: () -> Unit,
-    state: ConversationScreenState,
+    state: ConversationScreenState?,
+    messagesFlow: Flow<PagingData<ConversationMessageItem>>,
+    conversationUnreadState: ConversationUnreadState?,
     avatarBitmapProvider: suspend (ConversationId) -> ImmutableBitmap?,
     onClickHeaderContent: () -> Unit,
     onTextChange: (String) -> Unit,
 ) {
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         topBar = {
             AppBar(
                 navigationIcon = NavigationIcon.back(
                     onClick = onClickBack,
                 ),
                 content = {
+                    if (state == null) {
+                        return@AppBar
+                    }
                     Row(
                         modifier = Modifier
                             .clip(
@@ -334,9 +392,6 @@ private fun ConversationScreenContent(
                             ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (isTabletLayout()) {
-                            SpacerHorizontal(GridUnit.x1)
-                        }
                         if (state.shouldShowAvatar) {
                             AvatarAsync(
                                 conversationId = state.conversationId,
@@ -375,12 +430,9 @@ private fun ConversationScreenContent(
                     }
                 },
                 actions = {
-                    if (state.receiverState is ConversationReceiverState.Unknown) {
-                        return@AppBar
-                    }
-
                     // TODO(ANDR-4609): Show and hide based on user call preference
                     if (
+                        state != null &&
                         state.receiverState !is ConversationReceiverState.DistributionList &&
                         !(state.receiverState is ConversationReceiverState.Group && !state.receiverState.userIsMember)
                     ) {
@@ -396,8 +448,8 @@ private fun ConversationScreenContent(
 
                     // TODO(ANDR-4604): Implement different mute states
                     if (
-                        state.receiverState is ConversationReceiverState.Contact ||
-                        state.receiverState is ConversationReceiverState.Group
+                        state != null &&
+                        (state.receiverState is ConversationReceiverState.Contact || state.receiverState is ConversationReceiverState.Group)
                     ) {
                         IconButton(
                             onClick = {},
@@ -421,65 +473,73 @@ private fun ConversationScreenContent(
             )
         },
     ) { insetsPadding ->
-        Box(
+        ConversationScreenBodyContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
                     top = insetsPadding.calculateTopPadding(),
                 ),
-        ) {
-            if (isTabletLayout()) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    AndroidFragment<ConversationsFragment>(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .width(dimensionResource(R.dimen.message_fragment_width)),
-                        arguments = buildBundle {
-                            putParcelable(AppConstants.INTENT_DATA_CONVERSATION_ID, state.conversationId)
-                        },
-                    )
-                    VerticalDivider()
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        ConversationScreenBodyContent(
-                            state = state,
-                            insetsPadding = insetsPadding,
-                            onTextChange = onTextChange,
-                        )
-                    }
-                }
-            } else {
-                ConversationScreenBodyContent(
-                    state = state,
-                    insetsPadding = insetsPadding,
-                    onTextChange = onTextChange,
-                )
-            }
-        }
+            conversationId = conversationId,
+            messagesFlow = messagesFlow,
+            conversationUnreadState = conversationUnreadState,
+            state = state,
+            insetsPadding = insetsPadding,
+            onTextChange = onTextChange,
+        )
     }
 }
 
 @Composable
-private fun BoxScope.ConversationScreenBodyContent(
-    state: ConversationScreenState,
+private fun ConversationScreenBodyContent(
+    modifier: Modifier,
+    conversationId: ConversationId,
+    messagesFlow: Flow<PagingData<ConversationMessageItem>>,
+    conversationUnreadState: ConversationUnreadState?,
+    state: ConversationScreenState?,
     insetsPadding: PaddingValues,
     onTextChange: (String) -> Unit,
 ) {
-    ConversationWallpaper(
-        modifier = Modifier.fillMaxSize(),
-        conversationId = state.conversationId,
-    )
-    if (state.receiverState !is ConversationReceiverState.Unknown) {
+    // Collected unconditionally, so that the page load starts with the very first composition instead of queueing behind the view state
+    // and the first layout pass. The pager resolves its anchor through a suspending call of its own and therefore does not depend on
+    // anything that has been composed yet. Whether the result is *shown* is still decided by the guard below.
+    val messages = messagesFlow.collectAsLazyPagingItems()
+
+    Box(
+        modifier = modifier,
+    ) {
+        ConversationWallpaper(
+            modifier = Modifier.fillMaxSize(),
+            conversationId = conversationId,
+        )
+        var messageInputHeightPx by remember { mutableIntStateOf(0) }
+        if (
+            state != null &&
+            state.secureConversationState.showConversationContent &&
+            state.receiverState !is ConversationReceiverState.Unknown &&
+            messageInputHeightPx > 0
+        ) {
+            ConversationMessageList(
+                modifier = Modifier.fillMaxSize(),
+                messages = messages,
+                conversationUnreadState = conversationUnreadState,
+                contentPadding = PaddingValues(
+                    top = GridUnit.x1,
+                    end = insetsPadding.calculateEndPadding(LocalLayoutDirection.current),
+                    bottom = messageInputHeightPx.pxToDp() + GridUnit.x1,
+                    start = insetsPadding.calculateStartPadding(LocalLayoutDirection.current),
+                ),
+            )
+        }
         MessageInput(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.BottomCenter),
+                .align(Alignment.BottomCenter)
+                .onSizeChanged { size ->
+                    messageInputHeightPx = size.height
+                },
             insetsPadding = insetsPadding,
-            hasInitialFocus = state.hasInitialFocus,
-            text = state.text,
+            hasInitialFocus = state?.hasInitialFocus ?: false,
+            text = state?.text ?: "",
             onTextChange = onTextChange,
         )
     }
@@ -506,11 +566,14 @@ private fun MessageInput(
 
     LaunchedEffect(text) {
         if (text != textFieldValue.text) {
-            textFieldValue = textFieldValue.copy(text = text)
+            textFieldValue = TextFieldValue(
+                text = text,
+                selection = TextRange(text.length),
+            )
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(hasInitialFocus) {
         if (hasInitialFocus) {
             focusRequester.requestFocus()
         }
@@ -770,6 +833,12 @@ private fun MissingAppLockContent(
 private fun Preview_ConversationScreenContent_Contact() {
     ThreemaThemePreview {
         ConversationScreenContent(
+            modifier = Modifier,
+            conversationId = ContactConversationId(
+                identity = PreviewData.IDENTITY_OTHER_1.value,
+            ),
+            messagesFlow = PreviewData.previewConversationMessagesFlow,
+            conversationUnreadState = null,
             onClickBack = {},
             state = ConversationScreenState(
                 conversationId = ContactConversationId(
@@ -777,7 +846,7 @@ private fun Preview_ConversationScreenContent_Contact() {
                 ),
                 hasInitialFocus = false,
                 text = "",
-                secureConversationState = SecureConversationState.NotPrivate,
+                secureConversationState = SecureConversationState.Public,
                 receiverState = ConversationReceiverState.Contact(
                     showIdentityTypeBadge = false,
                     displayName = "Contact Name",
@@ -799,6 +868,12 @@ private fun Preview_ConversationScreenContent_Contact() {
 private fun Preview_ConversationScreenContent_Group() {
     ThreemaThemePreview {
         ConversationScreenContent(
+            modifier = Modifier,
+            conversationId = GroupConversationId(
+                groupDatabaseId = 1L,
+            ),
+            messagesFlow = PreviewData.previewConversationMessagesFlow,
+            conversationUnreadState = null,
             onClickBack = {},
             state = ConversationScreenState(
                 conversationId = GroupConversationId(
@@ -812,7 +887,7 @@ private fun Preview_ConversationScreenContent_Group() {
                     members = "Member1, Member2, Member3",
                     avatarIteration = AvatarIteration.initial,
                 ),
-                secureConversationState = SecureConversationState.NotPrivate,
+                secureConversationState = SecureConversationState.Public,
             ),
             avatarBitmapProvider = { null },
             onClickHeaderContent = {},
@@ -826,6 +901,12 @@ private fun Preview_ConversationScreenContent_Group() {
 private fun Preview_ConversationScreenContent_DistributionList() {
     ThreemaThemePreview {
         ConversationScreenContent(
+            modifier = Modifier,
+            conversationId = GroupConversationId(
+                groupDatabaseId = 1L,
+            ),
+            messagesFlow = PreviewData.previewConversationMessagesFlow,
+            conversationUnreadState = null,
             onClickBack = {},
             state = ConversationScreenState(
                 conversationId = GroupConversationId(
@@ -838,7 +919,7 @@ private fun Preview_ConversationScreenContent_DistributionList() {
                     members = "Member1, Member2, Member3",
                     isAdHoc = false,
                 ),
-                secureConversationState = SecureConversationState.NotPrivate,
+                secureConversationState = SecureConversationState.Public,
             ),
             avatarBitmapProvider = { null },
             onClickHeaderContent = {},
@@ -852,6 +933,12 @@ private fun Preview_ConversationScreenContent_DistributionList() {
 private fun Preview_ConversationScreenContent_DistributionList_AdHoc() {
     ThreemaThemePreview {
         ConversationScreenContent(
+            modifier = Modifier,
+            conversationId = GroupConversationId(
+                groupDatabaseId = 1L,
+            ),
+            messagesFlow = PreviewData.previewConversationMessagesFlow,
+            conversationUnreadState = null,
             onClickBack = {},
             state = ConversationScreenState(
                 conversationId = GroupConversationId(
@@ -864,7 +951,7 @@ private fun Preview_ConversationScreenContent_DistributionList_AdHoc() {
                     members = "Member1, Member2, Member3",
                     isAdHoc = true,
                 ),
-                secureConversationState = SecureConversationState.NotPrivate,
+                secureConversationState = SecureConversationState.Public,
             ),
             avatarBitmapProvider = { null },
             onClickHeaderContent = {},
@@ -878,6 +965,12 @@ private fun Preview_ConversationScreenContent_DistributionList_AdHoc() {
 private fun Preview_ConversationScreenContent_UnknownReceiver() {
     ThreemaThemePreview {
         ConversationScreenContent(
+            modifier = Modifier,
+            conversationId = ContactConversationId(
+                identity = "*UNKNOWN",
+            ),
+            messagesFlow = PreviewData.previewConversationMessagesFlow,
+            conversationUnreadState = null,
             onClickBack = {},
             state = ConversationScreenState(
                 conversationId = ContactConversationId(
@@ -886,7 +979,7 @@ private fun Preview_ConversationScreenContent_UnknownReceiver() {
                 hasInitialFocus = false,
                 text = "",
                 receiverState = ConversationReceiverState.Unknown,
-                secureConversationState = SecureConversationState.NotPrivate,
+                secureConversationState = SecureConversationState.Public,
             ),
             avatarBitmapProvider = { null },
             onClickHeaderContent = {},

@@ -1,7 +1,6 @@
 package ch.threema.app.di
 
 import android.annotation.SuppressLint
-import ch.threema.app.di.modules.SessionScopeUnavailableException
 import ch.threema.base.utils.getThreemaLogger
 import org.koin.core.logger.Level
 import org.koin.core.logger.Logger as KoinLogger
@@ -19,11 +18,7 @@ object ThreemaKoinLogger : KoinLogger() {
                     logger.warn(msg)
                 }
             }
-            Level.ERROR -> {
-                if (SessionScopeUnavailableException::class.simpleName?.let { it in msg } != true) {
-                    logger.error(msg)
-                }
-            }
+            Level.ERROR -> logger.error(msg)
             Level.NONE -> Unit
         }
     }

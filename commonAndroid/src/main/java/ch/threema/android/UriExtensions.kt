@@ -21,3 +21,6 @@ fun Uri.toTreeUriDocumentFile(context: Context): DocumentFile? =
             null
         }
     }
+
+fun Uri.toSingleDocumentFile(context: Context): DocumentFile =
+    DocumentFile.fromSingleUri(context, this)!!

@@ -25,7 +25,7 @@ import ch.threema.android.buildActivityIntent
 import ch.threema.app.AppConstants
 import ch.threema.app.R
 import ch.threema.app.activities.RecipientListBaseActivity
-import ch.threema.app.activities.ThreemaToolbarActivity
+import ch.threema.app.activities.ThreemaLegacyActivity
 import ch.threema.app.compose.common.spacer.SpacerVertical
 import ch.threema.app.compose.common.text.HintText
 import ch.threema.app.compose.edithistory.EditHistoryList
@@ -60,7 +60,7 @@ import org.koin.core.parameter.parametersOf
 
 private val logger = getThreemaLogger("MessageDetailsActivity")
 
-class MessageDetailsActivity : ThreemaToolbarActivity(), DialogClickListener, LinkifyUtil.LinkifyListener {
+class MessageDetailsActivity : ThreemaLegacyActivity(), DialogClickListener, LinkifyUtil.LinkifyListener {
     init {
         logScreenVisibility(logger)
     }
@@ -68,7 +68,7 @@ class MessageDetailsActivity : ThreemaToolbarActivity(), DialogClickListener, Li
     private val preferenceService: PreferenceService by inject()
     private val messageService: MessageService by inject()
 
-    private lateinit var toolbar: MaterialToolbar
+    private lateinit var messageDetailsToolbar: MaterialToolbar
 
     private val viewModel: MessageDetailsViewModel by viewModel<MessageDetailsViewModel> {
         parametersOf(
@@ -139,11 +139,6 @@ class MessageDetailsActivity : ThreemaToolbarActivity(), DialogClickListener, Li
             }
         }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setUpDialogCallbacks()
-    }
-
     private fun setUpDialogCallbacks() {
         supportFragmentManager.setFragmentResultListener(DIALOG_TAG_ADD_CONTACT, this) { _, result ->
             BottomSheetDialog.onItemClicked(result) { tag, data ->
@@ -152,25 +147,22 @@ class MessageDetailsActivity : ThreemaToolbarActivity(), DialogClickListener, Li
         }
     }
 
-    override fun getLayoutResource() = R.layout.activity_message_details
+    override fun initActivity(savedInstanceState: Bundle?) {
+        setContentView(R.layout.activity_message_details)
 
-    override fun initActivity(savedInstanceState: Bundle?): Boolean {
+        setUpDialogCallbacks()
+
         theme.applyStyle(preferenceService.getFontStyle(), true)
-
-        if (!super.initActivity(savedInstanceState)) {
-            return false
-        }
 
         if (IntentDataUtil.getMessageModel(intent, messageService) == null) {
             val messageId = IntentDataUtil.getMessageId(intent)
             logger.warn("Message with id {} not found, finishing activity", messageId)
-            return false
+            finish()
+            return
         }
 
         initToolbar()
         initScreenContent()
-
-        return true
     }
 
     override fun onLinkNeedsConfirmation(warning: String, uri: Uri) {
@@ -273,9 +265,9 @@ class MessageDetailsActivity : ThreemaToolbarActivity(), DialogClickListener, Li
     }
 
     private fun initToolbar() {
-        toolbar = findViewById(R.id.material_toolbar)
-        toolbar.setNavigationOnClickListener { finish() }
-        toolbar.setOnMenuItemClickListener { item: MenuItem ->
+        messageDetailsToolbar = findViewById(R.id.material_toolbar)
+        messageDetailsToolbar.setNavigationOnClickListener { finish() }
+        messageDetailsToolbar.setOnMenuItemClickListener { item: MenuItem ->
             if (item.itemId == R.id.enable_formatting) {
                 logger.info("Toggle formatting clicked")
                 onToggleFormattingClicked(item)
@@ -283,8 +275,8 @@ class MessageDetailsActivity : ThreemaToolbarActivity(), DialogClickListener, Li
             }
             false
         }
-        toolbar.setTitle(getString(R.string.message_log_title))
-        ConfigUtils.addIconsToOverflowMenu(toolbar.getMenu())
+        messageDetailsToolbar.setTitle(getString(R.string.message_log_title))
+        ConfigUtils.addIconsToOverflowMenu(messageDetailsToolbar.getMenu())
     }
 
     private fun onToggleFormattingClicked(item: MenuItem) {
