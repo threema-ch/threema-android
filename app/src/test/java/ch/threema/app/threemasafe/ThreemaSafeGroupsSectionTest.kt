@@ -1,5 +1,6 @@
 package ch.threema.app.threemasafe
 
+import ch.threema.domain.types.IdentityString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -11,10 +12,10 @@ class ThreemaSafeGroupsSectionTest {
 
     private fun group(
         id: String = "0123456789abcdef",
-        creator: String = "76543210",
+        creator: IdentityString = "76543210",
         groupname: String? = "Some Group",
         createdAt: Long = 1_000L,
-        members: List<String> = listOf("76543210", "01234567"),
+        members: Set<IdentityString> = setOf("76543210", "01234567"),
         deleted: Boolean = false,
         lastUpdate: Long? = 2_000L,
         private: Boolean = false,
@@ -69,7 +70,7 @@ class ThreemaSafeGroupsSectionTest {
 
     @Test
     fun `create should include members in json object`() {
-        val jsonObject = jsonObjectOf(listOf(group(members = listOf("76543210", "01234567"))))
+        val jsonObject = jsonObjectOf(listOf(group(members = setOf("76543210", "01234567"))))
 
         assertEquals(
             JsonArray(listOf(JsonPrimitive("76543210"), JsonPrimitive("01234567"))),
@@ -164,7 +165,7 @@ class ThreemaSafeGroupsSectionTest {
     @Test
     fun `ThreemaSafeGroup should throw if a member identity is invalid`() {
         assertFailsWith<IllegalArgumentException> {
-            group(members = listOf("76543210", "invalid"))
+            group(members = setOf("76543210", "invalid"))
         }
     }
 

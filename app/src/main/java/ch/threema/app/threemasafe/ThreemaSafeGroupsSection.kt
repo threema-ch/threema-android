@@ -2,6 +2,7 @@ package ch.threema.app.threemasafe
 
 import ch.threema.common.toJsonArray
 import ch.threema.domain.types.Identity
+import ch.threema.domain.types.IdentityString
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -18,7 +19,7 @@ class ThreemaSafeGroupsSection private constructor(private val jsonArray: JsonAr
         /**
          * The group creator's Threema ID. Must be a valid Threema ID.
          */
-        val creator: String,
+        val creator: IdentityString,
         /**
          * The group name.
          */
@@ -30,7 +31,7 @@ class ThreemaSafeGroupsSection private constructor(private val jsonArray: JsonAr
         /**
          * The group members. If the list does not include the user itself, the group is marked as left.
          */
-        val members: List<String>,
+        val members: Set<IdentityString>,
         /**
          * Whether the group has been deleted.
          */

@@ -12,6 +12,7 @@ import ch.threema.data.models.GroupModelData
 import ch.threema.data.repositories.GroupModelRepository
 import ch.threema.domain.models.GroupId
 import ch.threema.domain.models.UserState
+import ch.threema.domain.types.IdentityString
 import io.mockk.every
 import io.mockk.mockk
 import java.time.Instant
@@ -38,7 +39,7 @@ class ThreemaSafeGroupsSectionCreatorTest {
 
     private fun setup(
         groupModels: List<GroupModel>,
-        myIdentity: String = TestData.Identities.ME.value,
+        myIdentity: IdentityString = TestData.Identities.ME.value,
     ) {
         every { groupModelRepositoryMock.getAll() } returns groupModels
         every { identityProviderMock.requireIdentityString() } returns myIdentity
@@ -109,10 +110,15 @@ class ThreemaSafeGroupsSectionCreatorTest {
 
     @Test
     fun `create should include own identity in members when user is a member`() {
+        val groupIdentity = GroupIdentity(
+            creatorIdentity = TestData.Identities.OTHER_1.value,
+            groupId = 1,
+        )
         setup(
             groupModels = listOf(
                 createGroupModelMock(
                     TestData.createGroupModelData(
+                        groupIdentity = groupIdentity,
                         userState = UserState.MEMBER,
                         otherMembers = setOf(TestData.Identities.OTHER_2.value),
                     ),
@@ -124,15 +130,20 @@ class ThreemaSafeGroupsSectionCreatorTest {
         val jsonObject = firstGroupJsonObject()
 
         val members = jsonObject[ThreemaSafeGroupsSection.TAG_MEMBERS]?.jsonArray?.map(JsonElement::string)
-        assertEquals(setOf(TestData.Identities.OTHER_2.value, TestData.Identities.ME.value), members?.toSet())
+        assertEquals(setOf(TestData.Identities.OTHER_2.value, TestData.Identities.ME.value, groupIdentity.creatorIdentity), members?.toSet())
     }
 
     @Test
     fun `create should not include own identity in members when user is not a member`() {
+        val groupIdentity = GroupIdentity(
+            creatorIdentity = TestData.Identities.OTHER_1.value,
+            groupId = 1,
+        )
         setup(
             groupModels = listOf(
                 createGroupModelMock(
                     TestData.createGroupModelData(
+                        groupIdentity = groupIdentity,
                         userState = UserState.KICKED,
                         otherMembers = setOf(TestData.Identities.OTHER_2.value),
                     ),
@@ -144,7 +155,7 @@ class ThreemaSafeGroupsSectionCreatorTest {
         val jsonObject = firstGroupJsonObject()
 
         val members = jsonObject[ThreemaSafeGroupsSection.TAG_MEMBERS]?.jsonArray?.map(JsonElement::string)
-        assertEquals(setOf(TestData.Identities.OTHER_2.value), members?.toSet())
+        assertEquals(setOf(TestData.Identities.OTHER_2.value, groupIdentity.creatorIdentity), members?.toSet())
     }
 
     @Test

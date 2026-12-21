@@ -35,7 +35,7 @@ if (gradle.startParameter.taskRequests.toString().contains("Hms")) {
 /**
  * Only use the scheme "<major>.<minor>.<patch>" for the appVersion
  */
-val appVersion = "6.7.0"
+val appVersion = "6.7.1"
 
 /**
  * betaSuffix with leading dash (e.g. `-beta1`).
@@ -44,7 +44,7 @@ val appVersion = "6.7.0"
  */
 val betaSuffix = ""
 
-val defaultVersionCode = 1259
+val defaultVersionCode = 1260
 
 /**
  * Map with keystore paths (if found).

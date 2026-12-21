@@ -6,6 +6,7 @@ import ch.threema.app.eventbus.events.DistributionListEvent
 import ch.threema.app.eventbus.events.GroupEvent
 import ch.threema.app.eventbus.events.MessageEvent
 import ch.threema.app.monitors.AppReadinessDependentMonitor
+import ch.threema.app.services.ContactService
 import ch.threema.app.services.ConversationService
 import ch.threema.app.services.GroupService
 import ch.threema.app.startup.AppStartupMonitor
@@ -24,6 +25,7 @@ class ConversationRefreshMonitor(
     private val globalEventFlows: GlobalEventFlows,
     private val identityProvider: IdentityProvider,
     private val contactModelRepository: ContactModelRepository,
+    private val contactService: ContactService,
     private val conversationService: ConversationService,
     private val groupService: GroupService,
 ) : AppReadinessDependentMonitor("ConversationRefreshMonitor", appStartupMonitor) {
@@ -103,6 +105,7 @@ class ConversationRefreshMonitor(
     }
 
     private fun refreshContactConversation(identity: Identity) {
+        contactService.invalidateCache(identity.value)
         conversationService.updateContactConversation(identity.value)
         contactModelRepository.getByIdentity(identity)
             ?.let { contactModel ->

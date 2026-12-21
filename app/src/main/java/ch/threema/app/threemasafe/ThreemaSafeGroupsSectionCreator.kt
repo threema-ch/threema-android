@@ -36,12 +36,12 @@ class ThreemaSafeGroupsSectionCreator(
     private fun GroupModelData.getId() =
         GroupId(groupIdentity.groupId).toString()
 
-    private fun GroupModelData.getThreemaSafeMembers() =
+    private fun GroupModelData.getThreemaSafeMembers() = buildSet {
+        addAll(otherMembersAndCreator)
         if (isMember) {
-            otherMembers.toList() + identityProvider.requireIdentityString()
-        } else {
-            otherMembers.toList()
+            add(identityProvider.requireIdentityString())
         }
+    }
 
     private fun GroupModelData.isPrivate() = when (conversationCategory) {
         ConversationCategory.DEFAULT -> false
